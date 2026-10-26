@@ -321,6 +321,36 @@ let valid_password user pass =
     user2_user_password user = Md4.string pass
   with Not_found -> false
 
+(* failed logins per IP: after max_login_failures in login_failures_period
+   seconds, logins from that IP are refused until the period ends, to slow
+   down password guessing *)
+let max_login_failures = 5
+let login_failures_period = 600
+let login_failures = Hashtbl.create 13
+
+let valid_password_from ip user pass =
+  let now = BasicSocket.last_time () in
+  if Hashtbl.length login_failures > 1000 then
+    Hashtbl.filter_map_inplace (fun _ ((_, since) as v) ->
+        if now - since > login_failures_period then None else Some v)
+      login_failures;
+  let count, since =
+    try Hashtbl.find login_failures ip with Not_found -> 0, now in
+  let count, since =
+    if now - since > login_failures_period then 0, now else count, since in
+  if count >= max_login_failures then begin
+      lprintf_nl "Too many failed logins from %s, login refused" (Ip.to_string ip);
+      false
+    end
+  else if valid_password user pass then begin
+      Hashtbl.remove login_failures ip;
+      true
+    end
+  else begin
+      Hashtbl.replace login_failures ip (count + 1, since);
+      false
+    end
+
 let has_empty_password user =
   valid_password user.user_name ""
 

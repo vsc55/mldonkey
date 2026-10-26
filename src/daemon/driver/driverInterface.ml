@@ -569,7 +569,7 @@ let gui_reader (gui: gui_record) t _ =
         begin
           if not !verbose_no_login then lprintf_nl "GUI connection from user %s" user;
           match gui.gui_sock with
-            Some sock when not (valid_password user pass) ->
+            Some sock when not (valid_password_from (TcpBufferedSocket.peer_ip sock) user pass) ->
               gui_send gui BadPassword;                  
               set_lifetime sock 5.;
               if not !verbose_no_login then lprintf_nl "GUI connection BAD PASSWORD for user %s" user; 
@@ -1086,7 +1086,7 @@ let gui_reader (gui: gui_record) t _ =
                     String.sub profile (index+1) (String.length profile - index - 1)
                 with Not_found -> profile, "" in
                 (match gui.gui_sock with
-                  | Some sock when not (valid_password user pass) ->
+                  | Some sock when not (valid_password_from (TcpBufferedSocket.peer_ip sock) user pass) ->
                       set_lifetime sock 5.;
                       if not !verbose_no_login then lprintf_nl "BAD PASSWORD";
                       TcpBufferedSocket.close sock (Closed_for_error "Bad Password")

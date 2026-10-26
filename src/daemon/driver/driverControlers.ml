@@ -315,7 +315,10 @@ Use '$rhelp command$n' or '$r? command$n' for help on a command.
           | [s1] -> (admin_user ()).CommonTypes.user_name, s1
           | user :: pass :: _ -> user, pass
         in
-        if valid_password user pass then begin
+        let from_ip = match o.conn_info with
+            Some (_, (ip, _)) -> ip
+          | None -> Ip.null in
+        if valid_password_from from_ip user pass then begin
             auth := true;
             o.conn_user <- find_ui_user user;
             if not !verbose_no_login then lprintf_nl "Authenticated user: %s" user;
@@ -755,7 +758,10 @@ let ext_to_mime_type ext =
 let default_charset = "charset=UTF-8"
 
 let get_theme_page page =
-        let theme = Filename.concat html_themes_dir !!html_mods_theme in
+        (* a theme is a directory of html_themes_dir, nothing outside it *)
+        let name = Filename.basename !!html_mods_theme in
+        let name = if name = Filename.parent_dir_name then "" else name in
+        let theme = Filename.concat html_themes_dir name in
         let fname = Filename.concat theme page in fname
 
 let theme_page_exists page =
@@ -1037,7 +1043,12 @@ let http_handler o t r =
          if Buffer.contents b <> "" then Printf.sprintf "(%s)" (Buffer.contents b) else "");
 
   let user = if r.options.login = "" then (admin_user ()).CommonTypes.user_name else r.options.login in
-  if not (valid_password user r.options.passwd) || (short_file = `File "logout") then begin
+  (* a browser sends no credentials at first: only count the attempts with *)
+  let password_ok =
+    if r.options.login = "" && r.options.passwd = "" then
+      valid_password user ""
+    else valid_password_from (peer_ip t) user r.options.passwd in
+  if not password_ok || (short_file = `File "logout") then begin
       clear_page buf;
       http_file_type := HTM;
       let _, error_text_long, head = Http_server.error_page Unauthorized (TcpBufferedSocket.my_ip r.sock) !!http_port in
@@ -1111,7 +1122,8 @@ let http_handler o t r =
 
 (* downloads *)
               Printf.bprintf buf "<p align=\"left\"><small>";
-              let mfiles = List2.tail_map file_info !!files in
+              let mfiles = List2.tail_map file_info
+                  (user2_filter_files !!files o.conn_user.ui_user) in
               List.iter (fun file ->
                   Printf.bprintf buf  "<a href=\"wap.wml?%s=%d\">%s</a> <a href=\"wap.wml?VDC=%d\">C</a> [%-5d] %5.1f %s %s/%s <br />" 
                     (if downloading file then "VDP" else "VDR" ) 
@@ -1120,7 +1132,7 @@ let http_handler o t r =
                     (file.file_num) 
                     (file.file_num) 
                     (file.file_download_rate /. 1024.)
-                    (short_name file) 
+                    (html_escaped (Http_server.html_text (short_name file)))
                     (print_human_readable file (file.file_size -- file.file_downloaded)) 
                     (print_human_readable file file.file_size);
               ) mfiles;
@@ -1523,6 +1535,10 @@ let http_handler o t r =
                 ["q", file_num] ->
                   let file_num = int_of_string file_num in
                   let file = file_find file_num in
+                  (* only the files this user can see *)
+                  if not (user2_can_view_file o.conn_user.ui_user
+                            (file_owner file) (file_group file)) then
+                    raise Not_found;
                   let fd = file_fd file in
                   let size = file_size file in
                   let filename = file_best_name file in

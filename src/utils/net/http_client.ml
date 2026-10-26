@@ -331,8 +331,17 @@ let rec get_page r content_handler f ferr =
 
               if !verbose then lprintf_nl "Redirected to %s" url;
               r.req_url <- (Url.of_string url);
+              let new_url = Url.of_string url in
+              (* credentials were meant for the first host only *)
+              let headers =
+                if String.lowercase new_url.Url.server = String.lowercase old_url.Url.server
+                then r.req_headers
+                else List.filter (fun (name, _) ->
+                    let name = String.lowercase name in
+                    name <> "cookie" && name <> "authorization") r.req_headers in
               let r = { r with
-      req_url = Url.of_string url;
+      req_url = new_url;
+              req_headers = headers;
               req_retry = retrynum+1 
             } in
             get_page r content_handler f ferr
