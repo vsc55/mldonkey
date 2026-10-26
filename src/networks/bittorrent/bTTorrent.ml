@@ -92,14 +92,26 @@ let decode_torrent s =
             let current_length = ref zero in
             let length_set = ref false in
 
+            (* path components come from the torrent: keep them inside the
+               download directory (no "..", no separators, no NUL) *)
             let path_list_to_string l =
+              let check = function
+                  [] -> failwith "Invalid torrent: empty file path"
+                | l -> l in
                     Filepath.path_to_string '/'
                 (
+                  check (List.filter (fun s -> s <> "" && s <> ".") (
                   List.map (fun v ->
                           match v with
-                            String s -> s
+                            String s ->
+                              if s = ".." then
+                                failwith "Invalid torrent: \"..\" in file path";
+                              String.map (fun c ->
+                                match c with
+                                  '/' | '\\' | '\000' -> '_'
+                                | c -> c) s
                           | _ -> assert false
-                  ) l
+                  ) l))
                 )
             in
 

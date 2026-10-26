@@ -1,6 +1,6 @@
 
 val uncompress_string : string -> string
-val uncompress_string2 : string -> string
+val uncompress_string2 : ?max_size:int -> string -> string
 val compress_string : ?level:int -> string -> string
 val gzip_string : ?level:int -> string -> string
 

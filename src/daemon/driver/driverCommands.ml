@@ -73,10 +73,21 @@ let files_to_cancel o =
   ) !to_cancel;
   "Type 'confirm yes/no' to cancel them"
 
+(* commands that can run programs, write files, read secrets or change
+   what the other users run (aliases, calendar): admin only *)
+let admin_only_commands = [
+  "urladd"; "ov_web"; "kad_web"; "calendar_add"; "alias"; "unalias";
+  "debug_pictures"; "html_theme"; "!"; "voo";
+]
+
 let execute_command arg_list output cmd args =
   if !verbose then
     lprintf_nl "execute command %S %s" cmd (String.concat " " (List.map (Printf.sprintf "%S") args));
   let buf = output.conn_buf in
+  if List.mem cmd admin_only_commands
+    && not (user2_is_admin output.conn_user.ui_user) then
+    Buffer.add_string buf (_s "You are not allowed to use this command")
+  else
   try
     let rec iter list =
       match list with

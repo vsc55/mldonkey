@@ -81,22 +81,34 @@ let gzip_string ?(level = 6) inbuf =
   Buffer.contents buf
   end
 
-let uncompress_string2 inbuf =
+(* inbuf usually comes from the network: fail on empty or truncated input
+   instead of looping forever, and refuse to inflate more than max_size *)
+let uncompress_string2 ?(max_size = 16 * 1024 * 1024) inbuf =
+  if String.length inbuf = 0 then
+    failwith "Zlib2.uncompress_string2: empty input";
   let zs = inflate_init true in
   let rec uncompr inpos outbuf outpos =
     let inavail = String.length inbuf - inpos in
     let outavail = Bytes.length outbuf - outpos in
-    if outavail = 0
-    then uncompr inpos (grow_buffer outbuf) outpos
-    else begin
+    if outavail = 0 then begin
+      if Bytes.length outbuf >= max_size then
+        failwith "Zlib2.uncompress_string2: output too large";
+      let outbuf' = Bytes.create (min max_size (2 * Bytes.length outbuf)) in
+      Bytes.blit outbuf 0 outbuf' 0 outpos;
+      uncompr inpos outbuf' outpos
+    end else begin
       let (finished, used_in, used_out) =
         inflate_string zs inbuf inpos inavail outbuf outpos outavail Z_SYNC_FLUSH in
-      if finished then 
+      if finished then
         Bytes.sub_string outbuf 0 (outpos + used_out)
+      else if used_in = 0 && used_out = 0 then
+        failwith "Zlib2.uncompress_string2: truncated input"
       else
         uncompr (inpos + used_in) outbuf (outpos + used_out)
     end in
-  let res = uncompr 0 (Bytes.create (2 * String.length inbuf)) 0 in
+  let res =
+    try uncompr 0 (Bytes.create (min max_size (2 * String.length inbuf))) 0
+    with e -> (try inflate_end zs with _ -> ()); raise e in
   inflate_end zs;
   res
 
