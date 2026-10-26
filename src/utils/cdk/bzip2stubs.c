@@ -26,10 +26,19 @@ Boston, MA  02110-1301, USA.
 #include <caml/callback.h>
 #include <caml/fail.h>
 #include <caml/memory.h>
+#include <caml/custom.h>
 
 /* Bzip2 interface code */
 
-#define BZStream_val(v) ((bz_stream *) (v))
+/* the stream is kept in a custom block: a raw C pointer is not a valid
+   OCaml value (OCaml 5 has no naked pointers) */
+typedef struct {
+  void *bzs;    /* bz_stream * */
+  int mode;     /* -1: not initialised, 0: decompress, 1: compress */
+} ml_bzstream;
+
+#define BZWrap_val(v) ((ml_bzstream *) Data_custom_val(v))
+#define BZStream_val(v) ((bz_stream *) BZWrap_val(v)->bzs)
 
 static const value * camlzip_bzerror_exn = NULL;
 
@@ -76,15 +85,41 @@ static void camlzip_bzerror(char * fn, int err)
   mlraise(bucket);
 }
 
+/* streams not ended (after an exception...) are released by the GC */
+static void camlzip_bzfinalize(value v)
+{
+  ml_bzstream *w = BZWrap_val(v);
+  if (w->bzs != NULL) {
+    if (w->mode == 1) BZ2_bzCompressEnd((bz_stream *) w->bzs);
+    else if (w->mode == 0) BZ2_bzDecompressEnd((bz_stream *) w->bzs);
+    free(w->bzs);
+    w->bzs = NULL;
+  }
+}
+
+static struct custom_operations camlzip_bzstream_ops = {
+  "org.mldonkey.bzstream",
+  camlzip_bzfinalize,
+  custom_compare_default,
+  custom_hash_default,
+  custom_serialize_default,
+  custom_deserialize_default
+};
+
 static value camlzip_new_bzstream(void)
 {
   bz_stream * bzs = (bz_stream *) malloc(sizeof(bz_stream));
+  value v;
+  if (bzs == NULL) raise_out_of_memory();
   bzs->bzalloc = NULL;
   bzs->bzfree = NULL;
   bzs->opaque = NULL;
   bzs->next_in = NULL;
   bzs->next_out = NULL;
-  return (value) bzs;
+  v = alloc_custom(&camlzip_bzstream_ops, sizeof(ml_bzstream), 0, 1);
+  BZWrap_val(v)->bzs = bzs;
+  BZWrap_val(v)->mode = -1;
+  return v;
 }
 
 int camlzip_action_table[] = { BZ_RUN, BZ_FLUSH, BZ_FINISH };
@@ -100,6 +135,7 @@ value camlzip_bzCompressInit(value blockSize100k, value verbosity, value workFac
 			 Int_val(verbosity),
 			 Int_val(workFactor))) != BZ_OK)
     camlzip_bzerror("Zlib.deflateInit", err);
+  BZWrap_val(vbzs)->mode = 1;
   return vbzs;
 #else
   failwith("Bzip2 compression not supported.");
@@ -148,6 +184,7 @@ value camlzip_bzCompressEnd(value stream) {
   if ((err = BZ2_bzCompressEnd(BZStream_val(stream))) != BZ_OK)
     camlzip_bzerror("Bzlib.compress_end", err);
   free(BZStream_val(stream));
+  BZWrap_val(stream)->bzs = NULL;
 #else
   failwith("Bzip2 compression not supported");
 #endif
@@ -161,6 +198,7 @@ value camlzip_bzDecompressInit(value verbosity, value small)
   value vzs = camlzip_new_bzstream();
   if ((err = BZ2_bzDecompressInit(BZStream_val(vzs), Int_val(verbosity), Bool_val(small))) != BZ_OK)
     camlzip_bzerror("Bzlib.decompress_init", err);
+  BZWrap_val(vzs)->mode = 0;
   return vzs;
 #else
   failwith("Bzip2 compression not supported");
@@ -209,6 +247,7 @@ value camlzip_bzDecompressEnd(value stream) {
   if ((err = BZ2_bzDecompressEnd(BZStream_val(stream))) != BZ_OK)
     camlzip_bzerror("Bzlib.decompressEnd", err);
   free(BZStream_val(stream));
+  BZWrap_val(stream)->bzs = NULL;
 #else
   failwith("Bzip2 compression not supported");
 #endif

@@ -776,6 +776,9 @@ let manage config sock head =
   let buf = Buffer.create 1000 in
   Printf.bprintf buf "HTTP/1.1 %s\r\n" request.reply_head;
   List.iter (fun (header, line) ->
+      (* values may hold names from the network: no CR/LF, no extra headers *)
+      let line = String.map (fun c ->
+          if c = '\r' || c = '\n' then ' ' else c) line in
       Printf.bprintf buf "%s: %s\r\n" header line
   ) request.reply_headers;
   let c = request.reply_content in

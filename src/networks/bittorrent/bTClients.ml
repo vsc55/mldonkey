@@ -347,6 +347,8 @@ let connect_trackers file event need_sources f =
                      must not reach our own web interface *)
                   H.req_filter_ip = (fun ip ->
                     let (a, _, _, _) = Ip.to_ints ip in a <> 127 && a <> 0);
+                  (* tracker replies are small *)
+                  H.req_max_size = 8 * 1024 * 1024;
                 } in
 
               if !verbose_msg_servers then
@@ -1378,6 +1380,9 @@ and client_to_client c sock msg =
                                                       (Sha1.to_string file.file_id)) in
                         let fd = Unix32.create_rw  newtorrentfile  in
                         let fileindex = ref 0L in
+                        (* the info dictionary, to check it against the info hash *)
+                        let info = Buffer.create 16384 in
+                        let last_index = 2 + Int64.to_int last_piece_index in
                         begin
                           (* the ee is so we can use the same method to find the
                              start of the payload for the real payloads as well as the synthetic ones
@@ -1392,6 +1397,8 @@ and client_to_client c sock msg =
                               Unix32.write fd !fileindex chunk
                                 metaindex
                                 chunklength;
+                              if index > 0 && index < last_index then
+                                Buffer.add_substring info chunk metaindex chunklength;
                               fileindex := Int64.add !fileindex  (Int64.of_int chunklength);
                               ();
                             ) file.file_metadata_chunks;
@@ -1405,6 +1412,14 @@ and client_to_client c sock msg =
                           (* Yay, now the new torrent is on disk! amazing! However, now we need to kill the dummy torrent
                              and restart it with the fresh real torrent *)
 
+                          (* any peer can send metadata: use it only if it is
+                             the torrent the magnet link asked for *)
+                          if not (Sha1.equal (Sha1.string (Buffer.contents info)) file.file_id) then begin
+                            lprintf_file_nl (as_file file)
+                              "metadata received does not match the info hash, ignored";
+                            Unix32.close fd;
+                            (try Sys.remove newtorrentfile with _ -> ())
+                          end else begin
                           (* it seems we need to use the dynamic interface... *)
                           if !verbose then
                             lprintf_file_nl (as_file file) "cancelling metadata download ";
@@ -1417,6 +1432,7 @@ and client_to_client c sock msg =
                             ignore(CommonNetwork.network_parse_url BTGlobals.network newtorrentfile owner group);
                           end;
                           (try Sys.remove newtorrentfile with _ -> ())
+                          end
                         end;
 
                       end

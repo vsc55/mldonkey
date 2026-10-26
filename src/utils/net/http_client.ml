@@ -62,6 +62,7 @@ type request = {
     req_save : bool;
     req_max_total_time : float;
     req_filter_ip : (Ip.t -> bool);
+    req_max_size : int;
   }
 
 type content_handler = 
@@ -87,6 +88,7 @@ let basic_request = {
     req_save = false;
     req_max_total_time = infinite_timeout;
     req_filter_ip = (fun _ -> true);
+    req_max_size = 256 * 1024 * 1024;
   }
 
 let make_full_request r =
@@ -389,13 +391,16 @@ let rec get_page r content_handler f ferr =
   get_url 0 r
 
 (** Copy all data from [input] to [output] *)
-let io_copy input output =
+let io_copy ?(max_size = max_int) input output =
   try
     let size = 16 * 1024 in
     let s = String.create size in
+    let total = ref 0 in
     while true do
       let n = IO.input input s 0 size in
       if n = 0 then raise IO.No_more_input;
+      total := !total + n;
+      if !total > max_size then failwith "Http_client: content too large";
       ignore (IO.really_output output s 0 n)
     done
   with IO.No_more_input -> ()
@@ -416,11 +421,17 @@ let wget r f =
               min (Int64.to_int (maxlen -- !file_size)) nread
             else nread
           in
+          if Int64.to_int !file_size + left > r.req_max_size then begin
+            lprintf_nl "Content too large for url %s" (Url.to_string r.req_url);
+            buf_used buf nread;
+            TcpBufferedSocket.close sock (Closed_for_error "content too large")
+          end else begin
           Buffer.add_bytes file_buf (Bytes.sub buf.buf buf.pos left);
           buf_used buf left;
           file_size := !file_size ++ (Int64.of_int left);
           if nread > left then
             TcpBufferedSocket.close sock Closed_by_user
+          end
         end
   )
   (fun _ ->  
@@ -451,7 +462,7 @@ let wget r f =
         try
           Unix2.tryopen_write_bin filename begin fun oc ->
             let gz = Gzip.input_io (IO.input_string s) in
-            io_copy gz (IO.output_channel oc)
+            io_copy ~max_size:r.req_max_size gz (IO.output_channel oc)
           end
         with e ->
           lprintf_nl "Exception %s while uncompressing content from %s" (Printexc2.to_string e) (Url.to_string r.req_url);
@@ -501,19 +512,27 @@ let wget_string r f ?(ferr=def_ferr) progress =
                 min (Int64.to_int (maxlen -- !file_size)) nread
               else nread
           in
+          if Int64.to_int !file_size + left > r.req_max_size then begin
+            lprintf_nl "Content too large for url %s" (Url.to_string r.req_url);
+            buf_used buf nread;
+            TcpBufferedSocket.close sock (Closed_for_error "content too large")
+          end else begin
           Buffer.add_bytes file_buf (Bytes.sub buf.buf buf.pos left);
           progress left maxlen;
           buf_used buf left;
           file_size := !file_size ++ (Int64.of_int left);
           if nread > left then
             TcpBufferedSocket.close sock Closed_by_user
+          end
         end)
   (fun _ ->
       let content = 
         if r.req_gzip then
           try
             let io = Gzip.input_io (IO.input_string (Buffer.contents file_buf)) in
-            IO.read_all io
+            let out = IO.output_string () in
+            io_copy ~max_size:r.req_max_size io out;
+            IO.close_out out
           with e -> 
             lprintf_nl "Exception %s while uncompressing content from %s" (Printexc2.to_string e) (Url.to_string r.req_url);
             raise Not_found

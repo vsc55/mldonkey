@@ -68,14 +68,24 @@ directory name \xD\xA
 
 /* ============= Decoding functions ================ */
 
+/* the decoder reads file lists sent by remote users: every read is checked
+   against the input length, as are the sizes announced in the header */
+
+/* longest code accepted: 2^(HE3_MAX_CODE_LEN+1) bytes of decode array */
+#define HE3_MAX_CODE_LEN 24
+/* largest output accepted */
+#define HE3_MAX_OUTPUT (256*1024*1024)
+
 /******************************************************/
 /*get 1 bit from the current bit position inside data */
 /******************************************************/
-unsigned long get_bit(unsigned char *data, unsigned long *cur_pos)
+unsigned long get_bit(unsigned char *data, unsigned long data_len,
+                      unsigned long *cur_pos, int *err)
 {
  unsigned long out;
 
-out=((unsigned long)(data[(*cur_pos)/8]>>((*cur_pos)&7)))&1;
+ if ((*cur_pos)/8 >= data_len) { *err = 1; return 0; }
+ out=((unsigned long)(data[(*cur_pos)/8]>>((*cur_pos)&7)))&1;
 
  (*cur_pos)++;
 
@@ -85,14 +95,15 @@ out=((unsigned long)(data[(*cur_pos)/8]>>((*cur_pos)&7)))&1;
 /*********************************************************/
 /* get nb_bits from the current bit position inside data */
 /*********************************************************/
-unsigned long get_bits(unsigned char *data, unsigned long *cur_pos, int nb_bit)
+unsigned long get_bits(unsigned char *data, unsigned long data_len,
+                       unsigned long *cur_pos, int nb_bit, int *err)
 {
  int i;
  unsigned long res=0;
 
  for(i=0;i<nb_bit;i++)
  {
-  res=(res<<1)|get_bit(data,cur_pos);
+  res=(res<<1)|get_bit(data,data_len,cur_pos,err);
  }
  return res;
 }
@@ -100,130 +111,108 @@ unsigned long get_bits(unsigned char *data, unsigned long *cur_pos, int nb_bit)
 /**************************************************/
 /* decompress data compressed using HE3 algorithm */
 /**********************************************************/
-/* input: a GByteArray containing HE3 compressed data */
-/* output: a GString containing uncompressed data or NULL */
+/* input: HE3 compressed data */
+/* output: the uncompressed data (to free) or NULL if the data is invalid */
 /**********************************************************/
 char *decode_he3_data(char *data_string, int data_len, int* final_len)
 {
+  unsigned char *data = (unsigned char *) data_string;
   char *output_string = NULL;
-  int output_len = 0;
-  
-  
-  if((data_string[0]=='H')&&(data_string[1]=='E')&&(data_string[2]=='3')&&(data_string[3]==0xD))
-  {
-    char *decode_array=NULL;
-    int pos;
-    int nb_couple;
-    int max_len=0;  /* max size of encoded pattern */
-    int ttl_len=0;  /* total size of all encoded patterns */
-    unsigned long offset_pattern;
-    unsigned long offset_encoded;
-    int nb_output;
-    int l=0;
+  char *decode_array = NULL;
+  unsigned long len;
+  unsigned long nb_output;
+  unsigned long offset_pattern;
+  unsigned long offset_encoded;
+  unsigned long output_len = 0;
+  int nb_couple;
+  int max_len = 0;  /* max size of encoded pattern */
+  int ttl_len = 0;  /* total size of all encoded patterns */
+  int pos;
+  int err = 0;
+
+  *final_len = 0;
+  if (data_len < 11) return NULL;
+  len = (unsigned long) data_len;
+
+  if (!((data[0]=='H')&&(data[1]=='E')&&(data[2]=='3')&&(data[3]==0xD)))
+    return NULL;
 
   /* compute the number of bytes to produce */
-    nb_output=(((int)(data_string[8]))&255);
-    nb_output<<=8;
-    nb_output|=(((int)(data_string[7]))&255);
-    nb_output<<=8;
-    nb_output|=(((int)(data_string[6]))&255);
-    nb_output<<=8;
-    nb_output|=(((int)(data_string[5]))&255);
+  nb_output = ((unsigned long) data[8] << 24) | ((unsigned long) data[7] << 16)
+            | ((unsigned long) data[6] << 8) | (unsigned long) data[5];
+  if (nb_output > HE3_MAX_OUTPUT) return NULL;
 
   /* compute the number of couples */
-    nb_couple=data_string[9];
-    nb_couple+=((((int)(data_string[10]))&255)<<8);
-    
-    for(pos=0;pos<nb_couple;pos++)
-    {
-      int v;
-      
-      v=(((int)(data_string[12+pos*2]))&255);
-      if(v>max_len)
-        max_len=v;
-      ttl_len+=v;
-    }
-    
-  //decode_array=g_byte_array_new();
-  decode_array = NULL;
-  /* theorytically, max_len could reach up to 255 */
-  
-  
-  decode_array = malloc(1<<(max_len+1));
+  nb_couple = data[9] | (data[10] << 8);
+  if (11 + (unsigned long) nb_couple * 2 > len) return NULL;
 
-/* but really, a  value above 15 is not oftenly encountered */
-                          /* thus the algorithm needs no more than ... 64KB */
-                        /* raisonnable value is upto 23 (requires 8MB) */
-
-  if(decode_array!=NULL)
+  for(pos=0;pos<nb_couple;pos++)
   {
-   /* clear the decode array */
-   /* the decode array is technically a binary tree */
-   /* if the depth of the tree is big (let's say more than 10), */
-   /* storing the binary tree inside an array becomes very memory consumming */
-   /* but I am too lazy to program all binary tree creation/addition/navigation/destruction functions :) */
-   memset(decode_array,0,1<<(max_len+1));
-   
-   offset_pattern=8*(11+nb_couple*2);  /* position of the pattern block, it is just after the list of couples */
-   offset_encoded=offset_pattern + ((ttl_len+7)&~7); /* the encoded data are just after */
+    int v = data[12+pos*2];
+    if(v>max_len)
+      max_len=v;
+    ttl_len+=v;
+  }
+  /* theorytically, max_len could reach up to 255, but values above 15 are
+     rare and 23 is a reasonable maximum (8MB of decode array) */
+  if (max_len > HE3_MAX_CODE_LEN) return NULL;
+
+  /* the decode array is technically a binary tree */
+  /* if the depth of the tree is big (let's say more than 10), */
+  /* storing the binary tree inside an array becomes very memory consumming */
+  /* but I am too lazy to program all binary tree creation/addition/navigation/destruction functions :) */
+  decode_array = calloc((size_t) 1 << (max_len+1), 1);
+  output_string = malloc(nb_output+1);
+  if (decode_array == NULL || output_string == NULL) goto error;
+
+  offset_pattern=8*(11+nb_couple*2);  /* position of the pattern block, it is just after the list of couples */
+  offset_encoded=offset_pattern + ((ttl_len+7)&~7); /* the encoded data are just after */
                     /* the pattern block (rounded to upper full byte) */
 
-   /* decode_array is a binary tree. byte 0 is the level 0 of the tree. byte 2-3, the level 1, byte 4-7, the level 2, */
-   /* in decode array, a N bit length pattern having the value K is its data at the position: */
-   /* 2^N + (K&((2^N)-1)) */
-   /* due to the fact K has always N bit length, the formula can be simplified into: */
-   /* 2^N + K */
-   for(pos=0;pos<nb_couple;pos++)
-   {
-    unsigned int v_len;
-    unsigned long value;
+  /* decode_array is a binary tree. byte 0 is the level 0 of the tree. byte 2-3, the level 1, byte 4-7, the level 2, */
+  /* in decode array, a N bit length pattern having the value K is its data at the position: */
+  /* 2^N + (K&((2^N)-1)) */
+  /* due to the fact K has always N bit length, the formula can be simplified into: */
+  /* 2^N + K */
+  for(pos=0;pos<nb_couple;pos++)
+  {
+    int v_len = data[12+pos*2]; /* the number of bit required */
+    unsigned long value = get_bits(data,len,&offset_pattern,v_len,&err);
 
-    v_len=(((int)(data_string[12+pos*2]))&255); /* the number of bit required */
+    if (err) goto error;
+    decode_array[((unsigned long) 1<<v_len) + value]=data[11+pos*2];  /* the character */
+  }
 
-    value=get_bits(data_string,&offset_pattern,v_len);
-    decode_array[(1<<v_len)+ value]=data_string[11+pos*2];  /* the character */
-   }
-
-   /* now, its time to decode */
-   //while(output->len!=nb_output)
-      output_string = malloc(nb_output+1);
-      output_string[nb_output] = 0;
-   while(output_len != nb_output)
-   //while(l!=nb_output)
-   {
+  /* now, its time to decode */
+  while(output_len != nb_output)
+  {
     unsigned long cur_val;
-    unsigned int nb_bit_val;
+    int nb_bit_val;
 
-    cur_val=get_bit(data_string,&offset_encoded);  /* get one bit */
+    cur_val=get_bit(data,len,&offset_encoded,&err);  /* get one bit */
     nb_bit_val=1;
 
-    while(decode_array[(1<<nb_bit_val) + cur_val ]==0)
+    while(1)
     {
-     cur_val=(cur_val<<1)|get_bit(data_string,&offset_encoded);
-     nb_bit_val++;
+      /* no code is longer than max_len: invalid data */
+      if (err || nb_bit_val > max_len) goto error;
+      if (decode_array[((unsigned long) 1<<nb_bit_val) + cur_val] != 0) break;
+      cur_val=(cur_val<<1)|get_bit(data,len,&offset_encoded,&err);
+      nb_bit_val++;
     }
-    
-    //output=g_string_append_c(output,decode_array->data[(1<<nb_bit_val) + cur_val ]);
-    output_string[output_len++] = decode_array[(1<<nb_bit_val) + cur_val ];
-    l++;
 
-   }
-   //g_byte_array_free(decode_array,TRUE);
-   free(decode_array);
+    output_string[output_len++] = decode_array[((unsigned long) 1<<nb_bit_val) + cur_val];
   }
- }
+  free(decode_array);
 
- {
-  int i;
-  unsigned char parity=0;
+  output_string[nb_output] = 0;
+  *final_len = (int) output_len;
+  return output_string;
 
-  for(i=0;i<output_len;i++)
-   parity^=output_string[i];
-
- }
-
-  *final_len = output_len;
- return output_string;
+error:
+  free(decode_array);
+  free(output_string);
+  return NULL;
 }
 
 
@@ -531,9 +520,11 @@ value ml_che3_decompress(value s_v)
   value res;
   
   result = decode_he3_data(s, len, &final_len);
+  if (result == NULL) failwith("Che3.decompress: invalid data");
 
   res = alloc_string(final_len);
   memmove(String_val(res), result, final_len);
+  free(result);
 
   return res;
 }
@@ -547,9 +538,11 @@ value ml_che3_compress(value s_v)
   value res;
   
   result = encode_he3_data(s, len, &final_len);
+  if (result == NULL) return alloc_string(0);  /* empty input */
 
   res = alloc_string(final_len);
   memmove(String_val(res), result, final_len);
+  free(result);
 
   return res;
 }

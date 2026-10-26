@@ -23,10 +23,15 @@ type value =
   | List of value list
   | Dictionary of (string * value) list
 
+(* the input comes from the network: bound the nesting, as the decoder
+   recurses for each list or dictionary *)
+let max_depth = 256
+
 let decode s =
   let len = String.length s in
-  let rec decode s pos len =
+  let rec decode s pos len depth =
     if pos >= len then assert false;
+    if depth > max_depth then failwith "Bencode.decode: nested too deeply";
     match s.[pos] with
      '0'..'9' ->
         let rec iter_i s pos len =
@@ -56,7 +61,7 @@ let decode s =
           match s.[pos] with
             | 'e' -> List (List.rev list), (pos+1)
             | _ ->
-               let v, pos = decode s pos len in
+               let v, pos = decode s pos len (depth+1) in
                iter s pos len (v :: list)
         in
         iter s (pos+1) len []
@@ -67,9 +72,9 @@ let decode s =
           match s.[pos] with
             | 'e' -> Dictionary (List.rev list), (pos+1)
             | _ ->
-              match decode s pos len with
+              match decode s pos len (depth+1) with
               | (String key,pos) ->
-                let v, pos = decode s pos len in
+                let v, pos = decode s pos len (depth+1) in
                 iter s pos len ((key,v) :: list)
               | _ -> assert false 
         in
@@ -77,7 +82,7 @@ let decode s =
    | _ -> assert false
   in
   assert (len > 0);
-  let (v,pos) = decode s 0 len in
+  let (v,pos) = decode s 0 len 0 in
   v
 
 let encode ?(strict=true) v =

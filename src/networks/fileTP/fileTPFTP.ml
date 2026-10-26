@@ -41,8 +41,16 @@ open FileTPClients
 let default_user = "anonymous"
 let default_pass = "-mldonkey@"
 
-let get_user url = if url.Url.user = "" then default_user else url.Url.user
-let get_pass url = if url.Url.passwd = "" then default_pass else url.Url.passwd
+(* parts of the URL end up in FTP commands: no CR/LF, no extra commands *)
+let check_ftp_arg s =
+  if String.contains s '\r' || String.contains s '\n' then
+    failwith "Invalid FTP URL: CR or LF in it";
+  s
+
+let get_user url =
+  check_ftp_arg (if url.Url.user = "" then default_user else url.Url.user)
+let get_pass url =
+  check_ftp_arg (if url.Url.passwd = "" then default_pass else url.Url.passwd)
 
 let reg530 = Str.regexp ".*not connect more.*\\|.*too many.*\\|.*overloaded.*\\|.*try \\(again \\|back \\)?later.*\\|.*is restricted to.*\\|.*maximum number.*\\|.*only.*session.*allowed.*\\|.*more connection.*"
 
@@ -172,7 +180,8 @@ let write_reqs sock reqs =
 (*************************************************************************)
 
 let get_path_components s =
-  match List.rev (List.map (Url.decode ~raw:true) (String2.split s '/')) with
+  match List.rev (List.map (fun s -> check_ftp_arg (Url.decode ~raw:true s))
+                   (String2.split s '/')) with
   | file::path -> String.concat "/" (List.rev path), file
   | [] -> ("","") (* empty path *)
 
@@ -237,7 +246,10 @@ let ftp_send_range_request c (x,y) sock d =
                   let line = String.sub line 0 pos in
                     (match List.map int_of_string (String2.split_simplify line ',') with
                     | [a0;a1;a2;a3;p0;p1] ->
-                      let ip = Ip.of_string (Printf.sprintf "%d.%d.%d.%d" a0 a1 a2 a3) in
+                      (* connect to the server we talk to, not to the address
+                         it gives, which could be any host (FTP bounce) *)
+                      ignore (a0, a1, a2, a3);
+                      let ip = peer_ip sock in
                       let port = (p0 lsl 8) lor p1 in
                       set_rtimeout sock 3600.;
                       download_on_port c d (x,y) ip port;
