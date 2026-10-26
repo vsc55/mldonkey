@@ -319,16 +319,19 @@ let op_file_print file o =
     ]
   in
   let emit_file text ?(desc=text) ~value ~size ~progress ~extra =
-    let l = List.map (fun v -> "", "sr", v) [value; size_of_int64 size; show_progress progress; extra] in
+    (* names come from the torrent *)
+    let l = List.map (fun v -> "", "sr", v)
+        [Http_server.html_text value; size_of_int64 size; show_progress progress; Http_server.html_text extra] in
     emit_tds ((desc, "sr br", text) :: l)
   in
 
-  emit (_s"Filename") file.file_name;
+  emit (_s"Filename") (Http_server.html_text file.file_name);
   emit (_s"Hash") ~desc:(_s"Torrent metadata hash") (Sha1.to_hexa file.file_id);
 
   let tracker_header_printed = ref false in
   List.iter (fun tracker ->
-    let tracker_url = show_tracker_url tracker.tracker_url in
+    (* the URL comes from the torrent, the errors from the tracker *)
+    let tracker_url = Http_server.html_text (show_tracker_url tracker.tracker_url) in
     let tracker_text =
       if not !!use_trackers then
         Printf.sprintf "disabled: %s" tracker_url
@@ -336,10 +339,10 @@ let op_file_print file o =
       match tracker.tracker_status with
       | Disabled s | Disabled_mld s ->
          Printf.sprintf "\\<font color=\\\"red\\\"\\>disabled: %s\\<br\\>\\--error: %s\\</font\\>"
-           tracker_url s
+           tracker_url (Http_server.html_text s)
       | Disabled_failure (i,s) -> 
          Printf.sprintf "\\<font color=\\\"red\\\"\\>disabled: %s\\<br\\>\\--error: %s (try %d)\\</font\\>"
-           tracker_url s i
+           tracker_url (Http_server.html_text s) i
       | _ ->
          Printf.sprintf "enabled: %s" tracker_url
     in
@@ -348,12 +351,12 @@ let op_file_print file o =
     tracker_header_printed := true;
   ) file.file_trackers;
 
-  emit (_s"Torrent filename") file.file_torrent_diskname;
-  emit (_s"Comment") (match file.file_comment with "" -> "-" | s -> auto_links s);
-  emit (_s"Created by") (match file.file_created_by with "" -> "-" | s -> auto_links s);
+  emit (_s"Torrent filename") (Http_server.html_text file.file_torrent_diskname);
+  emit (_s"Comment") (match file.file_comment with "" -> "-" | s -> auto_links (Http_server.html_text s));
+  emit (_s"Created by") (match file.file_created_by with "" -> "-" | s -> auto_links (Http_server.html_text s));
   emit (_s"Creation date") (Date.to_string (Int64.to_float file.file_creation_date));
-  emit (_s"Modified by") (match file.file_modified_by with "" -> "-" | s -> auto_links s);
-  emit (_s"Encoding") (match file.file_encoding with "" -> "-" | s -> s);
+  emit (_s"Modified by") (match file.file_modified_by with "" -> "-" | s -> auto_links (Http_server.html_text s));
+  emit (_s"Encoding") (match file.file_encoding with "" -> "-" | s -> Http_server.html_text s);
   emit (_s"Piece size") (Int64.to_string file.file_piece_size);
   emit (_s"Private") ~desc:(_s"Private torrents get peers only via trackers")
     (if file.file_private then _s "yes" else _s "no");
@@ -402,10 +405,10 @@ let op_file_print file o =
               emit (_s"Latest request") (Printf.sprintf "%ds" t.tracker_torrent_last_dl_req);
 
             if String.length t.tracker_id > 0 then
-              emit (_s"Tracker id") t.tracker_id;
+              emit (_s"Tracker id") (Http_server.html_text t.tracker_id);
 
             if String.length t.tracker_key > 0 then
-              emit (_s"Tracker key") t.tracker_key;
+              emit (_s"Tracker key") (Http_server.html_text t.tracker_key);
           end
   in
   print_first_tracker file.file_trackers;
@@ -1141,7 +1144,7 @@ let op_client_dprint_html c o file str =
         ("", "srb ar", Printf.sprintf "%d" (client_num c));
         ((string_of_connection_state (client_state ac)), "sr",
           (short_string_of_connection_state (client_state ac)));
-        ((Sha1.to_string c.client_uid), "sr", cinfo.GuiTypes.client_name);
+        ((Sha1.to_string c.client_uid), "sr", Http_server.html_text cinfo.GuiTypes.client_name);
         ("", "sr", (brand_to_string c.client_brand)); (* cinfo.GuiTypes.client_software *)
         ("", "sr", c.client_release); 
       ] @

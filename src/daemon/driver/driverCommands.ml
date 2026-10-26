@@ -670,7 +670,7 @@ formID.msgText.value=\\\"\\\";
                         num (try
                             let c = client_find num in
                             let g = client_info c in
-                            g.client_name
+                            Http_server.html_text g.client_name
                           with _ -> "unknown/expired");
                         found_select := 1;
                       end
@@ -680,7 +680,7 @@ formID.msgText.value=\\\"\\\";
                     if not (List.mem g.client_num !found_nums) then begin
                         found_nums := g.client_num :: !found_nums;
                         Printf.bprintf buf "\\<option value=\\\"%d\\\"\\>%d:%s\n"
-                          g.client_num g.client_num g.client_name;
+                          g.client_num g.client_num (Http_server.html_text g.client_name);
                       end
                 ) !!friends;
 
@@ -1032,7 +1032,7 @@ let _ =
                   i.client_num
                   n.network_name
                   i.client_num
-                  i.client_name
+                  (Http_server.html_text i.client_name)
                   i.client_num
 
                   (let rs = try client_files c with _ -> [] in
@@ -1750,7 +1750,7 @@ let _ =
                 Printf.bprintf buf "\\<tr\\>";
                 html_mods_td buf [ ("", "srh", "Forced start of "); ];
                 Printf.bprintf buf "\\</tr\\>\\<tr class=\\\"dl-1\\\"\\>";
-                html_mods_td buf [ ("", "sr", (List.hd r.result_names)); ];
+                html_mods_td buf [ ("", "sr", Http_server.html_text (List.hd r.result_names)); ];
                 Printf.bprintf buf "\\</tr\\>\\</table\\>\\</div\\>\\</div\\>";
                 Buffer.contents buf
               end

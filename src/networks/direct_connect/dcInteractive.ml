@@ -814,8 +814,8 @@ let commands = [
     if use_html_mods o then begin
        Printf.bprintf buf "\\<div class=\\\"messages\\\"\\>";
        Printf.bprintf buf "\\<div\\>Chatting with \\<b\\>%s\\</b\\> - %d logged messages\\</div\\>"
-         name (List.length messages);
-       Printf.bprintf buf "\\<div\\>\\<i\\>%s\\</i\\>\\</div\\>" topic 
+         (Http_server.html_text name) (List.length messages);
+       Printf.bprintf buf "\\<div\\>\\<i\\>%s\\</i\\>\\</div\\>" (Http_server.html_text topic)
     end else     
       Printf.bprintf buf "%d logged messages\n" (List.length messages);
     if use_html_mods o then html_mods_table_header buf "serversTable" "servers" [
@@ -834,8 +834,9 @@ let commands = [
           (if (!counter mod 2 == 0) then "dl-1" else "dl-2");
           html_mods_td buf [
             (empty_string, "sr", Date.simple (BasicSocket.date_of_int t));
-            (empty_string, "sr", f);
-            (empty_string, "srw", String2.replace msg '\r' "\\<br/\\>") ];
+            (empty_string, "sr", Http_server.html_text f);
+            (empty_string, "srw",
+             String2.replace (Http_server.html_text msg) '\r' "\\<br/\\>") ];
           Printf.bprintf buf "\\</tr\\>"
       end else begin
         Printf.bprintf buf "\n%s [%s] : %s\n" (Date.simple (BasicSocket.date_of_int t)) f msg
@@ -905,10 +906,12 @@ msgWindow.location.reload();
       Printf.bprintf buf "\\<form style=\\\"margin: 0px;\\\" name=\\\"msgForm\\\" id=\\\"msgForm\\\" action=\\\"javascript:submitMessageForm()\\\"\\>";
       Printf.bprintf buf "\\<table width=100%% cellspacing=0 cellpadding=0 border=0\\>\\<tr\\>\\<td\\>";
       Printf.bprintf buf "\\<select style=\\\"font-family: verdana; font-size: 12px; width: 150px;\\\" id=\\\"sendCmd\\\" name=\\\"sendCmd\\\" \\>";
-      Printf.bprintf buf "\\<option value=\\\"%s\\\"\\>%s" first first;
+      Printf.bprintf buf "\\<option value=\\\"%s\\\"\\>%s"
+        (Http_server.html_text first) (Http_server.html_text first);
       List.iter (fun u ->
         if not (has_my_nick u) then
-          Printf.bprintf buf "\\<option value=\\\"%s\\\"\\>%s" u.user_nick u.user_nick
+          Printf.bprintf buf "\\<option value=\\\"%s\\\"\\>%s"
+            (Http_server.html_text u.user_nick) (Http_server.html_text u.user_nick)
       ) namelist;
       Printf.bprintf buf "\\</select\\>\\</td\\>";
       Printf.bprintf buf "\\<td width=100%%\\>\\<input style=\\\"width: 99%%; font-family: verdana; font-size: 12px;\\\"
@@ -1007,7 +1010,8 @@ msgWindow.location.reload();
     (match args with
     | [uname ; tth ; dir ; fname ; fsize] -> (* convert filenames back to normal *)
         if !verbose_download then lprintf_nl "dcloadfile: (%s) (%s) (%s)" dir fname tth; 
-        Printf.bprintf buf "Trying to download file: %s from user: %s\n" fname uname;
+        Printf.bprintf buf "Trying to download file: %s from user: %s\n"
+          (html_net o fname) (html_net o uname);
         (try 
           let u = search_user_by_name uname in
           let user = o.conn_user.ui_user in

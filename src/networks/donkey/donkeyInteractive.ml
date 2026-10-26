@@ -1345,7 +1345,9 @@ let _ =
         tr ();
         html_mods_td buf [
           ("Comment", "sr br", Printf.sprintf "Comment %d" !cntr);
-          ("User rating and comment", "sr", Printf.sprintf "Rating(%d): %s (%s/%s)" r (Charset.Locale.to_utf8 c) n (Ip.to_string ip));
+          ("User rating and comment", "sr", Printf.sprintf "Rating(%d): %s (%s/%s)" r
+            (Http_server.html_text (Charset.Locale.to_utf8 c)) (Http_server.html_text n)
+            (Ip.to_string ip));
         ];
       ) file.file_comments;
 
@@ -1366,6 +1368,8 @@ let _ =
       tr ();
       let optionlist = ref "" in
       List.iter (fun name ->
+          (* names proposed by the sources *)
+          let name = Http_server.html_text name in
           optionlist := !optionlist ^ Printf.sprintf "\\<option value=\\\"%s\\\"\\>%s\n" name name;
       ) file.file_file.impl_file_filenames;
 
@@ -1818,7 +1822,7 @@ let _ =
                     html_mods_td buf ([
                       (string_of_connection_state (client_state c), "sr",
                         short_string_of_connection_state (client_state c));
-                      (Md4.to_string c.client_md4, "sr", client_short_name c.client_name);
+                      (Md4.to_string c.client_md4, "sr", Http_server.html_text (client_short_name c.client_name));
                       ("", "sr", brand_to_string_short c.client_brand);
                       ("", "sr", c.client_emule_proto.emule_release);
                       ] @
