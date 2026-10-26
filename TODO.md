@@ -15,6 +15,16 @@ Web interface
   `submit?q=` directly, so they would need a way to get the token (or an
   option to disable the check for them).
 
+UPnP / NAT-PMP
+--------------
+
+* `src/utils/net/upnp_stubs.c`: the worker thread is woken up by unlocking
+  `g_delay_mutex` from another thread (undefined behaviour, works with
+  glibc), `g_maps`/`g_unmaps` are read without `g_mutex` by the OCaml side,
+  and `ml_upnpRemoveAllMaps` sleeps holding the OCaml runtime lock. A
+  condition variable (`pthread_cond_timedwait`) and copies taken under the
+  mutex would fix them.
+
 Users
 -----
 

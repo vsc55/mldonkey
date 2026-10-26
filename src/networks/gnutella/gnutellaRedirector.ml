@@ -50,8 +50,17 @@ let parse_urlfile file url_string =
   if !verbose then lprintf_nl "Parsing urlfile from %s:\n%s" url_string s;
   clean_file s;
   let lines = String2.split_simplify s '\n' in
+  (* the lines come from a remote web cache, and are kept and fetched
+     later: only http URLs, not to local addresses, and not too many *)
+  let valid_url line =
+    String2.starts_with line "http://" && not (String.contains line ' ') &&
+    (try
+       let server = (Url.of_string line).Url.server in
+       (try Ip.usable (Ip.of_string server) with _ -> true)
+     with _ -> false) in
   List.iter (fun line ->
-      if not (List.mem line !!gnutella_hostfiles) then begin
+      if valid_url line && List.length !!gnutella_hostfiles < 100 &&
+        not (List.mem line !!gnutella_hostfiles) then begin
         gnutella_hostfiles =:= line :: !!gnutella_hostfiles;
         if !verbose then lprintf_nl "Added GWebCache %s" line;
       end
