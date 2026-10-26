@@ -47,7 +47,14 @@ let shell_command hostname =
     | _ -> raise Not_found
   with
   | _ ->
-      "ssh",  [|  "ssh"; hostname |]
+      (* the host comes from the URL: it must not be taken as an option *)
+      if String2.starts_with hostname "-" then
+        failwith ("Invalid ssh host name: " ^ hostname);
+      "ssh",  [|  "ssh"; "--"; hostname |]
+
+(* quote the remote path for the remote shell: '...' with any ' escaped *)
+let shell_quote s =
+  "'" ^ String.concat "'\\''" (String2.split s '\'') ^ "'"
 
 (*************************************************************************)
 (*                                                                       *)
@@ -143,8 +150,8 @@ lprintf "READ: buf_used %d\n" to_read_int;
 let ssh_send_range_request c (x,y) sock d =
   let file = d.download_url.Url.full_file in
   TcpBufferedSocket.write_string sock
-    (Printf.sprintf "%s %s %Ld %Ld %d '.%s'\n"  !!get_range !!range_arg x y
-    (file_num d.download_file) file);
+    (Printf.sprintf "%s %s %Ld %Ld %d %s\n"  !!get_range !!range_arg x y
+    (file_num d.download_file) (shell_quote ("." ^ file)));
   ()
 
 (*************************************************************************)
@@ -206,8 +213,8 @@ let ssh_check_size file url start_download_file =
       in
       iter 0
   );
-  let command =    (Printf.sprintf "%s size '.%s' ; exit\n" !!get_range
-      url.Url.full_file) in
+  let command =    (Printf.sprintf "%s size %s ; exit\n" !!get_range
+      (shell_quote ("." ^ url.Url.full_file))) in
   lprintf "SSH send [%s]\n" command;
   TcpBufferedSocket.write_string sock command;
   set_rtimeout sock 15.

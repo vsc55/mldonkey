@@ -42,7 +42,8 @@ let encode s =
     else Char.chr (Char.code '0' + x) in
   for i=0 to len-1 do
     match s.[i] with
-    | 'a'..'z' | 'A'..'Z' | '0'..'9' | '.' | '-' | '*' | '_' | '\''| '(' | ')'->
+    (* not '\'': encoded URLs are often put in quoted javascript strings *)
+    | 'a'..'z' | 'A'..'Z' | '0'..'9' | '.' | '-' | '*' | '_' | '(' | ')'->
         res.[!pos] <- s.[i]; incr pos
     | c ->
         res.[!pos] <- '%';

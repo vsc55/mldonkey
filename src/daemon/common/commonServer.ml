@@ -368,7 +368,8 @@ let server_banner s o =
   let buf = o.conn_buf in
   let info = server_info s in
   Printf.bprintf buf "%s"
-      info.G.server_banner
+      (if o.conn_output = HTML then Http_server.html_text info.G.server_banner
+       else info.G.server_banner)
 
 let server_print_html_header buf ext =
      if !!html_mods_use_js_tooltips then Printf.bprintf buf
@@ -428,10 +429,10 @@ let server_print s o =
 
     if !!html_mods_use_js_tooltips then
        Printf.bprintf buf " onMouseOver=\\\"mOvr(this);setTimeout('popLayer(\\\\\'%s %s<br>%s\\\\\')',%d);setTimeout('hideLayer()',%d);return true;\\\" onMouseOut=\\\"mOut(this);hideLayer();setTimeout('hideLayer()',%d)\\\"\\>"
-        info.G.server_name ip_port_string 
+        (Http_server.html_js_text info.G.server_name) ip_port_string
         (match info.G.server_features with
         | None -> ""
-        | Some f -> "server features: " ^ f)
+        | Some f -> "server features: " ^ Http_server.html_js_text f)
        !!html_mods_js_tooltips_wait
        !!html_mods_js_tooltips_timeout
        !!html_mods_js_tooltips_wait
@@ -538,12 +539,12 @@ onClick=\\\"location.href='submit?q=server_shares+%d'\\\"\\>%d\\</TD\\>"
       ("", "sr ar", if info.G.server_soft_limit = Int64.zero then "" else Printf.sprintf "%Ld" info.G.server_soft_limit);
       ("", "sr ar br", if info.G.server_hard_limit = Int64.zero then "" else Printf.sprintf "%Ld" info.G.server_hard_limit);
       ("", "sr ar br", if info.G.server_ping = 0 then "" else Printf.sprintf "%d" info.G.server_ping);
-      ("", "sr br", info.G.server_version);
-      ("", "sr", info.G.server_name);
+      ("", "sr br", Http_server.html_text info.G.server_version);
+      ("", "sr", Http_server.html_text info.G.server_name);
     ]);
 
     Printf.bprintf buf "\\<td width=\\\"100%%\\\" class=\\\"sr\\\"\\>%s\\</td\\>\\</tr\\>\n"
-      info.G.server_description;
+      (Http_server.html_text info.G.server_description);
   end
    else
   begin

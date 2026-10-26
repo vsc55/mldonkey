@@ -507,6 +507,12 @@ let http_root_url = define_expert_option current_section ["http_root_url"]
   "Root url for the http interface (makes http proxy setup in front of mldonkey easier)"
   string_option "/"
 
+let http_allowed_hosts = define_expert_option current_section ["http_allowed_hosts"]
+  "Host names (as in the browser's address bar, without port) accepted by the
+  http interface, besides IP addresses, localhost and this computer's name.
+  Other names are refused, to protect against DNS rebinding"
+    string_list_option []
+
 let http_bind_addr = define_expert_option current_section ["http_bind_addr"]
   ~restart: true
   "The IP address used to bind the http server"

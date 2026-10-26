@@ -41,6 +41,28 @@ let html_escaped s =
       | _ -> Buffer.add_char b c; false
   ) s
 
+(* text from outside (network peers, URLs) to put in a buffer that later goes
+   through html_escaped: double its backslashes, so a "\<" in it can't make
+   html_escaped emit a raw tag *)
+let html_text s =
+  if not (String.contains s '\\') then s else begin
+    let b = Buffer.create (String.length s + 8) in
+    String.iter (fun c ->
+        if c = '\\' then Buffer.add_string b "\\\\"
+        else Buffer.add_char b c) s;
+    Buffer.contents b
+  end
+
+(* same, for text put inside a quoted javascript string in an attribute
+   (tooltips): drop the characters that could end the string or the tag *)
+let html_js_text s =
+  let b = Buffer.create (String.length s) in
+  String.iter (fun c ->
+      match c with
+        '\\' | '\'' | '"' | '<' | '>' | '\r' | '\n' -> ()
+      | c -> Buffer.add_char b c) s;
+  Buffer.contents b
+
 let html_real_escaped s =
   String2.convert false (fun b escaped c ->
       if escaped then

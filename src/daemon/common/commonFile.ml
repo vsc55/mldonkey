@@ -419,7 +419,7 @@ let default_file_print_sources file o =
 
         html_mods_td buf [
           ("", "sr br ar", Printf.sprintf "%d" (client_num c));
-          ("", "sr br", cinfo.GuiTypes.client_name);
+          ("", "sr br", Http_server.html_text cinfo.GuiTypes.client_name);
           ("", "sr br", addr);
           (GuiTypes.client_software cinfo.GuiTypes.client_software cinfo.GuiTypes.client_os,
            "sr br", GuiTypes.client_software_short cinfo.GuiTypes.client_software cinfo.GuiTypes.client_os);

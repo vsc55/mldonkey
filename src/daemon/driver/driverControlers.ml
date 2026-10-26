@@ -945,10 +945,74 @@ let send_preview r file fd size filename exten =
   r.reply_stream <- Some (stream_file file (ref begin_pos))
 
 
+(* "host:port" or "[v6]:port" -> host *)
+let http_host_name hostport =
+  let hostport = String.lowercase hostport in
+  if String2.starts_with hostport "[" then
+    (try String.sub hostport 1 (String.index hostport ']' - 1)
+     with Not_found -> hostport)
+  else fst (String2.cut_at hostport ':')
+
+(* the "host:port" part of an Origin or Referer value *)
+let http_url_hostport url =
+  let rest =
+    try
+      let i = Str.search_forward (Str.regexp_string "://") url 0 in
+      String2.after url (i + 3)
+    with Not_found -> url in
+  String.lowercase (fst (String2.cut_at rest '/'))
+
+(* refuse requests sent by another site's page (CSRF), and requests for a
+   foreign host name, which is how DNS rebinding reaches us *)
+let http_request_allowed r =
+  let header name =
+    try Some (snd (List.find (fun (n, _) -> String.lowercase n = name) r.headers))
+    with Not_found -> None in
+  let host = String.lowercase r.options.host in
+  let allowed_name name =
+    List.exists (fun h -> String.lowercase h = name) !!http_allowed_hosts in
+  let host_ok =
+    host = "" ||
+    (let name = http_host_name host in
+     name = "localhost" ||
+     (* an IP address: all digits and dots, or IPv6 *)
+     String.contains name ':' ||
+     (name <> "" &&
+      (try
+         String.iter (fun c ->
+           if not ((c >= '0' && c <= '9') || c = '.') then raise Exit) name;
+         true
+       with Exit -> false)) ||
+     (try
+        let hn = String.lowercase (Unix.gethostname ()) in
+        name = hn || name = fst (String2.cut_at hn '.')
+      with _ -> false) ||
+     allowed_name name) in
+  (* behind a reverse proxy Host may be rewritten: also accept the names
+     listed in http_allowed_hosts *)
+  let same_site v =
+    v <> "null" &&
+    (let hostport = http_url_hostport v in
+     hostport = host || allowed_name (http_host_name hostport)) in
+  host_ok &&
+  (match header "origin", header "referer" with
+   | Some origin, _ -> same_site origin
+   | None, Some referer -> same_site referer
+   | None, None -> true)
+
 let http_handler o t r =
   CommonInteractive.display_vd := false;
   CommonInteractive.display_bw_stats := false;
   clear_page buf;
+  if not (http_request_allowed r) then begin
+      lprintf_nl "refused HTTP request from %s: foreign Host, Origin or Referer (Host: %s)"
+        (Ip.to_string (peer_ip t)) r.options.host;
+      let msg = "Forbidden: request from another site or for an unknown host name (see http_allowed_hosts)\n" in
+      r.reply_head <- "403 Forbidden";
+      http_add_text_header r TEXTS;
+      r.reply_content <- if !!html_use_gzip then Zlib2.gzip_string msg else msg
+    end
+  else
   let short_file =
     let file = r.get_url.Url.short_file in
     match !!http_root_url with
@@ -1294,7 +1358,8 @@ let http_handler o t r =
                         Gettext.buftext buf M.download_started num
                       with  e ->
                           Printf.bprintf buf "Error %s with %s<br>"
-                            (Printexc2.to_string e) value;
+                            (html_escaped (Http_server.html_text (Printexc2.to_string e)))
+                            (html_escaped (Http_server.html_text value));
                     end
                 | _ -> ()
             ) r.get_url.Url.args;

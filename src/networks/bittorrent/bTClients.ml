@@ -343,7 +343,10 @@ let connect_trackers file event need_sources f =
                   H.req_user_agent = get_user_agent ();
                   (* #4541 [egs]  supports redirect *)
                   H.req_max_retry = !!max_tracker_redirect;
-                  H.req_filter_ip = (fun ip -> not (Ip.equal Ip.localhost ip));
+                  (* not this host (127/8, 0/8): a tracker URL or redirect
+                     must not reach our own web interface *)
+                  H.req_filter_ip = (fun ip ->
+                    let (a, _, _, _) = Ip.to_ints ip in a <> 127 && a <> 0);
                 } in
 
               if !verbose_msg_servers then

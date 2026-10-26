@@ -1293,10 +1293,10 @@ let old_print_search buf o results =
                 match r.result_names with
                   [] -> ()
                 | name :: names ->
-                    Printf.bprintf buf "%s\n" (shorten name !!max_result_name_len);
+                    Printf.bprintf buf "%s\n" (html_net o (shorten name !!max_result_name_len));
                     List.iter (fun s ->
                         if use_html_mods o then Printf.bprintf buf "\\<BR\\>";
-                        Printf.bprintf buf "       %s\n" (shorten s !!max_result_name_len)
+                        Printf.bprintf buf "       %s\n" (html_net o (shorten s !!max_result_name_len))
                     ) names;
               end;
               if r.result_done then
@@ -1309,7 +1309,7 @@ let old_print_search buf o results =
                   "" -> ()
                 | comment -> begin
                       if use_html_mods o then Printf.bprintf buf "\\<BR\\>";
-                      Printf.bprintf buf "COMMENT: %s\n" comment
+                      Printf.bprintf buf "COMMENT: %s\n" (html_net o comment)
                     end;
               end;
               if o.conn_output = HTML then

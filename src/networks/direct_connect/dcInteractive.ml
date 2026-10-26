@@ -115,7 +115,7 @@ let td_command text title ?(blink=false) ?(target=`Output) cmd =
      (if blink then "style=\\\"text-decoration:blink\\\" " else "")
      title (match target with `Output -> "output" | `Status -> "fstatus")
      (command cmd)
-     text
+     (Http_server.html_text text)
 
 (* Print DC hubs header *)
 let dc_hublist_print_html_header buf ext =
@@ -231,8 +231,8 @@ let user_print user num o =
     \\<td class=\\\"sr\\\"\\>%s\\</td\\>
     \\<td class=\\\"sr\\\"\\>%s\\</td\\>
     \\<td class=\\\"sr\\\"\\>%s\\</td\\>\\</tr\\>\n"
-    (html_mods_cntr ()) num user.user_nick utype user.user_myinfo.slots hubs user.user_myinfo.mode
-    (size_of_int64 user.user_myinfo.sharesize) state user.user_myinfo.description clients servers
+    (html_mods_cntr ()) num (Http_server.html_text user.user_nick) utype user.user_myinfo.slots hubs user.user_myinfo.mode
+    (size_of_int64 user.user_myinfo.sharesize) state (Http_server.html_text user.user_myinfo.description) clients servers
     (if not hasmynick && (servers > 0) then  (* is connected to any servers with us *)
        td_command "Get List" "Download user filelist" ~target:`Status ["dcloadfilelist"; user.user_nick]
      else begin
@@ -289,7 +289,7 @@ let hub_print s num o =
       (if s.server_autoconnect then "UnSet" else "Set") 
       "Set this hub autoconnection state"
       ["dcautoconnect"; (if s.server_autoconnect then "false" else "true"); sip] )
-    sname sip sport sstate 
+    (Http_server.html_text sname) sip sport sstate 
     (td_command (string_of_int susers) "Show users for this hub only" ["dcusers";sip] )
     sinfo
     (td_command "Open chat" "Open this hubs chat windows" ~blink:smessages ["dcmessages";sip;string_of_int sport])
@@ -573,10 +573,10 @@ let filelist_file_print is_file spaces username dir fname fsize ftth line o =
        td_command (spaces^fname) "Start downloading" ~target:`Status
          ["dcloadfile"; username; ftth; translate dir; translate fname; fsize]
      else
-       Printf.sprintf "\\<td class=\\\"srb\\\" \\>\\<b\\>%s%s\\</b\\>\\</td\\>" spaces fname
+       Printf.sprintf "\\<td class=\\\"srb\\\" \\>\\<b\\>%s%s\\</b\\>\\</td\\>" spaces (Http_server.html_text fname)
     )
-    fsize
-    ftth
+    (Http_server.html_text fsize)
+    (Http_server.html_text ftth)
   end else begin
     Printf.bprintf buf "%30s %10s %30s\n" fname fsize ftth
   end

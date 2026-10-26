@@ -600,10 +600,10 @@ let _ =
                       ("", "sr", Date.simple (BasicSocket.date_of_int t));
                       ("", "sr",  i);
                       ("", "sr", Printf.sprintf "%d" num);
-                      ("", "sr", n);
+                      ("", "sr", Http_server.html_text n);
                       ("", "srw", (if String.length s > 11 && String.sub s 0 11 = "data:image/" then
-                          "\\<img src=\\\"" ^ String.escaped s ^ "\\\">"
-                        else String.escaped s)) ];
+                          "\\<img src=\\\"" ^ Http_server.html_js_text s ^ "\\\"\\>"
+                        else Http_server.html_text s)) ];
                     Printf.bprintf buf "\\</tr\\>"
                   end
                 else

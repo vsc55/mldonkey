@@ -193,12 +193,22 @@ let html_mods_table_one_col buf n c l =
     ) l;
     Printf.bprintf buf "\\</tr\\>\\</table\\>\\</div\\>"
 
+(* titles are plain text, often from the network: without '\' and '"'
+   they can't end the attribute once the page goes through html_escaped *)
+let html_mods_title t =
+  let b = Buffer.create (String.length t) in
+  String.iter (fun c ->
+      match c with
+        '\\' | '"' -> ()
+      | c -> Buffer.add_char b c) t;
+  Buffer.contents b
+
 let html_mods_td buf l =
     (* List *)
     List.iter (fun (t,c,d)  ->
     (* Title Class Value *)
      Printf.bprintf buf "\\<td class=\\\"%s\\\" %s\\>%s\\</td\\>"
-     c (if t <> "" then "title=\\\"" ^ t ^ "\\\"" else "") d;
+     c (if t <> "" then "title=\\\"" ^ html_mods_title t ^ "\\\"" else "") d;
     ) l
 
 

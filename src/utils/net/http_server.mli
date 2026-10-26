@@ -74,6 +74,8 @@ and config = {
 val create : config -> TcpServerSocket.t
 val html_escaped : string -> string
 val html_real_escaped : string -> string
+val html_text : string -> string
+val html_js_text : string -> string
   
 val add_reply_header : request -> string -> string -> unit
 val handler : config -> 'a -> TcpServerSocket.event -> unit
