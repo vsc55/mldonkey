@@ -517,6 +517,8 @@ fichier selectionne. Si ca marche toujours dans ton interface, pas de
     | Search s -> ()
     | Version _ -> ()
     | Stats (_, _) -> ()
+    (* the same text comes in a Console message *)
+    | Request_refused _ -> ()
 
   with e ->
       lprintf "Exception %s in reader\n" (Printexc2.to_string e)

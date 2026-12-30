@@ -22,5 +22,6 @@ val update_gui_info : unit -> unit
 val install_hooks : unit -> unit
 val gift_handler : 'a -> TcpServerSocket.event -> unit
 
-(** What a GUI of this user gets as an answer to a message (for the tests) *)
-val answers : CommonTypes.ui_user -> GuiProto.from_gui -> GuiProto.to_gui list
+(** What a GUI of this user, with this version of the protocol, gets as an answer
+    to a message (for the tests) *)
+val answers : ?version:int -> CommonTypes.ui_user -> GuiProto.from_gui -> GuiProto.to_gui list

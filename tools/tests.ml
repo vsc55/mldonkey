@@ -351,32 +351,91 @@ let test_permissions () =
     string_of_bool paused));
   t "all is only for own downloads" "false false false false" (fun () ->
     all_users (fun user -> string_of_bool (refused (run user ["priority"; "0"; "all"]))));
-(* GUIs recognize the refusals by the start of the text: it can't change *)
+(* GUIs recognize the refusals by the start of the text, or by the message of
+   protocol 43: they can't change *)
   let n = impl.impl_file_num in
   let module P = GuiProto in
-  List.iter (fun (message, what) ->
-    t ("GUI: " ^ P.string_of_from_gui message) ("\nYou are not allowed to " ^ what ^ "\n")
-      (fun () -> String.concat "|" (List.map (function
-        | P.Console s -> s
-        | m -> P.string_of_to_gui m)
-        (DriverInterface.answers (U.find_ui_user "perm_other") message))))
-    (List.map (fun m -> m, sprintf "change download %d" n)
-      [P.SwitchDownload (n, false); P.SwitchDownload (n, true); P.RemoveDownload_query n;
-       P.SetFilePriority (n, 1); P.VerifyAllChunks n; P.ConnectAll n;
-       P.RenameFile (n, "x"); P.SaveFile (n, "x")] @
-     List.map (fun m -> m, sprintf "see download %d" n)
-      [P.Preview n; P.GetFile_info n; P.GetFile_locations n; P.QueryFormat n] @
-     [P.SetOption ("max_hard_upload_rate", "1"), "change options";
-      P.SaveOptions_query ["max_hard_upload_rate", "1"], "change options";
-      P.EnableNetwork (1, false), "enable or disable networks";
-      P.DisconnectClient 1, "disconnect clients";
-      P.KillServer, "kill MLDonkey";
-      P.CleanOldServers, "remove servers";
-      P.RemoveServer_query 1, "remove servers";
-      P.DisconnectServer 1, "disconnect servers";
-      P.AddServer_query (1, Ip.of_string "192.0.2.1", 4661), "add servers";
-      P.ServerRename (1, "x"), "rename servers";
-      P.ServerSetPreferred (1, true), "change preferred status"]);
+  let answers ?version user message =
+    String.concat "|" (List.map (function
+      | P.Console s -> sprintf "%S" s
+      | P.Request_refused r ->
+          sprintf "%d %s %d [%s] %S" r.P.refused_opcode (match r.P.refused_reason with
+            | P.Refused_other -> "other"
+            | P.Refused_no_permission -> "permission"
+            | P.Refused_option_fixed -> "fixed"
+            | P.Refused_option_value -> "value")
+            r.P.refused_num r.P.refused_option r.P.refused_text
+      | m -> P.string_of_to_gui m)
+      (DriverInterface.answers ?version (U.find_ui_user user) message)) in
+  let gui user message opcode reason num option before text =
+    let name = sprintf "GUI %s: %s %d %s" user (P.string_of_from_gui message) num option in
+    let console = sprintf "%S" (before ^ text ^ "\n") in
+    t (name ^ " (42)") console (fun () -> answers ~version:42 user message);
+    t name (sprintf "%s|%d %s %d [%s] %S" console opcode reason num option text)
+      (fun () -> answers user message) in
+  let not_allowed (opcode, message, num, option, what) =
+    gui "perm_other" message opcode "permission" num option "\n"
+      ("You are not allowed to " ^ what) in
+(* a download that doesn't exist has the same answer *)
+  List.iter (fun n ->
+    List.iter (fun (opcode, message) ->
+      not_allowed (opcode, message, n, "", sprintf "change download %d" n))
+      [23, P.SwitchDownload (n, false); 23, P.SwitchDownload (n, true);
+       11, P.RemoveDownload_query n; 51, P.SetFilePriority (n, 1);
+       24, P.VerifyAllChunks n; 20, P.ConnectAll n; 56, P.RenameFile (n, "x");
+       13, P.SaveFile (n, "x")];
+    List.iter (fun (opcode, message) ->
+      not_allowed (opcode, message, n, "", sprintf "see download %d" n))
+      [30, P.Preview n; 37, P.GetFile_info n; 34, P.GetFile_locations n;
+       25, P.QueryFormat n]) [n; 987654];
+  List.iter not_allowed
+    [28, P.SetOption ("max_opened_connections", "1"), -1, "max_opened_connections", "change options";
+     10, P.SaveOptions_query ["max_opened_connections", "1"], -1, "max_opened_connections", "change options";
+     10, P.SaveOptions_query ["max_opened_connections", "1"; "x", "1"], -1, "", "change options";
+     40, P.EnableNetwork (1, false), 1, "", "enable or disable networks";
+     62, P.DisconnectClient 1, 1, "", "disconnect clients";
+     3, P.KillServer, -1, "", "kill MLDonkey";
+     2, P.CleanOldServers, -1, "", "remove servers";
+     9, P.RemoveServer_query 1, 1, "", "remove servers";
+     22, P.DisconnectServer 1, 1, "", "disconnect servers";
+     54, P.AddServer_query (1, Ip.of_string "192.0.2.1", 4661), 1, "", "add servers";
+     66, P.ServerRename (1, "x"), 1, "", "rename servers";
+     67, P.ServerSetPreferred (1, true), 1, "", "change preferred status"];
+  let failed opcode message reason num option text =
+    gui "admin" message opcode reason num option "Failure: " text in
+  let fixed = "option allow_shell_urls can only be changed in downloads.ini, while the core is not running" in
+  let invalid name = sprintf "Invalid value for option %s" name in
+  failed 23 (P.SwitchDownload (987654, false)) "other" 987654 "" "There is no download 987654";
+  failed 28 (P.SetOption ("allow_shell_urls", "true")) "fixed" (-1) "allow_shell_urls" fixed;
+  failed 28 (P.SetOption ("max_opened_connections", "x")) "value" (-1) "max_opened_connections"
+    (invalid "max_opened_connections");
+  failed 28 (P.SetOption ("BT-max_uploaders_per_torrent", "x")) "value" (-1)
+    "BT-max_uploaders_per_torrent" (invalid "BT-max_uploaders_per_torrent");
+  failed 28 (P.SetOption ("no_option", "x")) "other" (-1) "no_option" "There is no option no_option";
+  let max_downloads () = !!CommonOptions.max_concurrent_downloads in
+  let old_max = max_downloads () in
+  failed 10 (P.SaveOptions_query ["allow_shell_urls", "true"; "max_concurrent_downloads", "77"])
+    "fixed" (-1) "allow_shell_urls" fixed;
+  t "GUI: the other options are set" "77" (fun () -> string_of_int (max_downloads ()));
+  CommonOptions.max_concurrent_downloads =:= old_max;
+  failed 10 (P.SaveOptions_query ["allow_shell_urls", "true"; "no_option", "1"])
+    "other" (-1) "" (fixed ^ "\nThere is no option no_option");
+  t "GUI: no message for a command" "false" (fun () ->
+    string_of_bool (String2.contains
+      (answers "perm_other" (P.Command ("priority 1 " ^ num))) "permission"));
+  t "GUI: nothing for the lists of uploads" "" (fun () ->
+    String.concat "" (List.map (answers "perm_other")
+      [P.RefreshUploadStats; P.GetUploaders; P.GetPending]));
+  t "GUI: message 60" "3c00 1c00 0300 ffffffff 0200 6162 0300 786363" (fun () ->
+    let buf = Buffer.create 100 in
+    GuiEncoding.to_gui (Array.make 61 43) buf (P.Request_refused {
+      P.refused_opcode = 28; refused_reason = P.Refused_option_value; refused_num = -1;
+      refused_option = "ab"; refused_text = "xcc" });
+    let s = Buffer.contents buf in
+    let hex pos len = String.concat "" (Array.to_list (Array.init len (fun i ->
+      sprintf "%02x" (Char.code s.[pos+i])))) in
+    String.concat " " [hex 0 2; hex 2 2; hex 4 2; hex 6 4; hex 10 2; hex 12 2; hex 14 2;
+      hex 16 (String.length s - 16)]);
   t "vd says why" "true false false false" (fun () -> all_users (fun user ->
     string_of_bool (refused (run user ["vd"; num]))));
   t "preview" "true" (fun () ->

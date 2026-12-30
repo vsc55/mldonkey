@@ -523,25 +523,81 @@ let gui_initialize gui =
           set_handler sock WRITE_DONE (connecting_writer gui);
     end
   
-(* GUIs recognize a refusal by the start of this message: don't change it *)
-let not_allowed gui what =
-  gui_send gui (P.Console (Printf.sprintf "\nYou are not allowed to %s\n" what))
+(* A request that is not done: a text for all the GUIs, and a message for the
+   ones that know it. *)
+let refuse gui num option reason console text =
+  gui_send gui (P.Console console);
+  if gui.gui_auth && gui.gui_proto_to_gui_version.(60) > 42 then
+    gui_send gui (P.Request_refused {
+      P.refused_opcode = gui.gui_request;
+      refused_reason = reason;
+      refused_num = num;
+      refused_option = option;
+      refused_text = text;
+    })
 
-let if_admin gui what f =
+(* GUIs recognize a refusal by the start of the text: don't change it *)
+let not_allowed gui ?(num = -1) ?(option = "") what =
+  let text = "You are not allowed to " ^ what in
+  refuse gui num option P.Refused_no_permission ("\n" ^ text ^ "\n") text
+
+let failed gui ?(num = -1) ?(option = "") reason text =
+  refuse gui num option reason ("Failure: " ^ text ^ "\n") text
+
+let if_admin gui ?num ?option what f =
   if user2_is_admin gui.gui_conn.conn_user.ui_user then f ()
-  else not_allowed gui what
+  else not_allowed gui ?num ?option what
 
-(* f on download num if the user can change it: its owner, or an admin *)
+(* f on download num if the user is allowed to. Users without rights don't know
+   if a download that they can't use exists. *)
+let with_file gui num what allowed f =
+  let user = gui.gui_conn.conn_user.ui_user in
+  match (try Some (file_find num) with Not_found -> None) with
+  | Some file when allowed file user -> f file
+  | None when user2_is_admin user ->
+      failed gui ~num P.Refused_other (Printf.sprintf "There is no download %d" num)
+  | _ -> not_allowed gui ~num (Printf.sprintf "%s download %d" what num)
+
+(* if the user can change it: its owner, or an admin *)
 let with_own_file gui num f =
-  let file = file_find num in
-  if user2_allow_file_admin file gui.gui_conn.conn_user.ui_user then f file
-  else not_allowed gui (Printf.sprintf "change download %d" num)
+  with_file gui num "change" user2_allow_file_admin f
 
-(* f on download num if the user can see it: also the group of the file *)
+(* if the user can see it: also the group of the file *)
 let with_visible_file gui num f =
-  let file = file_find num in
-  if user2_allow_file_view file gui.gui_conn.conn_user.ui_user then f file
-  else not_allowed gui (Printf.sprintf "see download %d" num)
+  with_file gui num "see" user2_allow_file_view f
+
+(* Set the options, except the ones that can't be set *)
+let set_options gui list =
+  let o = gui.gui_conn in
+  let gui_type, ip, port =
+    match o.conn_info with
+    | None -> None, None, None
+    | Some (gui_type, (ip, port)) -> Some gui_type, Some ip, Some port
+  in
+  let refused = List.fold_left (fun refused (name, value) ->
+    let old_value = CommonInteractive.get_fully_qualified_options name in
+    let refuse reason text = (name, reason, text) :: refused in
+    match (if value <> old_value then check_option_can_be_set name) with
+    | exception Failure text -> refuse P.Refused_option_fixed text
+    | () ->
+        try
+          CommonInteractive.set_fully_qualified_options name value
+            ~user:(Some o.conn_user.ui_user.user_name)
+            ~ip:ip ~port:port ~gui_type:gui_type ();
+          refused
+        with
+        | Not_found when old_value = "unknown" ->
+            refuse P.Refused_other (Printf.sprintf "There is no option %s" name)
+        | _ ->
+            refuse P.Refused_option_value (Printf.sprintf "Invalid value for option %s" name))
+    [] list in
+  match List.rev refused with
+  | [] -> ()
+  | [name, reason, text] -> failed gui ~option:name reason text
+  | (_, reason, _) :: _ as l ->
+      let reason =
+        if List.for_all (fun (_, r, _) -> r = reason) l then reason else P.Refused_other in
+      failed gui reason (String.concat "\n" (List.map (fun (_, _, text) -> text) l))
 
 let gui_reader (gui: gui_record) t _ =
   
@@ -648,18 +704,8 @@ let gui_reader (gui: gui_record) t _ =
               ) list
           
           | P.SetOption (name, value) ->
-              let o = gui.gui_conn in
-              let gui_type, ip, port =
-                match o.conn_info with
-                | None -> None, None, None
-                | Some (gui_type, (ip, port)) -> Some gui_type, Some ip, Some port
-              in
-              if user2_is_admin gui.gui_conn.conn_user.ui_user then
-                CommonInteractive.set_fully_qualified_options name value
-                  ~user:(Some o.conn_user.ui_user.user_name)
-                  ~ip:ip ~port:port ~gui_type:gui_type ()
-              else
-                not_allowed gui "change options"
+              if_admin gui ~option:name "change options" (fun () ->
+                set_options gui [name, value])
           
           | P.CloseSearch (num, forget) ->
               let s = List.assoc num gui.gui_searches in
@@ -679,7 +725,7 @@ let gui_reader (gui: gui_record) t _ =
               end
           
           | P.EnableNetwork (num, bool) ->
-              if_admin gui "enable or disable networks" @@ fun () ->
+              if_admin gui ~num "enable or disable networks" @@ fun () ->
               let n = network_find_by_num num in
               if network_is_enabled n <> bool then
                 (try
@@ -807,23 +853,14 @@ let gui_reader (gui: gui_record) t _ =
                   (Intmap.to_list !CommonUploads.pending_slots_map)))
           
           | P.RemoveServer_query num ->
-              if_admin gui "remove servers" (fun () ->
+              if_admin gui ~num "remove servers" (fun () ->
                 server_remove (server_find num))
           
           | P.SaveOptions_query list ->
-              let o = gui.gui_conn in
-              let gui_type, ip, port =
-                match o.conn_info with
-                | None -> None, None, None
-                | Some (gui_type, (ip, port)) -> Some gui_type, Some ip, Some port
-              in
-              if_admin gui "change options" @@ fun () ->
-              List.iter (fun (name, value) ->
-                  CommonInteractive.set_fully_qualified_options name value
-                    ~user:(Some o.conn_user.ui_user.user_name)
-                    ~ip:ip ~port:port ~gui_type:gui_type ();
-              ) list;
-              DriverInteractive.save_config ()
+              let option = match list with [name, _] -> name | _ -> "" in
+              if_admin gui ~option "change options" (fun () ->
+                set_options gui list;
+                DriverInteractive.save_config ())
           
           | P.RemoveDownload_query num ->
               with_own_file gui num (fun file ->
@@ -912,13 +949,13 @@ let gui_reader (gui: gui_record) t _ =
               if user2_can_view_uploads gui.gui_conn.conn_user.ui_user then
                 client_disconnect (client_find num)
               else
-                not_allowed gui "disconnect clients"
+                not_allowed gui ~num "disconnect clients"
           
           | P.ConnectServer num -> 
               server_connect (server_find num)
           
           | P.DisconnectServer num -> 
-              if_admin gui "disconnect servers" (fun () ->
+              if_admin gui ~num "disconnect servers" (fun () ->
                 server_disconnect (server_find num))
           
           | P.ConnectAll num -> 
@@ -1074,7 +1111,7 @@ let gui_reader (gui: gui_record) t _ =
               network_gui_message n s gui.gui_conn.conn_user.ui_user
                 
           | AddServer_query (num, ip, port) ->
-              if_admin gui "add servers" (fun () ->
+              if_admin gui ~num "add servers" (fun () ->
                 let n = network_find_by_num num in
 (* [CONTRIBUTE:] change the GUI protocol to transfer an address (ip/name)
   instead of just an ip. *)
@@ -1121,17 +1158,19 @@ let gui_reader (gui: gui_record) t _ =
 
           (* introduced with protocol 32 *)
           | P.ServerRename (num, name) ->
-              if_admin gui "rename servers" (fun () ->
+              if_admin gui ~num "rename servers" (fun () ->
                 server_rename (server_find num) name)
           | P.ServerSetPreferred (num, preferred) ->
               if user2_is_admin gui.gui_conn.conn_user.ui_user then
                 server_set_preferred (server_find num) preferred
               else
-                not_allowed gui "change preferred status"
+                not_allowed gui ~num "change preferred status"
 
   with 
     Failure s ->
-      gui_send gui (Console (Printf.sprintf "Failure: %s\n" s))
+      (match t with
+      | P.Command _ -> gui_send gui (Console (Printf.sprintf "Failure: %s\n" s))
+      | _ -> failed gui P.Refused_other s)
   | Torrent_started s ->
       gui_send gui (Console (Printf.sprintf "\nInfo: Torrent %s started\n" s))
   | Torrent_already_exists s ->
@@ -1175,6 +1214,7 @@ let new_gui gui_send gui_auth sock gui_type =
       gui_identifiers = Hashtbl.create 1023;
       gui_identifiers_rev = Hashtbl.create 1023;
       gui_initialized = false;
+      gui_request = 0;
       gui_conn = { 
         conn_output = TEXT; 
         conn_sortvd = BySize;
@@ -1197,13 +1237,18 @@ let new_gui gui_send gui_auth sock gui_type =
       GuiProto.from_gui_last_opcode));
   gui
   
-let answers user message =
+let answers ?(version = GuiProto.best_gui_version) user message =
   let l = ref [] in
   let gui = new_gui (fun _ m -> l := m :: !l) true None GUI in
   gui.gui_conn.conn_user <- user;
 (* without the data sent after the login *)
   gui.gui_initialized <- true;
+  gui.gui_proto_to_gui_version <- Array.make (to_gui_last_opcode + 1) version;
+  gui.gui_proto_from_gui_version <- Array.make (from_gui_last_opcode + 1) version;
   l := [];
+  let buf = Buffer.create 100 in
+  GuiEncoding.from_gui gui.gui_proto_from_gui_version buf message;
+  gui.gui_request <- LittleEndian.get_int16 (Buffer.contents buf) 0;
   gui_reader gui message ();
   List.rev !l
 
@@ -1230,6 +1275,7 @@ let gui_handler t event =
             (fun opcode s ->
               try
                 let m = GuiDecoding.from_gui gui.gui_proto_from_gui_version opcode s in
+                gui.gui_request <- opcode;
                 gui_reader gui m sock;
               with GuiDecoding.FromGuiMessageNotImplemented -> ()
           ));
