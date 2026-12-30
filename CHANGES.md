@@ -34,6 +34,7 @@ Core
 * start again after a crash in a container: `mlnet.pid` had the number of the new core
 * `run_as_user`: the directories and options made before the change of user belong to that user, the backup of the options works
 * `cancel` also cancels a finished download that is not in the incoming directory yet, and says why when it can't. A file that got there before the confirmation is not deleted
+* new installations don't download the lists that don't exist anymore (`geoip.dat` of MaxMind, `nodes.gzip` of FastTrack), and have another URL for the hubs of Direct Connect. The others keep their `web_infos`: remove the old URLs with `urlremove`
 
 Build
 
