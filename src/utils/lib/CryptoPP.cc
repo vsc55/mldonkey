@@ -3,6 +3,10 @@
 #include <cryptopp/base64.h>
 #include <cryptopp/cryptlib.h>
 
+#include <exception>
+#include <stdio.h>
+#include <string.h>
+
 // Standard stuff from other gpl clients, external for mldonkey. 
 
 typedef unsigned int wxUint32;
@@ -54,10 +58,17 @@ static unsigned long m_publicKeyLen = 0;
 
 void cc_lprintf_nl(const char * msg, bool verb);
 
+// All the exceptions must be caught, not only the ones of CryptoPP: keys and
+// signatures come from other clients, and an exception can't go through OCaml
+static void log_exception(const char *name, const std::exception& e, bool verb) {
+	char msg[256];
+	snprintf(msg, sizeof(msg), "[CryptoPP] %s: %s", name, e.what());
+	cc_lprintf_nl(msg, verb);
+}
+
 void crypto_exit () {
-	if (s_signer) {
-		delete (Signer*) s_signer;
-	}
+	delete s_signer;
+	s_signer = NULL;
 }
 
 void createKey(char buf[]) {
@@ -77,10 +88,9 @@ void createKey(char buf[]) {
 		std::copy(myString.begin(), myString.end(), buf);
 		buf[myString.size()] = 0;
 
-	} catch(const CryptoPP::Exception& e) {
-		char buf[256]="[CryptoPP] createKey: ";
-		strcat(buf, e.what());
-		cc_lprintf_nl(buf, false);
+	} catch(const std::exception& e) {
+		log_exception("createKey", e, false);
+		buf[0] = 0;
 	}
 
 }
@@ -94,26 +104,35 @@ unsigned long loadKey(char privateKeyBase64[], char buf[]) {
   
   	StringSource src(privateKeyBase64, true, new Base64Decoder);
 
-		if (s_signer)
-			delete (Signer*) s_signer;
+		// not a pointer to freed memory if the new key is wrong
+		delete s_signer;
+		s_signer = NULL;
+		m_publicKeyLen = 0;
 
 		s_signer = new Signer(src);
 		Verifier verifier(*((Signer*)s_signer));
 
-  	ArraySink aSink(m_publicKey, 80);
+  	ArraySink aSink(m_publicKey, MAXPUBKEYSIZE);
   	verifier.GetMaterial().Save(aSink);
-		m_publicKeyLen = aSink.TotalPutLength();
+		unsigned long len = aSink.TotalPutLength();
   	aSink.MessageEnd();
+
+		// it is the length of the key, even if it did not fit
+		if (len > MAXPUBKEYSIZE) {
+			delete s_signer;
+			s_signer = NULL;
+			cc_lprintf_nl("loadKey: the key is too long", false);
+			return 0;
+		}
+		m_publicKeyLen = len;
 
 		memcpy(buf, m_publicKey, m_publicKeyLen);
 		buf[m_publicKeyLen] = 0;
 
 		result = m_publicKeyLen;
 
-	} catch(const CryptoPP::Exception& e) {
-		char buf[256]="[CryptoPP] loadKey: ";
-		strcat(buf, e.what());
-		cc_lprintf_nl(buf, false);
+	} catch(const std::exception& e) {
+		log_exception("loadKey", e, false);
 	}
 
 	return result;
@@ -159,11 +178,10 @@ int createSignature(CryptoPP::byte *buf, int maxLen, CryptoPP::byte *key, int ke
 		CryptoPP::ArraySink aSink(buf, maxLen);
 		aSink.Put(sBB.begin(), sBB.size());
 		result =  aSink.TotalPutLength();
+		if (result > maxLen) result = 0;
 
-	} catch(const CryptoPP::Exception& e) {
-		char buf[256]="[CryptoPP] createSignature: ";
-		strcat(buf, e.what());
-		cc_lprintf_nl(buf, false);
+	} catch(const std::exception& e) {
+		log_exception("createSignature", e, false);
 	}
 
 	return result;
@@ -174,6 +192,8 @@ int verifySignature(CryptoPP::byte *key, int keyLen, CryptoPP::byte *sig, int si
   using namespace CryptoPP;
 
 	bool result = false;
+
+	if (keyLen <= 0 || keyLen > MAXPUBKEYSIZE || sigLen <= 0) return 0;
 
 	try {
 
@@ -193,10 +213,8 @@ int verifySignature(CryptoPP::byte *key, int keyLen, CryptoPP::byte *sig, int si
 		}
 		result = pubKey.VerifyMessage(bArray, m_publicKeyLen+4+extra, sig, sigLen);
 
-	} catch(const CryptoPP::Exception& e) {
-		char buf[256]="[CryptoPP] verifySignature: ";
-		strcat(buf, e.what());
-		cc_lprintf_nl(buf, true);
+	} catch(const std::exception& e) {
+		log_exception("verifySignature", e, true);
 	}
 
 	return result ? 1 : 0;
