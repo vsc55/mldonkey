@@ -214,7 +214,7 @@ NET_SRCS = \
   $(NET)/anyEndian.ml $(NET)/bigEndian.ml $(NET)/littleEndian.ml \
   $(NET)/tcpBufferedSocket.ml \
   $(NET)/tcpServerSocket.ml \
-  $(NET)/udpSocket.ml $(NET)/http_server.ml $(NET)/http_client.ml \
+  $(NET)/udpSocket.ml $(NET)/http_server.ml $(NET)/http_token.ml $(NET)/http_client.ml \
   $(NET)/cobs.ml \
   $(NET)/terminal.ml
 

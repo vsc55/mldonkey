@@ -20,7 +20,7 @@ $vars{$1}="$2";
 my $ua = LWP::UserAgent->new;
 my $req = HTTP::Request->new(GET => 'http://localhost:4080/submit?q=kill');
 # without it mldonkey asks for a confirmation (protection against CSRF)
-$req->referer('http://localhost:4080/');
+$req->header('X-MLDonkey-Request' => '1');
 if (($vars{'HTTPUSER'}) && ($vars{'HTTPPASS'})) {
 $req->authorization_basic($vars{'HTTPUSER'}, $vars{'HTTPPASS'});
 }

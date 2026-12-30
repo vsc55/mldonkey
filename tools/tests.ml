@@ -992,6 +992,43 @@ let test_fasttrack_cipher () =
     if Bytes.to_string s <> "some text" then failwith "not the same cipher");
   t "freed" "refused" (fun () -> let c = cipher () in N.cipher_free c; N.cipher_free c; N.init_cipher c)
 
+let test_http_token () =
+  let module T = Http_token in
+  let t s f expected text =
+    test ~s:("HTTP token: " ^ s) (fun () ->
+      let r = f "T" text in
+      if r <> expected then failwith (sprintf "got %s" r)) in
+  let html s = t s T.add_to_html and script s = t s T.add_to_script in
+  let same s text = html s text text in
+  html "link" {|<a href="submit?token=T&amp;q=vd">x</a>|} {|<a href="submit?q=vd">x</a>|};
+  html "link from the root" {|<A HREF='/submit?token=T&amp;q=vd'>|} {|<A HREF='/submit?q=vd'>|};
+  html "no quotes" {|<a href=files?token=T&amp;cancel=1>|} {|<a href=files?cancel=1>|};
+  html "frame" {|<iframe width="1" src="submit?token=T&amp;q=x">|} {|<iframe width="1" src="submit?q=x">|};
+  html "onclick" {|<td title="a" onClick="location.href='submit?token=T&q=vd+1';return true;">|}
+    {|<td title="a" onClick="location.href='submit?q=vd+1';return true;">|};
+  html "javascript:" {|<a href="javascript:f('submit?token=T&q=x')">|} {|<a href="javascript:f('submit?q=x')">|};
+  html "form" {|<form name=a action="files" target=b><input type=hidden name=token value=T><input>|}
+    {|<form name=a action="files" target=b><input>|};
+  html "form without quotes" {|<FORM action=submit><input type=hidden name=token value=T>|} {|<FORM action=submit>|};
+  html "script" {|<script>if (a<b) x='submit?token=T&q=' + v;</script><a href="submit?token=T&amp;q=1">|}
+    {|<script>if (a<b) x='submit?q=' + v;</script><a href="submit?q=1">|};
+  html "two" {|<a href="submit?token=T&amp;q=1"><b>'submit?q=2'</b><a href="submit?token=T&amp;q=3">|}
+    {|<a href="submit?q=1"><b>'submit?q=2'</b><a href="submit?q=3">|};
+  same "other site" {|<a href="http://evil.example/submit?q=1">|};
+  same "other site with a link of ours" {|<a href="http://evil.example/?x='submit?q=1">|};
+  same "other site after the scheme" {|<a href="//evil.example/submit?q=1">|};
+  same "form of another site" {|<form action="http://evil.example/submit">|};
+  same "other pages" {|<a href="submitted?q=1"><a href="submit"><a href="h.css">|};
+  same "text" {|"submit?q=1" <!-- <a href="submit?q=1"> --> x < y|};
+  List.iter (same "broken page") ["<"; "<a"; "<a href"; "<a href="; {|<a href="x|}; "<a ="; "<!--"; "<!-->"; "</a"; "<a / = >"; "<script"; "<script>"; "<>"; ""];
+  script "string" {|a("submit?token=T&" + cmd)|} {|a("submit?" + cmd)|};
+  script "form" {|w("<form action=submit target=x><input type=hidden name=token value=T> ")|}
+    {|w("<form action=submit target=x> ")|};
+  script "other site" {|a('http://evil.example/submit?q=1')|} {|a('http://evil.example/submit?q=1')|};
+  test ~s:"HTTP token: take" (fun () ->
+    assert (T.take ["token", "T"; "q", "vd"] = (Some "T", ["q", "vd"]));
+    assert (T.take ["q", "vd"] = (None, ["q", "vd"])))
+
 let () =
 (*   let _ = Ip.addr_of_string "dchub://83.102.255.226" in *)
 (*   let _ = Url.of_string "/submit?q=dcn+dchub://example.com+411" in *)
@@ -1000,6 +1037,7 @@ let () =
   test_dc_parse ();
   test_hmac_md5 ();
   test_http_origin ();
+  test_http_token ();
   test_shell_urls ();
   test_permissions ();
   test_torrent_names ();

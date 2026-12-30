@@ -51,7 +51,7 @@ while (my $uri = shift @ARGV) {
 		my $req = HTTP::Request->new(
 			GET => "$vars{'HTTPURL'}/submit?q=dllink+$url" );
 		# without it mldonkey asks for a confirmation (CSRF protection)
-		$req->referer("$vars{'HTTPURL'}/");
+		$req->header('X-MLDonkey-Request' => '1');
 		if (($vars{'HTTPUSER'}) && ($vars{'HTTPPASS'})) {
 			$req->authorization_basic($vars{'HTTPUSER'},
 				$vars{'HTTPPASS'});
