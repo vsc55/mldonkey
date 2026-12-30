@@ -36,6 +36,8 @@ jobs:
           - ocaml-version: 4.14.1
             required: false
             os: windows-latest
+            # the native build fails to link iconv (-lcharset) and gd
+            configure-flags: --disable-iconv --disable-gd
           - ocaml-version: 5.2.0
             required: false
             os: ubuntu-24.04
@@ -107,7 +109,7 @@ jobs:
       # https://github.com/ocaml/setup-ocaml/issues/815#issuecomment-2204838759
       # SHELLOPTS workaround for windows
       # setting SHELLOPTS via GITHUB_ENV didn't work for some reason
-      - run: opam exec -- env SHELLOPTS=igncr sh ./configure --enable-debug --enable-upnp-natpmp
+      - run: opam exec -- env SHELLOPTS=igncr sh ./configure --enable-debug --enable-upnp-natpmp ${{ matrix.configure-flags }}
         if: ${{ ! matrix.cflags }}
 
       # CFLAGS only where set: an empty CFLAGS would drop configure's defaults
