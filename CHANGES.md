@@ -11,6 +11,7 @@ See docs/developers/Plan-3.3.0.md for what is planned.
 
 Security
 
+* `sysinfo` and `diskinfo` only show the paths of the directories to admins
 * a new password ends the other telnet and GUI sessions of that user, the one that changed it continues
 
 Build
