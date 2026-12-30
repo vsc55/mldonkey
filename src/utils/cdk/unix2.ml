@@ -96,6 +96,15 @@ let chmod f o =
   with e -> 
     lprintf_nl "warning: chmod failed on %s: %s" f (Printexc2.to_string e)
 
+(* While the daemon starts, a directory that can't be used ends it with a clear
+   message. Once it runs, one download can't stop all the others: raise. *)
+let exit_on_directory_error = ref true
+
+let directory_error fmt =
+  Printf.ksprintf (fun s ->
+    lprintf_nl "%s" s;
+    if !exit_on_directory_error then exit 73 else failwith s) fmt
+
 let rec safe_mkdir ?(mode = 0o775) dir =  
   if Sys.file_exists dir then begin
     if not (is_directory dir) then 
@@ -107,14 +116,11 @@ let rec safe_mkdir ?(mode = 0o775) dir =
         tryopen_dir dir ignore
       with
         | Unix.Unix_error (EACCES, _, _) -> 
-            lprintf_nl "access denied for directory %s" dir; 
-            exit 73
+            directory_error "access denied for directory %s" dir
         | Unix.Unix_error (ENOENT, _, _) -> 
-            lprintf_nl "directory %s not found, orphaned link?" dir; 
-            exit 73
+            directory_error "directory %s not found, orphaned link?" dir
         | e -> 
-            lprintf_nl "error %s for directory %s" (Printexc2.to_string e) dir;
-            exit 73
+            directory_error "error %s for directory %s" (Printexc2.to_string e) dir
     else 
       let predir = Filename.dirname dir in
       if predir <> dir then safe_mkdir predir;
@@ -122,7 +128,7 @@ let rec safe_mkdir ?(mode = 0o775) dir =
         Unix.mkdir dir mode
       with
         Unix.Unix_error (EEXIST, _, _) -> ()
-      | e -> lprintf_nl "error %s for directory %s" (Printexc2.to_string e) dir; exit 73
+      | e -> directory_error "error %s for directory %s" (Printexc2.to_string e) dir
 
 (* same as in downloadClient.ml *)
 let rec really_write fd s pos len =
@@ -222,8 +228,7 @@ let can_write_to_directory dirname =
     check ()
   with
   | Unix.Unix_error (Unix.EACCES, _, _) ->
-      lprintf_nl "can not create files in directory %s, check rights..." dirname; 
-      exit 73
+      directory_error "can not create files in directory %s, check rights..." dirname
   | Unix.Unix_error (Unix.ENOSPC,_,_) ->
       lprintf_nl "directory %s is full..." dirname; 
   | Unix.Unix_error (Unix.ENOENT, _, _) ->
@@ -231,14 +236,11 @@ let can_write_to_directory dirname =
         safe_mkdir dirname;
         check ()
       with _ ->
-        lprintf_nl "%s does not exist and can not be created,  exiting..." dirname; 
-        exit 73)
+        directory_error "%s does not exist and can not be created" dirname)
   | Unix.Unix_error (error, func, what) -> 
-      lprintf_nl "%s(%s) : %s for directory %s" func what (error_message error) dirname;
-      exit 73
+      directory_error "%s(%s) : %s for directory %s" func what (error_message error) dirname
   | e ->
-      lprintf_nl "%s for directory %s" (Printexc2.to_string e) dirname; 
-      exit 73
+      directory_error "%s for directory %s" (Printexc2.to_string e) dirname
 
 (** The resource type to query or set with [getrlimit] or [setrlimit] *)
 type rlimit_resource = RLIMIT_CPU (** CPU time in seconds *)
