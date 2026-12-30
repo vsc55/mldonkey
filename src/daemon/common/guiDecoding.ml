@@ -118,6 +118,19 @@ let get_array f s pos =
   Array.of_list list, pos
 
 let get_bool s pos = (get_uint8 s pos) = 1
+(* get_int has no sign on 64 bits *)
+let get_signed_int s pos =
+  let shift = max 0 (Sys.word_size - 33) in
+  (get_int s pos lsl shift) asr shift
+
+let get_account_fields s pos =
+  let groups, pos = get_list get_string s pos in
+  let default_group, pos = get_string s pos in
+  let mail, pos = get_string s pos in
+  let commit_dir, pos = get_string s pos in
+  { acc_groups = groups; acc_default_group = default_group; acc_mail = mail;
+    acc_commit_dir = commit_dir; acc_max_downloads = get_signed_int s pos }, pos + 4
+
 let get_bool_option s pos = 
   let i = get_uint8 s pos in
   if i = 2 then None else Some (i = 1)
@@ -1044,7 +1057,7 @@ let from_gui (proto : int array) opcode s =
     let proto = if opcode > from_gui_last_opcode then 0 else proto.(opcode) in
     if !verbose_gui_decoding then
       lprintf_nl "[gDe] FROM_GUI: Opcode %d %s" opcode
-        (if opcode = 5 || opcode = 52 then "(password)" else String.escaped s);
+        (if List.mem opcode secret_from_gui_opcodes then "(password)" else String.escaped s);
     match opcode with
       0 -> GuiProtocol (get_int s 2)
 
@@ -1327,6 +1340,27 @@ let from_gui (proto : int array) opcode s =
          let num = get_int s 2 in
          GetStats num
 
+    (* introduced with protocol 44 *)
+    | 69 when proto > 43 -> GetAccounts
+
+    | (70 | 71 | 72 | 73 | 74 | 75 | 76 | 77 | 78) when proto > 43 ->
+        let num = get_signed_int s 2 in
+        let name, pos = get_string s 6 in
+        Account_request (num, match opcode with
+          | 70 ->
+              let password, pos = get_string s pos in
+              Account_add (name, password, fst (get_account_fields s pos))
+          | 71 -> Account_edit (name, fst (get_account_fields s pos))
+          | 72 ->
+              let current, pos = get_string s pos in
+              Account_password (name, current, fst (get_string s pos))
+          | 73 -> Account_rename (name, fst (get_string s pos))
+          | 74 -> Account_delete (name, fst (get_string s pos))
+          | 75 -> Account_group_add (name, get_bool s pos)
+          | 76 -> Account_group_edit (name, get_bool s pos)
+          | 77 -> Account_group_delete name
+          | _ -> Account_group_rename (name, fst (get_string s pos)))
+
     | _ -> 
         lprintf_nl "FROM GUI:Unknown message %d" opcode; 
         raise FromGuiMessageNotImplemented
@@ -1337,8 +1371,7 @@ let from_gui (proto : int array) opcode s =
       lprintf_nl "Decoding gui proto[%d]: exception %s, opcode %d"
         (if opcode < Array.length proto then proto.(opcode) else 0)
         (Printexc2.to_string e) opcode;
-      (* 5 and 52 have a password *)
-      if opcode <> 5 && opcode <> 52 then dump s;
+      if not (List.mem opcode secret_from_gui_opcodes) then dump s;
       raise e
 
 (* GuiProtocol, Password, GuiExtensions, Password, InterestedInSources: the
@@ -1799,10 +1832,7 @@ let to_gui (proto : int array)  opcode s =
         Version s
         
     | 60 ->
-        let num = get_int s 6 in
-(* get_int has no sign on 64 bits *)
-        let shift = max 0 (Sys.word_size - 33) in
-        let num = (num lsl shift) asr shift in
+        let num = get_signed_int s 6 in
         let option, pos = get_string s 10 in
         let text, _ = get_string s pos in
         Request_refused {
@@ -1815,6 +1845,35 @@ let to_gui (proto : int array)  opcode s =
           refused_num = num;
           refused_option = option;
           refused_text = text;
+        }
+
+    | 61 ->
+        let own_name, pos = get_string s 3 in
+        let users, pos = get_list (fun s pos ->
+              let name, pos = get_string s pos in
+              let fields, end_pos = get_account_fields s (pos+2) in
+              { acc_name = name; acc_admin = get_bool s pos;
+                acc_built_in = get_bool s (pos+1); acc_fields = fields;
+                acc_downloads = get_signed_int s end_pos }, end_pos + 4) s pos in
+        let groups, _ = get_list (fun s pos ->
+              let name, pos = get_string s pos in
+              { accg_name = name; accg_admin = get_bool s pos;
+                accg_built_in = get_bool s (pos+1);
+                accg_members = get_signed_int s (pos+2);
+                accg_downloads = get_signed_int s (pos+6) }, pos + 10) s pos in
+        Accounts { accs_can_manage = get_bool s 2; accs_own_name = own_name;
+          accs_users = users; accs_groups = groups }
+
+    | 62 ->
+        let result = get_int16 s 8 in
+        let name, pos = get_string s 10 in
+        Account_answer {
+          accr_request = get_signed_int s 2;
+          accr_opcode = get_int16 s 6;
+          accr_result = (try fst (List.find (fun (_, n) -> n = result) account_results)
+            with Not_found -> Acc_other);
+          accr_name = name;
+          accr_text = fst (get_string s pos);
         }
 
     | _ -> 

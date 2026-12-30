@@ -29,9 +29,9 @@ type gift_command =
   
 let gui_extension_poll = 1
   
-let to_gui_last_opcode = 60
-let from_gui_last_opcode = 68
-let best_gui_version = 43
+let to_gui_last_opcode = 62
+let from_gui_last_opcode = 78
+let best_gui_version = 44
   
 (* I will try to report all changes to the protocol here: send me patches
 if I don't !
@@ -91,6 +91,45 @@ Version 43:
     and for one of another user.
     Not sent for messages 49, 57 and 58, that are ignored without an answer, nor
     for errors in message 8 [URL].
+
+Version 44: users and groups. Integers are int32 if nothing else is said.
+  GUI -> Core: message 69 [GET_ACCOUNTS], without fields. The answer is a message
+    61, and from then on there is another one after each change of a user or group.
+  GUI -> Core: requests. All of them start with a number, chosen by the GUI
+    70 [ACCOUNT_ADD]: name, password, groups (string list), default group ("" is
+      none), mail, commit directory (strings), maximum number of downloads (0 is
+      without a limit)
+    71 [ACCOUNT_EDIT]: name, and the fields of 70 after the password. All of them
+      change, or none
+    72 [ACCOUNT_PASSWORD]: name, current password, new password (strings). The
+      current one is only checked if it is the user of the connection
+    73 [ACCOUNT_RENAME]: name, new name
+    74 [ACCOUNT_DELETE]: name, new owner of the downloads ("" is none)
+    75 [ACCOUNT_GROUP_ADD]: name, its members are admins (bool)
+    76 [ACCOUNT_GROUP_EDIT]: name, its members are admins (bool)
+    77 [ACCOUNT_GROUP_DELETE]: name
+    78 [ACCOUNT_GROUP_RENAME]: name, new name
+  Core -> GUI: new message 61 [ACCOUNTS]. Always complete. Fields:
+      the user of the connection can manage users and groups (bool)
+      name of the user of the connection (string)
+      list of users: name (string), is an admin (bool), built in (bool), groups
+        (string list), default group, mail, commit directory (strings), maximum
+        number of downloads, number of downloads
+      list of groups: name (string), its members are admins (bool), built in
+        (bool), number of members, number of downloads
+    A user who is not an admin only gets their own entry and their own groups,
+    with -1 as members and downloads of the groups. A change of the number of
+    downloads is not a reason to send it.
+  Core -> GUI: new message 62 [ACCOUNT_RESULT]. One for each of 70 to 78, before
+    the message 61 with the change. There is no message 60 or 19 for them. Fields:
+      number of the request
+      its opcode (int16)
+      result (int16): see account_results. There can be more in the future: show
+        the text.
+      name of the user or group of the request (string)
+      text for the user, in English (string)
+  The session that sent the request never ends because of it. The other ones of
+  the user end after a new password or name.
 
   *)
   
@@ -194,6 +233,94 @@ the messages (it will use the version specified in CoreProtocol instead
 | ServerSetPreferred of (int * bool)
 | GetStats of int
 
+(* Understood by core protocol 44 *)
+| GetAccounts
+| Account_request of int * account_request
+
+and account_request =
+| Account_add of string * string * account_fields (* name, password *)
+| Account_edit of string * account_fields
+| Account_password of string * string * string (* name, current, new *)
+| Account_rename of string * string
+| Account_delete of string * string (* name, new owner of its downloads or "" *)
+| Account_group_add of string * bool
+| Account_group_edit of string * bool
+| Account_group_delete of string
+| Account_group_rename of string * string
+
+and account_fields = {
+    acc_groups : string list;
+    acc_default_group : string; (* or "" *)
+    acc_mail : string;
+    acc_commit_dir : string;
+    acc_max_downloads : int; (* 0: without a limit *)
+  }
+
+type account = {
+    acc_name : string;
+    acc_admin : bool;
+    acc_built_in : bool;
+    acc_fields : account_fields;
+    acc_downloads : int;
+  }
+
+type account_group = {
+    accg_name : string;
+    accg_admin : bool;
+    accg_built_in : bool;
+    accg_members : int; (* -1: unknown *)
+    accg_downloads : int; (* -1: unknown *)
+  }
+
+type accounts = {
+    accs_can_manage : bool;
+    accs_own_name : string;
+    accs_users : account list;
+    accs_groups : account_group list;
+  }
+
+type account_result =
+| Acc_done
+| Acc_other
+| Acc_no_permission
+| Acc_user_exists
+| Acc_no_user
+| Acc_user_name_invalid
+| Acc_password_invalid
+| Acc_password_wrong
+| Acc_user_fixed (* the admin, or their own user when deleting *)
+| Acc_user_has_downloads
+| Acc_no_group
+| Acc_group_exists
+| Acc_group_name_invalid
+| Acc_group_in_use
+| Acc_group_fixed (* the group of the admins *)
+| Acc_default_group_invalid (* it is not one of the groups of the user *)
+| Acc_value_invalid
+| Acc_too_many_passwords
+| Acc_not_saved (* done, but it is not in users.ini *)
+
+(* numbers in message 62: they can't change *)
+let account_results = [
+    Acc_done, 0; Acc_other, 1; Acc_no_permission, 2; Acc_user_exists, 3;
+    Acc_no_user, 4; Acc_user_name_invalid, 5; Acc_password_invalid, 6;
+    Acc_password_wrong, 7; Acc_user_fixed, 8; Acc_user_has_downloads, 9;
+    Acc_no_group, 10; Acc_group_exists, 11; Acc_group_name_invalid, 12;
+    Acc_group_in_use, 13; Acc_group_fixed, 14; Acc_default_group_invalid, 15;
+    Acc_value_invalid, 16; Acc_too_many_passwords, 17; Acc_not_saved, 18;
+  ]
+
+type account_answer = {
+    accr_request : int;
+    accr_opcode : int;
+    accr_result : account_result;
+    accr_name : string;
+    accr_text : string;
+  }
+
+(* they have passwords: their content is never in the log *)
+let secret_from_gui_opcodes = [5; 52; 70; 72]
+
 type refusal_reason =
 | Refused_other
 | Refused_no_permission
@@ -278,6 +405,10 @@ type to_gui =
 
 (* New message for protocol 43 *)
 | Request_refused of refusal
+
+(* New messages for protocol 44 *)
+| Accounts of accounts
+| Account_answer of account_answer
   
   
 let string_of_from_gui t = 
@@ -358,6 +489,9 @@ let string_of_from_gui t =
   | ServerSetPreferred _ -> "ServerSetPreferred"
   | GetStats _ -> "GetStats"
 
+  | GetAccounts -> "GetAccounts"
+  | Account_request _ -> "Account_request"
+
 let string_of_to_gui t =
   match t with
   
@@ -428,6 +562,8 @@ let string_of_to_gui t =
   | GiftServerStats _ -> "GiftServerStats"
   | Stats _ -> "Stats"
   | Request_refused _ -> "Request_refused"
+  | Accounts _ -> "Accounts"
+  | Account_answer _ -> "Account_answer"
       
 type gui_record = {
     mutable gui_num : int;
@@ -446,6 +582,8 @@ type gui_record = {
     mutable gui_id_counter : int;
     mutable gui_initialized : bool;
     mutable gui_request : int; (* opcode of the last message received *)
+    (* the last ones sent, without the numbers of downloads; None if it didn't ask *)
+    mutable gui_accounts : accounts option;
     mutable gui_identifiers : (int * int, int) Hashtbl.t;
     mutable gui_identifiers_rev : (int, int * int) Hashtbl.t;
     

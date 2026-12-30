@@ -133,6 +133,10 @@ let user2_group_remove group =
 let user2_group_find group =
   List.find (fun g -> g.group_name = group) !!grouplist
 
+(* in place: users and downloads have the same record *)
+let user2_group_rename group name =
+  group.group_name <- name
+
 let user2_group_exists group =
   List.exists (fun g -> g.group_name = group) !!grouplist
 
@@ -335,6 +339,15 @@ let end_user_sessions user_name =
 let user2_user_remove user =
   end_user_sessions user;
   update_user user None
+
+(* The name is changed in place: downloads and sessions have the same record. All
+   the sessions of the user end; the numbers are higher than any of both names *)
+let user2_user_rename user name =
+  let old_name = user.user_name in
+  end_user_sessions old_name;
+  Hashtbl.replace ended_sessions name
+    (max (user_session old_name) (user_session name + 1));
+  user.user_name <- name
 
 let user2_user_find user =
   List.find (fun u -> u.user_name = user) !!userlist

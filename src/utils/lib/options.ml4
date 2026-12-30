@@ -817,7 +817,11 @@ let string_of_string_list list =
   
 let title_opfile = ref true;;
   
+(* the last save could not replace the file, without an exception *)
+let save_failed = ref false
+
 let save opfile =
+  save_failed := false;
   opfile.file_before_save_hook ();
 
   let old_config_dir = "old_config" in
@@ -924,6 +928,7 @@ let save opfile =
       end;
       Unix2.rename temp_file filename
      with e ->
+        save_failed := true;
         lprintf_nl "[Opt] exception %s while saving %s" (Printexc2.to_string e) filename
     );
     end; (* remove temp_file *)
@@ -937,14 +942,16 @@ let save_with_help opfile =
   ( try save opfile with _ -> () );
   with_help := false
 
-let save_with_help_private opfile =
+let try_save_with_help_private opfile =
   with_help := true;
   save_private := true;
-  begin try save opfile with
-    _ -> ()
-  end;
+  let saved = try save opfile; not !save_failed with _ -> false in
   with_help := false;
-  save_private := false
+  save_private := false;
+  saved
+
+let save_with_help_private opfile =
+  ignore (try_save_with_help_private opfile)
   
 let option_hook option f = option.option_hooks <- f :: option.option_hooks
   

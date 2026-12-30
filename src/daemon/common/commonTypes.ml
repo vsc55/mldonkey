@@ -539,12 +539,12 @@ type password =
 | Hashed_password of string (* see PasswordHash *)
 
 type groupdb = {
-  group_name : string;
+  mutable group_name : string;
   mutable group_admin : bool;
 }
 
 and userdb = {
-  user_name : string;
+  mutable user_name : string;
   mutable user_pass : password;
   mutable user_groups : groupdb list;
   mutable user_default_group : groupdb option;
