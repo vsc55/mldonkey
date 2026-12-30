@@ -3427,11 +3427,11 @@ let _ =
           else
             begin
               match group with
-              | None -> user2_user_add user (Md4.string pass)
+              | None -> user2_user_add user (hash_password pass)
                           ~groups:[] ~default_group:None ~commit_dir:cdir ~mail:mail ~max_dl:mdl ();
                         print_command_result o (Printf.sprintf
                           "User %s added, without group: it is not an admin" user)
-              | Some g -> user2_user_add user (Md4.string pass)
+              | Some g -> user2_user_add user (hash_password pass)
                             ~groups:[g] ~default_group:group ~commit_dir:cdir ~mail:mail ~max_dl:mdl ();
                           print_command_result o (Printf.sprintf "User %s added, group %s" user g)
             end

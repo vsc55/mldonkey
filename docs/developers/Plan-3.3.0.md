@@ -39,15 +39,16 @@ Phase 2: security
 | 2.1 (done) | Open sessions | after a change of password, the open sessions of that user continue; only removing the user ends them. A change of group already counts for the next command | close the other telnet and GUI sessions of the user, as `check_gui_user` does for a removed one | the test sees the old session closed, and the one that made the change still open | S |
 | 2.2 (done) | Paths in `sysinfo` and `diskinfo` | all the users see the directories of the core | show them only to admins | a user without rights sees sizes, not paths | S |
 | 2.3 (done) | Compiler options | `configure` adds no hardening option | detect and add `-fstack-protector-strong`, `-D_FORTIFY_SOURCE=2`, `-Wl,-z,relro,-z,now` and `-fPIE -pie`, with a switch to turn them off; keep the options given by the packager | `checksec` or `readelf` shows them in `mlnet`; all the CI jobs still build | M |
-| 2.4 | Passwords | MD4 without salt; a copy is also written to the old option `users` for older versions | see below | see below | L |
+| 2.4 (done) | Passwords | MD4 without salt; a copy is also written to the old option `users` for older versions | see below | see below | L |
 | 2.5 | CSRF tokens | the web interface changes things with GET requests, and only `Origin`, `Referer` and `Host` protect them; about 100 links in 11 files contain `submit?q=` | see below | see below | L |
 
 ### 2.4 Passwords
 
 - New hash with salt: PBKDF2 with HMAC-SHA-256, in C and without new dependencies. The
   number of iterations is saved with each hash, so that it can grow later.
-- New field in `users.ini`. An old hash is still accepted, and replaced at the next good
-  login. The MD4 is then removed, also from the old option `users`.
+- New field `user_hash` in `users.ini`. An old hash is still accepted, and replaced at the next good
+  login. The MD4 is then replaced with zeros, also in the old option `users`: without it,
+  older versions would take the password as empty.
 - The core has one thread, and HTTP sends the password with each request: a slow hash would
   stop everything for a moment each time. Keep in memory the result of the last good login
   of each user, and drop it when the password changes.

@@ -42,7 +42,19 @@ let users_section = file_section users_ini ["Users"] "User accounts on the core 
 
 let admin_group_name = "mldonkey"
 
-let blank_password = Md4.string ""
+let blank_password = Md4_password (Md4.string "")
+
+(* What is saved as MD4 when there is a better hash: no password has this one.
+   Without it, a version before 3.3.0 would take the password as empty *)
+let no_md4 = Md4.null
+
+let hash_password pass =
+  if pass = "" then blank_password
+  else Hashed_password (PasswordHash.create pass)
+
+let md4_of_password = function
+| Md4_password md4 -> md4
+| Hashed_password _ -> no_md4
 
 let admin_user_name = "admin"
 
@@ -162,10 +174,19 @@ module UserOption = struct
             with _ -> failwith "empty username"
           in          
           let upass =
-            try
-              get_value "user_pass" value_to_md4
-            with _ -> blank_password
-          in          
+            let hash = try get_value "user_hash" value_to_string with _ -> "" in
+            let md4 = try Some (get_value "user_pass" value_to_md4) with _ -> None in
+            match md4 with
+            (* also when somebody wrote it by hand to change the password *)
+            | Some md4 when md4 <> no_md4 -> Md4_password md4
+            | None when hash = "" -> blank_password
+            | _ ->
+                if PasswordHash.is_valid hash then Hashed_password hash
+                else begin
+                    lprintf_nl "The password of user %s is not valid, change it with: mlnet -useradd \"%s <password>\"" uname uname;
+                    Md4_password no_md4
+                  end
+          in
           let umail =
             try
               get_value "user_mail" value_to_string
@@ -231,7 +252,9 @@ module UserOption = struct
     let user_to_value user =
       Options.Module [
         "user_name", string_to_value user.user_name;
-        "user_pass", string_to_value (Md4.to_string user.user_pass);
+        "user_pass", string_to_value (Md4.to_string (md4_of_password user.user_pass));
+        "user_hash", string_to_value (match user.user_pass with
+          | Md4_password _ -> "" | Hashed_password hash -> hash);
         "user_groups", list_to_value (fun v -> string_to_value v.group_name) user.user_groups;
         "user_default_group", stringoption_to_value (match user.user_default_group with Some g -> Some g.group_name | None -> None);
         "user_mail", string_to_value user.user_mail;
@@ -248,6 +271,8 @@ let userlist = define_option users2_section ["users2"]
 called 'admin', and uses an empty password. To create new users,
 login as admin in mldonkey, and use the 'useradd' command.
 
+user_hash                     = The password. In user_pass there is only a password that was set before version 3.3.0,
+                                until the next login of the user
 user_groups                   = Files belonging to one of these groups can be seen by the user.
 user_default_group            = New downloads by this user will belong to this group.
 user_commit_dir               = Commit files to <incoming>/<user_commit_dir>
@@ -260,7 +285,7 @@ user_max_concurrent_downloads = Maximum number of downloads allowed, 0 = unlimit
 let users = define_option users_section ["users"]
   "Depreciated option, kept for compatibility reasons - used by MLDonkey < 2.7.5"
     (list_option (tuple2_option (string_option, Md4.option)))
-    [admin_user_name, blank_password]
+    [admin_user_name, md4_of_password blank_password]
 
 (*************************************************************************)
 (*                         User database functions                       *)
@@ -326,12 +351,38 @@ let user2_user_password user =
 
 let user2_user_set_password user pass_string =
   end_user_sessions user.user_name;
-  user.user_pass <- Md4.string pass_string
+  user.user_pass <- hash_password pass_string
+
+let has_empty_password user =
+  user.user_pass = blank_password
+
+(* The last good password of each user: the web interface gets it with each
+   request, and the hash is slow. It is the SHA1 with a secret of this process *)
+let good_passwords = Hashtbl.create 13
+let good_passwords_secret = PasswordHash.random_bytes 20
 
 let valid_password user pass =
   try
-    user2_user_password user = Md4.string pass
+    let user_pass = user2_user_password user in
+    if pass = "" then user_pass = blank_password
+    else
+      match user_pass with
+      | Md4_password md4 -> md4 = Md4.string pass
+      | Hashed_password hash ->
+          let known = hash, Sha1.string (good_passwords_secret ^ pass) in
+          (try Hashtbl.find good_passwords user = known with Not_found -> false) ||
+          (PasswordHash.check pass hash &&
+            (Hashtbl.replace good_passwords user known; true))
   with Not_found -> false
+
+(* after a good login *)
+let update_password_hash user pass =
+  let user = user2_user_find user in
+  match user.user_pass with
+  | Md4_password _ when not (has_empty_password user) ->
+      user.user_pass <- hash_password pass;
+      lprintf_nl "The password of user %s has a new hash" user.user_name
+  | _ -> ()
 
 (* Failed logins, to slow down password guessing: after max_login_failures the
    logins of that user from that IP are refused for a while, even with the right
@@ -380,6 +431,7 @@ let check_login ?(now = BasicSocket.last_time ()) ip user pass =
     end
   else if valid_password user pass then begin
       Hashtbl.remove login_failures key;
+      update_password_hash user pass;
       Login_accepted
     end
   else begin
@@ -396,9 +448,6 @@ let check_login ?(now = BasicSocket.last_time ()) ip user pass =
 
 let login_blocked_message seconds =
   Printf.sprintf (Gettext._b "CommonUserDb" "Too many failed logins, try again in %d seconds") seconds
-
-let has_empty_password user =
-  valid_password user.user_name ""
 
 (*************************************************************************)
 (*               User database functions                                 *)
@@ -499,7 +548,7 @@ let _ =
   set_after_load_hook users_ini (fun _ ->
     List.iter (fun (user,pass) ->
       if not (user2_user_exists user) then begin
-        user2_user_add user pass ();
+        user2_user_add user (Md4_password pass) ();
         lprintf_nl "converted user %s to new format" user
       end) !!users;
 (* clean !!users to avoid saving users more than once *)
@@ -530,7 +579,7 @@ let _ =
 (* reading new user db and copying the values into old user db !!users *)
   set_before_save_hook users_ini (fun _ ->
     user2_users_iter (fun user ->
-        users =:= (user.user_name, (user2_user_password user.user_name)) :: !!users
+        users =:= (user.user_name, md4_of_password user.user_pass) :: !!users
     )
   );
 (* clean !!users to avoid saving users more than once *)

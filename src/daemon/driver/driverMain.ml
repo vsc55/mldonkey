@@ -332,7 +332,7 @@ let load_config () =
               end
             else
               begin
-                user2_user_add user (Md4.Md4.string pass) ();
+                user2_user_add user (hash_password pass) ();
                 Printf.printf "%sUser %s added, as an admin\n%!" (log_time ()) user
               end;
             Options.save_with_help_private users_ini;

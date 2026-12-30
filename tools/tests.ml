@@ -352,8 +352,8 @@ let test_valid_peer () =
 let test_login () =
   let module U = CommonUserDb in
   let ip = Ip.of_string "192.0.2.1" and other_ip = Ip.of_string "192.0.2.2" in
-  U.user2_user_add "test_a" (Md4.Md4.string "good") ();
-  U.user2_user_add "test_b" (Md4.Md4.string "good") ();
+  U.user2_user_add "test_a" (CommonTypes.Md4_password (Md4.Md4.string "good")) ();
+  U.user2_user_add "test_b" (CommonTypes.Md4_password (Md4.Md4.string "good")) ();
   let login ?(ip = ip) ?(user = "test_a") now pass =
     match U.check_login ~now ip user pass with
     | U.Login_accepted -> "ok"
@@ -400,6 +400,86 @@ let test_login () =
     done;
     string_of_bool (Hashtbl.length U.login_failures <= 300))
 
+let test_password_hash () =
+  let module P = PasswordHash in
+  let module U = CommonUserDb in
+  let open CommonTypes in
+  let t s expected f =
+    test ~s:("password: " ^ s) (fun () ->
+      let r = f () in
+      if r <> expected then failwith (sprintf "got %s, expected %s" r expected)) in
+  let hash pass salt n () = P.to_hex (P.pbkdf2_sha256 pass salt n) in
+  t "1 iteration" "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b"
+    (hash "password" "salt" 1);
+  t "2 iterations" "ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43"
+    (hash "password" "salt" 2);
+  t "4096 iterations" "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a"
+    (hash "password" "salt" 4096);
+  t "create and check" "true false false true" (fun () ->
+    let h = P.create ~iterations:10 "secret" in
+    sprintf "%b %b %b %b" (P.check "secret" h) (P.check "Secret" h) (P.check "" h)
+      (h <> P.create ~iterations:10 "secret"));
+  t "not valid" "false false false false false" (fun () ->
+    let h = String.make 64 'a' in
+    String.concat " " (List.map (fun s -> string_of_bool (P.is_valid s))
+      [""; "x"; "pbkdf2-sha256$0$aa$" ^ h; "pbkdf2-sha256$99999999999$aa$" ^ h;
+        "pbkdf2-sha256$10$aa$aa"]));
+  let md4 = Md4.Md4.string "secret" in
+  let kind user = match (U.user2_user_find user).user_pass with
+    | Md4_password m when m = md4 -> "md4"
+    | Md4_password m when m = U.no_md4 -> "none"
+    | Md4_password _ -> if U.has_empty_password (U.user2_user_find user) then "empty" else "other"
+    | Hashed_password _ -> "hash" in
+  let ip = Ip.of_string "192.0.2.3" in
+  let login pass = match U.check_login ip "hash_a" pass with
+    | U.Login_accepted -> "ok" | _ -> "bad" in
+  t "new hash at the first good login" "md4 bad md4 ok hash ok bad" (fun () ->
+    U.user2_user_add "hash_a" (Md4_password md4) ();
+    let session = U.user_session "hash_a" in
+    let a = kind "hash_a" in let b = login "wrong" in let c = kind "hash_a" in
+    let d = login "secret" in let e = kind "hash_a" in
+    let f = login "secret" in let g = login "wrong" in
+    assert (session = U.user_session "hash_a");
+    String.concat " " [a; b; c; d; e; f; g]);
+  t "another password" "bad ok" (fun () ->
+    U.user2_user_set_password (U.user2_user_find "hash_a") "other";
+    let a = login "secret" in a ^ " " ^ login "other");
+  t "empty password" "empty true ok empty" (fun () ->
+    let user = U.user2_user_find "hash_a" in
+    U.user2_user_set_password user "";
+    let a = kind "hash_a" in let b = U.has_empty_password user in
+    let c = login "" in
+    sprintf "%s %b %s %s" a b c (kind "hash_a"));
+(* as in users.ini *)
+  let load fields =
+    let user = U.UserOption.value_to_user (Options.Module (List.map (fun (n, v) ->
+      n, Options.string_to_value v) (("user_name", "hash_b") :: fields))) in
+    U.update_user "hash_b" (Some user);
+    kind "hash_b" in
+  let hash = P.create ~iterations:10 "secret" and md4 = Md4.Md4.to_string md4 in
+  let zeros = String.make 32 '0' in
+  t "users.ini" "md4 md4 hash hash md4 empty none none none" (fun () ->
+    String.concat " " (List.map load [
+      ["user_pass", md4];
+      ["user_pass", md4; "user_hash", ""];
+      ["user_pass", zeros; "user_hash", hash];
+      ["user_hash", hash];
+      ["user_pass", md4; "user_hash", hash];
+      [];
+      ["user_pass", zeros];
+      ["user_pass", zeros; "user_hash", "x"];
+      ["user_hash", "x"]]));
+  t "saved" "hash true true" (fun () ->
+    ignore (load ["user_hash", hash]);
+    match U.UserOption.user_to_value (U.user2_user_find "hash_b") with
+    | Options.Module l ->
+        let get n = Options.value_to_string (List.assoc n l) in
+        let same = get "user_hash" = hash in
+        sprintf "%s %b %b" (load ["user_pass", get "user_pass"; "user_hash", get "user_hash"])
+          (get "user_pass" = zeros) same
+    | _ -> "?");
+  List.iter U.user2_user_remove ["hash_a"; "hash_b"]
+
 let test_bad_password_message () =
   let encode version seconds =
     let b = Buffer.create 10 in
@@ -417,10 +497,10 @@ let test_permissions () =
   let (!!) = Options.(!!) and (=:=) = Options.(=:=) in
   U.user2_group_add "perm_g" false;
   let add name default_group =
-    U.user2_user_add name (Md4.Md4.string "x") ~groups:["perm_g"] ~default_group () in
+    U.user2_user_add name (CommonTypes.Md4_password (Md4.Md4.string "x")) ~groups:["perm_g"] ~default_group () in
   add "perm_owner" (Some "perm_g");
   add "perm_member" (Some "perm_g");
-  U.user2_user_add "perm_other" (Md4.Md4.string "x") ~groups:[] ~default_group:None ();
+  U.user2_user_add "perm_other" (CommonTypes.Md4_password (Md4.Md4.string "x")) ~groups:[] ~default_group:None ();
   let run_as ?(output = TEXT) ui_user args =
     let o = { conn_output = output; conn_sortvd = NotSorted; conn_filter = (fun _ -> ());
       conn_buf = Buffer.create 100; conn_user = ui_user;
@@ -682,7 +762,7 @@ let test_permissions () =
   t "release: no name of the others" "false" (fun () ->
     string_of_bool (String2.contains (run "perm_other" ["release"; num]) "name"));
   t "session of a removed user" "true false" (fun () ->
-    U.user2_user_add "perm_gone" (Md4.Md4.string "x") ~groups:[] ~default_group:None ();
+    U.user2_user_add "perm_gone" (CommonTypes.Md4_password (Md4.Md4.string "x")) ~groups:[] ~default_group:None ();
     let gone = U.find_ui_user "perm_gone" in
     let session = U.user_session "perm_gone" in
     let there () = string_of_bool (U.refresh_ui_user session gone <> None) in
@@ -690,7 +770,7 @@ let test_permissions () =
     U.user2_user_remove "perm_gone";
     a ^ " " ^ there ());
   t "session after a new password" "true false true false" (fun () ->
-    let add () = U.user2_user_add "perm_gone" (Md4.Md4.string "x") ~groups:[] ~default_group:None () in
+    let add () = U.user2_user_add "perm_gone" (CommonTypes.Md4_password (Md4.Md4.string "x")) ~groups:[] ~default_group:None () in
     add ();
     let gone = U.find_ui_user "perm_gone" in
     let there session = string_of_bool (U.refresh_ui_user session gone <> None) in
@@ -713,7 +793,7 @@ let test_permissions () =
     ignore (run "perm_owner" ["usercommit"; "perm_other"; "a"]);
     U.user2_user_commit_dir "perm_other");
   t "useradd of a removed user" "false" (fun () ->
-    U.user2_user_add "perm_gone" (Md4.Md4.string "x") ~groups:[] ~default_group:None ();
+    U.user2_user_add "perm_gone" (CommonTypes.Md4_password (Md4.Md4.string "x")) ~groups:[] ~default_group:None ();
     let gone = U.find_ui_user "perm_gone" in
     U.user2_user_remove "perm_gone";
     ignore (run_as gone ["useradd"; "perm_gone"; "x"]);
@@ -936,6 +1016,7 @@ let () =
   test_mail ();
   test_valid_peer ();
   test_login ();
+  test_password_hash ();
   test_bad_password_message ();
   pr "Tests finished, failed: %d" !failures;
   if !failures > 0 then exit 1

@@ -196,6 +196,7 @@ LIB_SRCS=   \
   $(LIB)/charsetstubs.c $(LIB)/charset.ml \
   $(LIB)/gettext.ml4 $(LIB)/md5_c.c $(LIB)/sha1_c.c \
   $(LIB)/tiger.c \
+  $(LIB)/passwordHash_c.c $(LIB)/passwordHash.ml \
   $(LIB)/stubs_c.c  $(LIB)/set2.ml $(LIB)/queues.ml \
   $(LIB)/verificationBitmap.ml
 
