@@ -520,6 +520,13 @@ let http_check_origin = define_expert_option current_section ["http_check_origin
   (curl -e http://127.0.0.1:4080/ ...) rather than disable this"
     bool_option true
 
+let login_max_delay = define_expert_option current_section ["login_max_delay"]
+  "After 5 failed logins of a user from the same IP address, the logins of that
+  user from there are refused for 30 seconds, and twice as long after each new
+  failure, up to this number of seconds. 0 disables this protection against
+  password guessing"
+    int_option 600
+
 let http_bind_addr = define_expert_option current_section ["http_bind_addr"]
   ~restart: true
   "The IP address used to bind the http server"

@@ -568,9 +568,17 @@ let gui_reader (gui: gui_record) t _ =
     | P.Password (user, pass) ->
         begin
           if not !verbose_no_login then lprintf_nl "GUI connection from user %s" user;
+          let login = match gui.gui_sock with
+            | Some sock -> check_login (TcpBufferedSocket.peer_ip sock) user pass
+            | None -> Login_accepted in
           match gui.gui_sock with
-            Some sock when not (valid_password_from (TcpBufferedSocket.peer_ip sock) user pass) ->
-              gui_send gui BadPassword;                  
+            Some sock when login <> Login_accepted ->
+              let seconds = match login with
+                | Login_blocked seconds -> seconds
+                | Login_accepted | Login_refused -> 0 in
+              if seconds > 0 && gui.gui_proto_to_gui_version.(47) < 42 then
+                gui_send gui (P.Console (login_blocked_message seconds ^ "\n"));
+              gui_send gui (BadPassword seconds);
               set_lifetime sock 5.;
               if not !verbose_no_login then lprintf_nl "GUI connection BAD PASSWORD for user %s" user; 
               TcpBufferedSocket.close sock (Closed_for_error "Bad Password")
@@ -1086,7 +1094,7 @@ let gui_reader (gui: gui_record) t _ =
                     String.sub profile (index+1) (String.length profile - index - 1)
                 with Not_found -> profile, "" in
                 (match gui.gui_sock with
-                  | Some sock when not (valid_password_from (TcpBufferedSocket.peer_ip sock) user pass) ->
+                  | Some sock when check_login (TcpBufferedSocket.peer_ip sock) user pass <> Login_accepted ->
                       set_lifetime sock 5.;
                       if not !verbose_no_login then lprintf_nl "BAD PASSWORD";
                       TcpBufferedSocket.close sock (Closed_for_error "Bad Password")

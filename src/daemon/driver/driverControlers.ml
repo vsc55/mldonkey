@@ -318,7 +318,8 @@ Use '$rhelp command$n' or '$r? command$n' for help on a command.
         let from_ip = match o.conn_info with
             Some (_, (ip, _)) -> ip
           | None -> Ip.null in
-        if valid_password_from from_ip user pass then begin
+        match check_login from_ip user pass with
+        | Login_accepted ->
             auth := true;
             o.conn_user <- find_ui_user user;
             if not !verbose_no_login then lprintf_nl "Authenticated user: %s" user;
@@ -326,10 +327,12 @@ Use '$rhelp command$n' or '$r? command$n' for help on a command.
             Buffer.add_string buf M.full_access;
             (match DriverInteractive.real_startup_message () with
                Some s -> Buffer.add_string buf ("\n" ^ s);
-             | None -> ());
-          end else
-        let module M = CommonMessages in
-        Buffer.add_string buf M.bad_login
+             | None -> ())
+        | Login_refused ->
+            let module M = CommonMessages in
+            Buffer.add_string buf M.bad_login
+        | Login_blocked seconds ->
+            Buffer.add_string buf (login_blocked_message seconds)
       else
       if !auth then
         DriverCommands.execute_command
@@ -1030,11 +1033,20 @@ let http_handler o t r =
 
   let user = if r.options.login = "" then (admin_user ()).CommonTypes.user_name else r.options.login in
   (* a browser sends no credentials at first: only count the attempts with *)
-  let password_ok =
+  let login =
     if r.options.login = "" && r.options.passwd = "" then
-      valid_password user ""
-    else valid_password_from (peer_ip t) user r.options.passwd in
-  if not password_ok || (short_file = `File "logout") then begin
+      (if valid_password user "" then Login_accepted else Login_refused)
+    else check_login (peer_ip t) user r.options.passwd in
+  match login with
+  | Login_blocked seconds ->
+      clear_page buf;
+      r.reply_head <- "429 Too Many Requests";
+      http_add_text_header r TEXTS;
+      add_reply_header r "Retry-After" (string_of_int seconds);
+      let msg = login_blocked_message seconds ^ "\n" in
+      r.reply_content <- if !!html_use_gzip then Zlib2.gzip_string msg else msg
+  | Login_accepted | Login_refused ->
+  if login = Login_refused || (short_file = `File "logout") then begin
       clear_page buf;
       http_file_type := HTM;
       let _, error_text_long, head = Http_server.error_page Unauthorized (TcpBufferedSocket.my_ip r.sock) !!http_port in

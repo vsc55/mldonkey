@@ -897,7 +897,9 @@ let rec to_gui (proto : int array) buf t =
             buf_string buf msg
           end
     
-    | BadPassword -> buf_opcode buf 47
+    | BadPassword seconds ->
+        buf_opcode buf 47;
+        if proto.(47) > 41 then buf_int buf seconds
     
     | DownloadFiles list ->      
         let proto = proto.(53) in
@@ -1333,6 +1335,7 @@ let _ =
     assert (check_to_gui (DownloadedFiles [file_info_test]));  
     assert (check_to_gui (ConnectedServers []));    
     assert (check_to_gui (Room_remove_user (5,6)));
+    assert (check_to_gui (BadPassword (if best_gui_version > 41 then 30 else 0)));
     assert (check_to_gui (Shared_file_upload (1, Int64.zero, 32)));
     assert (check_to_gui (Shared_file_unshared 2));
 (* Shared_file_info ??? *)

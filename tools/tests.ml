@@ -122,6 +122,66 @@ let test_shell_urls () =
     assert (not (Options.(!!) CommonOptions.allow_shell_urls))
   end
 
+let test_login () =
+  let module U = CommonUserDb in
+  let ip = Ip.of_string "192.0.2.1" and other_ip = Ip.of_string "192.0.2.2" in
+  U.user2_user_add "test_a" (Md4.Md4.string "good") ();
+  U.user2_user_add "test_b" (Md4.Md4.string "good") ();
+  let login ?(ip = ip) ?(user = "test_a") now pass =
+    match U.check_login ~now ip user pass with
+    | U.Login_accepted -> "ok"
+    | U.Login_refused -> "bad"
+    | U.Login_blocked n -> string_of_int n in
+  let t s expected f =
+    test ~s:("login: " ^ s) (fun () ->
+      let r = f () in
+      if r <> expected then failwith (sprintf "got %s, expected %s" r expected)) in
+  let bad ?ip ?user now n =
+    let l = ref [] in
+    for _i = 1 to n do l := login ?ip ?user now "wrong" :: !l done;
+    String.concat " " (List.rev !l) in
+  let t0 = 1_000_000 in
+  t "4 failures" "bad bad bad bad" (fun () -> bad t0 4);
+  t "accepted after 4 failures" "ok" (fun () -> login t0 "good");
+  t "the 5th one blocks" "bad bad bad bad 30" (fun () -> bad t0 5);
+  t "right password while blocked" "30" (fun () -> login t0 "good");
+  t "attempts don't extend it" "10" (fun () -> login (t0 + 20) "wrong");
+  t "other user, same IP" "ok" (fun () -> login ~user:"test_b" t0 "good");
+  t "same user, other IP" "ok" (fun () -> login ~ip:other_ip t0 "good");
+  t "the delay doubles" "60" (fun () -> login (t0 + 30) "wrong");
+  t "clock set back" "60" (fun () -> login (t0 - 5000) "good");
+  t "again" "120" (fun () -> login (t0 + 90) "wrong");
+  t "accepted after the delay" "ok" (fun () -> login (t0 + 210) "good");
+  t "counter back to 0" "bad" (fun () -> login (t0 + 210) "wrong");
+  t "forgotten after a while" "bad bad bad bad 30" (fun () -> bad (t0 + 5000) 5);
+  t "up to the maximum" "60 120 240 480 600 600" (fun () ->
+    let now = ref (t0 + 5030) in
+    String.concat " " (List.map (fun d ->
+      let r = login !now "wrong" in now := !now + d; r) [60; 120; 240; 480; 600; 600]));
+  t "lower maximum while blocked" "100 ok" (fun () ->
+    let max_delay = Options.(!!) CommonOptions.login_max_delay in
+    Options.(=:=) CommonOptions.login_max_delay 100;
+    let now = t0 + 5030 + 60 + 120 + 240 + 480 + 600 in
+    let a = login now "good" in
+    Options.(=:=) CommonOptions.login_max_delay 0;
+    let b = login now "good" in
+    Options.(=:=) CommonOptions.login_max_delay max_delay;
+    a ^ " " ^ b);
+  t "unknown users share few entries" "true" (fun () ->
+    for i = 1 to 600 do
+      ignore (login ~user:(sprintf "nobody%d" i) (t0 + 9000) "x")
+    done;
+    string_of_bool (Hashtbl.length U.login_failures <= 300))
+
+let test_bad_password_message () =
+  let encode version seconds =
+    let b = Buffer.create 10 in
+    GuiEncoding.to_gui (Array.make (GuiProto.to_gui_last_opcode + 1) version) b
+      (GuiProto.BadPassword seconds);
+    Buffer.contents b in
+  test ~s:"BadPassword for old GUIs" (fun () -> assert (encode 41 30 = "\047\000"));
+  test ~s:"BadPassword with seconds" (fun () -> assert (encode 42 30 = "\047\000\030\000\000\000"))
+
 let () =
 (*   let _ = Ip.addr_of_string "dchub://83.102.255.226" in *)
 (*   let _ = Url.of_string "/submit?q=dcn+dchub://example.com+411" in *)
@@ -131,5 +191,7 @@ let () =
   test_hmac_md5 ();
   test_http_origin ();
   test_shell_urls ();
+  test_login ();
+  test_bad_password_message ();
   pr "Tests finished";
   ()

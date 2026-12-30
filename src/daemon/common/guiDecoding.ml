@@ -1713,7 +1713,7 @@ let to_gui (proto : int array)  opcode s =
         File_downloaded (n, size, rate, 
           BasicSocket.last_time () - last_seen)
     
-    | 47 -> BadPassword
+    | 47 -> BadPassword (if proto > 41 then get_int s 2 else 0)
     
     | 48 ->
         let s = get_shared_info_version_10 proto  s 2 in
