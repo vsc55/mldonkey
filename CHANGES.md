@@ -11,6 +11,8 @@ See docs/developers/Plan-3.3.0.md for what is planned.
 
 Build
 
+* `make check` builds and runs the tests, and fails if one of them does; CI runs it
+* end-to-end tests with running cores, see tools/e2e/README.md
 * fix `make` after a change in the sources: some files were not built again, "inconsistent assumptions over interface"
 
 3.2.2 - unreleased

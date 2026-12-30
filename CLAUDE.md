@@ -26,16 +26,22 @@ make maintainerclean                                # also generated sources, co
 
 ## Tests
 
-The only test suite is `tools/tests.ml`. CI does not run it.
+The unit tests are in `tools/tests.ml`. CI runs them after each build.
 
 ```sh
-mkdir -p /tmp/mld-tests
-make tests && MLDONKEY_DIR=/tmp/mld-tests ./tests    # without MLDONKEY_DIR it creates ~/.mldonkey
+make check        # builds ./tests and runs it in an empty directory
 ```
 
 - It needs the networks that are enabled by default: it uses modules of BitTorrent, Direct Connect, eDonkey and FastTrack.
-- Failures are only printed as `Test ... failed: ...`; the exit status is still 0, so read the output.
+- Failures are printed as `Test ... failed: ...`, and the exit status is 1.
+- Running `./tests` by hand without `MLDONKEY_DIR` creates `~/.mldonkey`.
 - There is no way to select a single test: comment out calls in the final `let () =` block.
+
+The end-to-end tests start real cores and talk with them (Linux only, about a minute; see `tools/e2e/README.md`). CI runs them on Ubuntu.
+
+```sh
+make && make utils && sudo python3 tools/e2e/run.py      # add the name of a test to run only that one
+```
 
 `./mlnet -check_impl` lists the operations each network has not implemented.
 
