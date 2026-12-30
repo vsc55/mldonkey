@@ -64,6 +64,9 @@ val load : options_file -> unit
 (*d [load ()] loads the option file. All options whose value is specified
 in the option file are updated. *)
   
+val exec_hooks_of_missing : options_file -> unit
+(*d calls the hooks of the options that were not in the file, after [load] *)
+
 val append : options_file -> string -> unit
 (*d [append filename] loads the specified option file. All options whose 
 value is specified in this file are updated. *)
