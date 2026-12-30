@@ -523,6 +523,7 @@ let gui_initialize gui =
           set_handler sock WRITE_DONE (connecting_writer gui);
     end
   
+(* GUIs recognize a refusal by the start of this message: don't change it *)
 let not_allowed gui what =
   gui_send gui (P.Console (Printf.sprintf "\nYou are not allowed to %s\n" what))
 
@@ -658,14 +659,7 @@ let gui_reader (gui: gui_record) t _ =
                   ~user:(Some o.conn_user.ui_user.user_name)
                   ~ip:ip ~port:port ~gui_type:gui_type ()
               else
-                begin
-                  let buf = o.conn_buf in
-                  Buffer.reset buf; 
-                  Buffer.add_string buf "\nYou are not allowed to change options\n";
-                  gui_send gui (P.Console (
-                      DriverControlers.dollar_escape o false
-                        (Buffer.contents buf)))
-                end
+                not_allowed gui "change options"
           
           | P.CloseSearch (num, forget) ->
               let s = List.assoc num gui.gui_searches in
@@ -715,15 +709,7 @@ let gui_reader (gui: gui_record) t _ =
               if user2_is_admin gui.gui_conn.conn_user.ui_user then
                 CommonInteractive.clean_exit 0
               else
-                begin
-                  let o = gui.gui_conn in
-                  let buf = o.conn_buf in
-                  Buffer.reset buf; 
-                  Buffer.add_string buf "\nYou are not allowed to kill MLDonkey\n";
-                  gui_send gui (P.Console (
-                      DriverControlers.dollar_escape o false
-                        (Buffer.contents buf)))
-                end
+                not_allowed gui "kill MLDonkey"
           
           | P.Search_query s ->
               
@@ -831,7 +817,7 @@ let gui_reader (gui: gui_record) t _ =
                 | None -> None, None, None
                 | Some (gui_type, (ip, port)) -> Some gui_type, Some ip, Some port
               in
-              if user2_is_admin gui.gui_conn.conn_user.ui_user then
+              if_admin gui "change options" @@ fun () ->
               List.iter (fun (name, value) ->
                   CommonInteractive.set_fully_qualified_options name value
                     ~user:(Some o.conn_user.ui_user.user_name)
@@ -924,8 +910,9 @@ let gui_reader (gui: gui_record) t _ =
           
           | P.DisconnectClient num ->
               if user2_can_view_uploads gui.gui_conn.conn_user.ui_user then
-              let c = client_find num in
-              client_disconnect c
+                client_disconnect (client_find num)
+              else
+                not_allowed gui "disconnect clients"
           
           | P.ConnectServer num -> 
               server_connect (server_find num)
@@ -1140,15 +1127,7 @@ let gui_reader (gui: gui_record) t _ =
               if user2_is_admin gui.gui_conn.conn_user.ui_user then
                 server_set_preferred (server_find num) preferred
               else
-                begin
-                  let o = gui.gui_conn in
-                  let buf = o.conn_buf in
-                  Buffer.reset buf; 
-                  Buffer.add_string buf "\nYou are not allowed to change preferred status\n";
-                  gui_send gui (P.Console (
-                      DriverControlers.dollar_escape o false
-                        (Buffer.contents buf)))
-                end
+                not_allowed gui "change preferred status"
 
   with 
     Failure s ->
@@ -1218,6 +1197,16 @@ let new_gui gui_send gui_auth sock gui_type =
       GuiProto.from_gui_last_opcode));
   gui
   
+let answers user message =
+  let l = ref [] in
+  let gui = new_gui (fun _ m -> l := m :: !l) true None GUI in
+  gui.gui_conn.conn_user <- user;
+(* without the data sent after the login *)
+  gui.gui_initialized <- true;
+  l := [];
+  gui_reader gui message ();
+  List.rev !l
+
 let gui_handler t event = 
   match event with
     TcpServerSocket.CONNECTION (s, Unix.ADDR_INET (from_ip, from_port)) ->
