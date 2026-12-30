@@ -50,6 +50,9 @@ let g2_tag_of_name name = field_of_string name
 let update_client u =
   new_client u.user_kind
 
+(* files in the reply to a query *)
+let max_query_results = 50
+
 let find_urn urn =
   try
     [find_by_uid urn]
@@ -167,7 +170,9 @@ try
                 server_ask_uid NoConnection s ss.search_uid uid file.file_name
       ) searches_by_uid;
   
-  | Q2 md4 ->
+(* Only from our hubs: over UDP the address can be false, and our reply is
+   larger than the query *)
+  | Q2 md4 when (match sock with Connection _ -> true | _ -> false) ->
       if !verbose_msg_servers then
         lprintf "SEARCH RECEIVED\n";
 (* OK, two cases: search by URN/magnet, or search by keywords *)
@@ -181,18 +186,6 @@ try
       Forward it to connected nodes if necessary (detailed below) 
       Process it locally and dispatch results 
       *)    
-      
-      (match sock with 
-         Connection _  -> () 
-        | _ -> (
-      server_send sock s (packet (QA md4)
-        [
-          packet (QA_TS ((int64_time ()))) [];
-          packet (QA_D ((client_ip sock, !!client_port), 0)) [];
-        ]);
-        )
-      );
-      
       
       let by_urn = ref false in
       let keywords = ref "" in
@@ -257,7 +250,8 @@ try
           ) ( CommonUploads.query q)
         end;
       
-      if List.length !files > 0 then 
+      let (files, _) = List2.cut max_query_results !files in
+      if files <> [] then
         server_send sock s (packet (QH2 (0,md4))
           ( 
             (packet (QH2_GU !!client_uid) []) ::
@@ -294,7 +288,7 @@ packet QH2_H (
                           packet (QH2_H_URN uid) []  
                       ) info.shared_uids)
                   )
-              ) !files)
+              ) files)
           ))
   
   
