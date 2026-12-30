@@ -609,6 +609,41 @@ let test_archives () =
     let b = load name in
     a ^ " " ^ b ^ " " ^ load ""))
 
+let test_xml () =
+  let t s expected xml =
+    test ~s (fun () ->
+      let r = try Xml.to_string (Xml.parse_string xml)
+        with Failure _ -> "failure" in
+      if r <> expected then failwith (Printf.sprintf "%S" r)) in
+  t "XML text" "<a>b&#x0A;c<d/>e</a>" "<a>b<!-- x -->c<d/>e</a>";
+  let nested n = String.concat "" (Array.to_list (Array.make n "<a>")
+    @ Array.to_list (Array.make n "</a>")) in
+  t "XML too deep" "failure" (nested 5000);
+  test ~s:"XML depth" (fun () -> ignore (Xml.parse_string (nested 500)))
+
+let test_http_request () =
+  let module H = Http_client in
+  let t s expected url =
+    test ~s (fun () ->
+      let r = try H.make_full_request { H.basic_request with H.req_url = Url.of_string url }
+        with Failure _ -> "failure" in
+      let first = match String2.split r '\r' with l :: _ -> l | [] -> "" in
+      let hosts = List.filter (fun l -> String2.starts_with l "\nHost:") (String2.split r '\r') in
+      let r = Printf.sprintf "%s|%d" first (List.length hosts) in
+      if r <> expected then failwith (Printf.sprintf "%S" r)) in
+  t "request" "GET /a%20b?c=d HTTP/1.0|1" "http://example.com/a b?c=d";
+  t "request with CR LF" "GET /a%0D%0AHost:%20x HTTP/1.0|1" "http://example.com/a\r\nHost: x";
+  t "host with CR LF" "failure|0" "http://example.com\r\nX/a"
+
+let test_directory_error () =
+  test ~s:"directory error" (fun () ->
+    let name = Filename.temp_file "mldonkey_test" "" in
+    Unix2.exit_on_directory_error := false;
+    let r = try Unix2.safe_mkdir (Filename.concat name "a"); "ok" with _ -> "exception" in
+    Unix2.exit_on_directory_error := true;
+    Sys.remove name;
+    if r <> "exception" then failwith r)
+
 let () =
 (*   let _ = Ip.addr_of_string "dchub://83.102.255.226" in *)
 (*   let _ = Url.of_string "/submit?q=dcn+dchub://example.com+411" in *)
@@ -623,6 +658,9 @@ let () =
   test_other_host ();
   test_ip_of_string ();
   test_archives ();
+  test_xml ();
+  test_http_request ();
+  test_directory_error ();
   test_mail ();
   test_valid_peer ();
   test_login ();
