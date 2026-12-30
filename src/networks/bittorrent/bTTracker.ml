@@ -330,6 +330,25 @@ let hash_of_arg s =
   if String.length s <> Sha1.length then failwith "Invalid hash";
   Sha1.direct_of_string s
 
+(* The address of a peer is the one it connects from: with another one, anybody
+   could send the peers of a torrent to a host that is not one of them. Only a
+   peer of the local network can give its address, the tracker doesn't see the one
+   that it has in the Internet. *)
+let announced_ip peer args =
+  let given name =
+    try
+      let ip = Ip.of_string (List.assoc name args) in
+      if Ip.valid ip then Some ip else None
+    with _ -> None in
+  if not (Ip.local_ip peer) then peer
+  else
+    match given "ip" with
+    | Some ip -> ip
+    | None ->
+        match given "localip" with
+        | Some ip when List.mem ("natmapped", "1") args -> ip
+        | _ -> peer
+
 let http_handler t r =
   try
     add_reply_header r "Server" (Printf.sprintf "MLdonkey/%s" Autoconf.current_version);
@@ -340,7 +359,6 @@ let http_handler t r =
         let args = r.get_url.Url.args in
         let info_hash = ref Sha1.null in
         let peer_id = ref Sha1.null in
-        let ip = ref Ip.null in
         let port = ref 0 in
         let uploaded = ref zero in
         let downloaded = ref zero in
@@ -351,13 +369,10 @@ let http_handler t r =
         let numwant = ref 0 in
         let no_peer_id = ref 0 in
         let key = ref "" in
-        let natmapped = ref 0 in
-        let localip = ref Ip.null in
         List.iter (fun (name, arg) ->
             match name with
             | "info_hash" -> info_hash := hash_of_arg arg
             | "peer_id" -> peer_id := hash_of_arg arg
-            | "ip" -> ip := (Ip.of_string arg)
             | "port" -> port := int_of_string arg
             | "uploaded" -> uploaded := int64_of_string arg
             | "downloaded" -> downloaded := int64_of_string arg
@@ -368,21 +383,15 @@ let http_handler t r =
             | "numwant" -> numwant := int_of_string arg
             | "no_peer_id" -> no_peer_id := int_of_string arg
             | "key" -> key := arg
-            | "natmapped" -> natmapped := int_of_string arg
-            | "localip" -> localip := (Ip.of_string arg)
+            | "ip" | "natmapped" | "localip" -> () (* see announced_ip *)
             | _ -> if !verbose_msg_servers then
                      lprintf_nl "[BT] Tracker: Unexpected [%s=%s]" name arg
         ) args;
 
-        if !ip = Ip.null && !localip = Ip.null then
-          (* if the ip was not specified by the peer, use detected ip *)
-          ip := (fst (TcpBufferedSocket.peer_addr r.sock))
-        else if !ip = Ip.null && !natmapped = 1 then
-          (* use localip if available *)
-          ip := !localip;
+        let ip = announced_ip (fst (TcpBufferedSocket.peer_addr r.sock)) args in
         if !verbose_msg_servers then begin
             lprintf_nl "Connection received by tracker from client %s:%d with key [%s]:"
-              (Ip.to_string !ip) !port !key;
+              (Ip.to_string ip) !port !key;
             lprintf_nl "    info_hash: %s" (Sha1.to_hexa !info_hash);
             lprintf_nl "    peer_id: %s" (Sha1.to_hexa !peer_id);
             lprintf_nl "    event: %s" !event;
@@ -405,7 +414,7 @@ let http_handler t r =
           else if !!tracker_use_key && !key = "" then
             failwith "[BT] Invalid client key"
           else
-              reply_has_tracker r !info_hash !peer_id !ip !port !key (Int64.to_int !left) !event !numwant !no_peer_id
+              reply_has_tracker r !info_hash !peer_id ip !port !key (Int64.to_int !left) !event !numwant !no_peer_id
 
     | "scrape" ->
         let files_tracked = ref [] in
