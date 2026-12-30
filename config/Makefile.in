@@ -173,9 +173,9 @@ ifneq ("$(PTHREAD_LIBS)" , "")
 #  LIBS_byte += -cclib "$(PTHREAD_LIBS)"
 endif
 
-MP3TAG_SRCS=     $(MP3)/mp3_info.ml  $(MP3)/mp3_genres.ml \
+MP3TAG_SRCS=     $(MP3)/mp3_genres.ml \
   $(MP3)/mp3_misc.ml\
-  $(MP3)/mp3_tag.ml $(MP3)/mp3tag.ml
+  $(MP3)/mp3_tag.ml $(MP3)/mp3_info.ml $(MP3)/mp3tag.ml
 
 
 LIB_SRCS=   \

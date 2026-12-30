@@ -43,6 +43,7 @@ Core
 * eDonkey: SecureUserIdent works again with eMule. The cores built since the copy of Crypto++ was removed (August 2024) signed the bytes in another order, so they only understood each other
 * eDonkey: two clients with the same MD4: the one that proves its identity stays (SecureUserIdent), instead of the first one. So a client that connects again from another address is not refused because of its old connection
 * the first start of a new installation uses the default options: until it was started again, it had no speed limits and accepted only one incoming eDonkey connection at a time. Neither it needs `allowed_ips` in a `downloads.ini` made by hand
+* a video or audio file made on purpose could stop the core: it reads the headers of the files that are shared or downloaded, and now there are limits
 
 Build
 
