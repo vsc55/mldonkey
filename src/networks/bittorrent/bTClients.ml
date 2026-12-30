@@ -618,13 +618,76 @@ let parse_reserved rbits c =
 
   c.client_azureus_messaging_protocol <- has_bit 0 0x80
 
+let metadata_piece_size = 16384L
+let max_metadata_size = 16777216L
+
+(* the last info dictionary that was asked for: a client needs several requests *)
+let last_metadata = ref None
+
+(** The info dictionary of the torrent, for a client that has a magnet link.
+  @return an empty string if we can't give it. A private torrent is only for
+  the users of its tracker. *)
+let torrent_metadata file =
+  match !last_metadata with
+  | Some (id, info) when Sha1.equal id file.file_id -> info
+  | _ when file.file_metadata_downloading || file.file_private -> ""
+  | _ ->
+      try
+        let name = file.file_torrent_diskname in
+        if Unix32.getsize name > Int64.mul 2L max_metadata_size then "" else
+        match Bencode.decode (File.to_string name) with
+        | Bencode.Dictionary list ->
+            let info = Bencode.encode ~strict:false (List.assoc "info" list) in
+            if Int64.of_int (String.length info) <= max_metadata_size
+              && Sha1.equal (Sha1.string info) file.file_id then begin
+                last_metadata := Some (file.file_id, info);
+                info
+              end
+            else ""
+        | _ -> ""
+      with _ -> ""
+
+(** The size of the info dictionary, 0 if we can't give it. It is kept: every
+  client gets it. *)
+let offered_metadata_size file =
+  if file.file_metadata_downloading then 0L
+  else begin
+    if file.file_metadata_size = 0L then
+      file.file_metadata_size <- (match String.length (torrent_metadata file) with
+        | 0 -> -1L
+        | n -> Int64.of_int n);
+    max 0L file.file_metadata_size
+  end
+
 let send_extended_handshake c file =
   let module B = Bencode in
-  let msg = (B.encode (B.Dictionary [(* "e",B.Int 0L; *)
-                                     "m", (B.Dictionary ["ut_metadata", B.Int 1L]);
-                                     (* "metadata_size", B.Int (-1L) *)])) in begin
-    send_client c (Extended (Int64.to_int 0L, msg));
-  end
+  let size = offered_metadata_size file in
+  let msg = B.encode (B.Dictionary (
+    ("m", B.Dictionary (if file.file_private then [] else ["ut_metadata", B.Int 1L]))
+    :: (if size > 0L then ["metadata_size", B.Int size] else []))) in
+  send_client c (Extended (0, msg))
+
+(** Answer a request of a part of the torrent. Each client can get all of it
+  twice in a connection, and has to read what was sent before. *)
+let send_metadata_piece c sock file piece =
+  let module B = Bencode in
+  let waiting = TcpBufferedSocket.remaining_to_write sock in
+  if c.client_ut_metadata_msg > 0L && c.client_ut_metadata_msg < 256L && waiting < 262144 then
+    let send msg data =
+      send_client c (Extended (Int64.to_int c.client_ut_metadata_msg,
+        B.encode (B.Dictionary msg) ^ data)) in
+    let info = if offered_metadata_size file > 0L then torrent_metadata file else "" in
+    let size = Int64.of_int (String.length info) in
+    let start = metadata_piece_size ** piece in
+    if piece >= 0L && piece <= max_metadata_size && start < size && waiting < 131072
+      && c.client_metadata_sent < 2 * Int64.to_int ((size -- 1L) // metadata_piece_size ++ 1L)
+    then begin
+      c.client_metadata_sent <- c.client_metadata_sent + 1;
+      let len = min metadata_piece_size (size -- start) in
+      send ["msg_type", B.Int 1L; "piece", B.Int piece; "total_size", B.Int size]
+        (String.sub info (Int64.to_int start) (Int64.to_int len))
+    end else
+      send ["msg_type", B.Int 2L; "piece", B.Int piece] ""
 
 let send_extended_piece_request c piece file =
   let module B = Bencode in
@@ -632,9 +695,6 @@ let send_extended_piece_request c piece file =
                                      "piece", B.Int piece; ])) in begin
     send_client c (Extended (Int64.to_int c.client_ut_metadata_msg, msg));
   end
-
-let metadata_piece_size = 16384L
-let max_metadata_size = 16777216L
 
 (** The size of the info dictionary of a magnet link, from a client. Once there
   are pieces it can't change. *)
@@ -765,6 +825,7 @@ let rec client_parse_header counter cc init_sent gconn sock
     );
 
     set_client_state (c) (Connected (-1));
+    c.client_metadata_sent <- 0;
     if not init_sent then
       begin
         c.client_incoming <- true;
@@ -1044,7 +1105,14 @@ and got_metadata_piece c sock piece payload =
       let name = Filename2.temp_file "BT-" ".torrent" in
       let remove () = try Sys.remove name with _ -> () in
       (try
-        File.from_string name (Printf.sprintf "d4:info%se" info);
+        (* with the trackers of the magnet link, the info doesn't have them *)
+        let trackers = List.rev_map (fun url ->
+          Printf.sprintf "l%d:%se" (String.length url) url)
+          (List.filter ((<>) "")
+            (List.map (fun t -> show_tracker_url t.tracker_url) file.file_trackers)) in
+        File.from_string name (Printf.sprintf "d%s4:info%se"
+          (if trackers = [] then ""
+           else Printf.sprintf "13:announce-listl%se" (String.concat "" trackers)) info);
         (* replace the download of the magnet link with the one of the torrent *)
         let owner = file.file_file.impl_file_owner in
         let group = file.file_file.impl_file_group in
@@ -1370,12 +1438,10 @@ and client_to_client c sock msg =
             lprintf_file_nl (as_file file) "Error: received cancel request but client has no slot"
 
     | Extended (extmsg, payload) ->
-      (* extmsg: 0 handshake, N other message previously declared in handshake.
-         atm ignore extended messages if were not currently in metadata state.
-         TODO when were not in metadata state we should be friendly and answer metadata requests
-      *)
+      (* extmsg: 0 handshake, N other message previously declared in handshake:
+         1 is ut_metadata. With a magnet link we ask for the torrent, with a
+         torrent we answer. *)
       let module B = Bencode in
-      if file.file_metadata_downloading then begin
         (* since we got at least one extended handshake from the peer, it should be okay to
            send a handshake back now. we need to send it so the remote client knows how
            to send us messages back.
@@ -1385,16 +1451,16 @@ and client_to_client c sock msg =
         if !verbose_msg_clients then
           lprintf_file_nl (as_file file) "Got extended msg: %d %s" extmsg (String.escaped payload);
 
-        match extmsg with
+        begin match extmsg with
             0x0 ->
             if !verbose_msg_clients then
               lprintf_file_nl (as_file file) "Got extended handshake";
-            let dict = Bencode.decode payload in begin
+            let dict = try B.decode payload with _ -> B.List [] in begin
               match dict with
                   B.Dictionary list ->
                     List.iter (fun (key,value) ->
                       match key, value with
-                        | "metadata_size", B.Int n ->
+                        | "metadata_size", B.Int n when file.file_metadata_downloading ->
                             if !verbose_msg_clients then
                               lprintf_file_nl (as_file file) "Got metadata size %Ld" n;
                             set_metadata_size file n;
@@ -1418,34 +1484,41 @@ and client_to_client c sock msg =
                        also im just asking for piece 0.
                        (we should also check that we actually got the metadata info before proceeding)
                     *)
-                    send_extended_handshake c file;
-                    if file.file_metadata_size > 0L then
-                      send_extended_piece_request c file.file_metadata_piece file;
+                    if file.file_metadata_downloading then begin
+                      send_extended_handshake c file;
+                      if file.file_metadata_size > 0L then
+                        send_extended_piece_request c file.file_metadata_piece file
+                    end
                   |_ -> () ;
             end;
           | 0x01 -> (* ut_metadata is 1 because we asked it to be 1 in the handshake
                        the msg_type is probably
                        1 for data,
-                       but could be 0 for request(unlikely since we didnt advertise we had the meta)
-                       2 for reject, also unlikely since peers shouldnt advertise if they dont have(but will need handling in the end)
+                       0 for request,
+                       2 for reject, unlikely since peers shouldnt advertise if they dont have(but will need handling in the end)
 
                        {'msg_type': 1, 'piece': 0, 'total_size': 3425}
                        after the dict comes the actual piece
                     *)
             if !verbose_msg_clients then
               lprintf_file_nl (as_file file) "Got extended ut_metadata message";
-            let int key list = match List.assoc key list with B.Int n -> n | _ -> -1L in
-            (match B.decode payload with
-            | B.Dictionary list when int "msg_type" list = 1L ->
+            let int key list =
+              match (try List.assoc key list with Not_found -> B.Int (-1L)) with
+              | B.Int n -> n
+              | _ -> -1L in
+            (match (try B.decode payload with _ -> B.List []) with
+            | B.Dictionary list when int "msg_type" list = 1L && file.file_metadata_downloading ->
                 got_metadata_piece c sock (int "piece" list) payload
+            | B.Dictionary list when int "msg_type" list = 0L ->
+                send_metadata_piece c sock file (int "piece" list)
             | _ ->
                 if !verbose_msg_clients then
                   lprintf_file_nl (as_file file) "unmatched extended subtype")
 
           | _ ->
             if !verbose_msg_clients then
-              lprintf_file_nl (as_file file) "Got extended other msg ";
-      end;
+              lprintf_file_nl (as_file file) "Got extended other msg "
+        end
 
     | DHT_Port port ->
         match !bt_dht with

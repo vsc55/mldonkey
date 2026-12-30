@@ -870,6 +870,7 @@ let new_client file peer_id kind cc =
           client_fast_extension = false;
           client_utorrent_extension = false;
           client_ut_metadata_msg = -1L;
+          client_metadata_sent = 0;
           client_azureus_messaging_protocol = false;
         } and impl = {
           dummy_client_impl with
