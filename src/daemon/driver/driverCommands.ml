@@ -3526,7 +3526,9 @@ let _ =
     ), "<passwd> :\t\t\tchange own password";
 
     "usermail", Arg_two (fun user mail o ->
-        if user2_is_admin o.conn_user.ui_user
+        if not (Mailer.valid_address mail) then
+          print_command_result o "Invalid mail address"
+        else if user2_is_admin o.conn_user.ui_user
           || o.conn_user.ui_user.user_name = user then
           begin
             try
