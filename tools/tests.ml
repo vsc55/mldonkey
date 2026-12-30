@@ -684,10 +684,27 @@ let test_permissions () =
   t "session of a removed user" "true false" (fun () ->
     U.user2_user_add "perm_gone" (Md4.Md4.string "x") ~groups:[] ~default_group:None ();
     let gone = U.find_ui_user "perm_gone" in
-    let there () = string_of_bool (U.refresh_ui_user gone <> None) in
+    let session = U.user_session "perm_gone" in
+    let there () = string_of_bool (U.refresh_ui_user session gone <> None) in
     let a = there () in
     U.user2_user_remove "perm_gone";
     a ^ " " ^ there ());
+  t "session after a new password" "true false true false" (fun () ->
+    let add () = U.user2_user_add "perm_gone" (Md4.Md4.string "x") ~groups:[] ~default_group:None () in
+    add ();
+    let gone = U.find_ui_user "perm_gone" in
+    let there session = string_of_bool (U.refresh_ui_user session gone <> None) in
+    let first = U.user_session "perm_gone" in
+    let a = there first in
+    ignore (run "perm_gone" ["passwd"; "y"]);
+    let second = U.user_session "perm_gone" in
+    let b = there first and c = there second in
+    (* another user with the same name *)
+    U.user2_user_remove "perm_gone";
+    add ();
+    let d = there second in
+    U.user2_user_remove "perm_gone";
+    String.concat " " [a; b; c; d]);
   t "usercommit" "a/b a/b a/b a/b" (fun () ->
     String.concat " " (List.map (fun dir ->
       ignore (run "perm_owner" ["usercommit"; "perm_owner"; dir]);

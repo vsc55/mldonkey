@@ -19,6 +19,7 @@ make e2e                               # the same as the first, without sudo
 | Test | What it checks |
 | --- | --- |
 | `permissions` | what an admin, the owner of a download, a member of its group and other users can do in the three interfaces; the refusals of GUI protocol 43; names of torrents and trackers with addresses of this host |
+| `sessions` | which open sessions end when a password changes or a user is removed |
 | `mails_and_peers` | `useradd`, mails when a download ends, peers given by a tracker, names with SMTP commands |
 | `magnet` | the torrent of a magnet link, with a false client and a good one |
 | `transfers` | downloads from one core to another: eDonkey, BitTorrent and HTTP, comparing the files |

@@ -22,6 +22,8 @@ val eval : bool ref -> string -> CommonTypes.ui_conn -> unit
 
   
 val telnet_handler : TcpServerSocket.t -> TcpServerSocket.event -> unit
+(* closes the telnet sessions of removed users, and of old passwords *)
+val check_telnet_users : unit -> unit
 val create_http_handler : unit -> unit
 
 val check_calendar : unit -> unit
