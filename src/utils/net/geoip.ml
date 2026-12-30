@@ -231,22 +231,11 @@ let unpack filename =
       (try
          let file =
            Unix2.tryopen_read_zip filename (fun ic ->
-             try
-               Zip.find_entry ic "GeoIP.dat"
-             with e ->
-               lprintf_nl "Exception %s while extracting geoip.dat"
-                 (Printexc2.to_string e);
-               raise e) in
-         try
-           ignore(Misc.archive_extract filename "zip");
-           let geo_file = Filename.concat "web_infos" "GeoIP.dat" in
-           (try Sys.remove geo_file with _ -> ());
-           Unix2.rename file.Zip.filename geo_file;
-           geo_file
-         with e ->
-           lprintf_nl "Exception %s while extracting geoip.dat"
-             (Printexc2.to_string e);
-           raise e
+             Misc.zip_extract_entry ic (Zip.find_entry ic "GeoIP.dat")) in
+         let geo_file = Filename.concat "web_infos" "GeoIP.dat" in
+         (try Sys.remove geo_file with _ -> ());
+         Unix2.rename file geo_file;
+         geo_file
        with e ->
          lprintf_nl "Exception %s while opening %s"
            (Printexc2.to_string e) filename;
@@ -372,7 +361,9 @@ let seek_country db ip =
       let bit = if (and64 ip_long (left64 1L depth)) = 0L then 0 else 1 in
       swim (update bit) in
         
-  dive 31 0
+  (* the file can give any number: it is an index in the tables of countries *)
+  let cc = dive 31 0 in
+  if cc < 0 || cc >= Array.length country_code_array then 0 else cc
 
 let current_db = ref (None: geoip_database option)
 
@@ -387,8 +378,10 @@ let close () =
       current_db := None
 
 let init filename = 
-  close ();
-  current_db := open_geoip_db filename;
+  (* keep the current database if the new one is not valid *)
+  (match open_geoip_db filename with
+   | None -> ()
+   | db -> close (); current_db := db);
   (match !current_db with
    | None -> lprintf_nl (_b "database not loaded")
    | Some db -> lprintf_nl (_b "%s database loaded") (database_name db.dbtype))

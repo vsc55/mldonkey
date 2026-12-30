@@ -274,7 +274,7 @@ let goto_entry ifile e =
 let read_entry ifile e =
   try
     goto_entry ifile e;
-    let res = Bytes.create e.uncompressed_size in
+    let res = Bytes.create (max 0 e.uncompressed_size) in
     match e.methd with
       Stored ->
         if e.compressed_size <> e.uncompressed_size then
@@ -325,6 +325,7 @@ let copy_entry_to_channel ifile e oc =
         let rec copy n =
           if n > 0 then begin
             let r = input ifile.if_channel buf 0 (min n (Bytes.length buf)) in
+            if r = 0 then raise End_of_file;
             output oc buf 0 r;
             copy (n - r)
           end in
@@ -332,6 +333,7 @@ let copy_entry_to_channel ifile e oc =
     | Deflated ->
         let in_avail = ref e.compressed_size in
         let crc = ref Int32.zero in
+        let written = ref 0 in
         begin try
           Zlib.uncompress ~header:false
             (fun buf ->
@@ -340,6 +342,10 @@ let copy_entry_to_channel ifile e oc =
               in_avail := !in_avail - read;
               read)
             (fun buf len ->
+              written := !written + len;
+              if !written > e.uncompressed_size then
+                raise (Error(ifile.if_filename, e.filename,
+                             "wrong size for deflated entry (too much data)"));
               output oc buf 0 len;
               crc := Zlib.update_crc !crc buf 0 len)
         with Zlib.Error(_, _) ->

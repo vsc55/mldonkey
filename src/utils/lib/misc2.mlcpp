@@ -19,7 +19,10 @@
 
 #include "../../../config/config.h"
 
-let bz2_extract filename =
+(* Limit for the files extracted from archives: blocklists, server lists... *)
+let max_extracted_size = 256 * 1024 * 1024
+
+let bz2_extract ?(max_size = max_extracted_size) filename =
 #ifdef USE_BZIP2
   if Autoconf.system = "openbsd" then
     failwith "bz2 not supported on this platform"
@@ -29,21 +32,19 @@ let bz2_extract filename =
       let buffer = Bytes.create 4096 in
       let file_out = Filename2.temp_file "arch_" ".tmp" in
       file := file_out;
-      let ic = Bzip2.open_in filename
-      in
-      let oc = open_out_bin file_out in
-        let rec decompress () =
-          let n = Bzip2.input ic buffer 0 (Bytes.length buffer) in
+      Unix2.tryopen Bzip2.open_in Bzip2.close_in filename (fun ic ->
+        Unix2.tryopen_write_bin file_out (fun oc ->
+          let rec decompress size =
+            let n = Bzip2.input ic buffer 0 (Bytes.length buffer) in
             if n = 0 then ()
             else
               begin
+                if size + n > max_size then failwith "extracted file too large";
                 output oc buffer 0 n;
-                decompress()
+                decompress (size + n)
               end
-            in decompress();
-            Bzip2.close_in ic;
-            close_out oc;
-            file_out
+          in decompress 0));
+      file_out
     with e -> (try Sys.remove !file with _ -> ()); raise e
   end
 #else

@@ -536,6 +536,79 @@ let test_permissions () =
     string_of_bool (String2.contains
       (run "perm_other" ["dllink"; "ed2k://|server|192.0.2.1|4661|/"]) "not allowed"))
 
+let write_file name s =
+  Unix2.tryopen_write_bin name (fun oc -> output_string oc s)
+
+let test_archives () =
+  let t s expected f =
+    test ~s (fun () ->
+      let r = try f () with e -> "exception " ^ Printexc2.to_string e in
+      if r <> expected then failwith (Printf.sprintf "%S" r)) in
+  let with_temp ext f =
+    let name = Filename.temp_file "mldonkey_test" ext in
+    let r = try f name with e -> Sys.remove name; raise e in
+    Sys.remove name; r in
+  let make_zip name entries =
+    Unix2.tryopen_write_zip name (fun oc ->
+      List.iter (fun (file, level, s) -> Zip.add_entry ~level s oc file) entries) in
+  let list = "192.0.2.0 - 192.0.2.255 , 000 , test\n" in
+  let ranges name = string_of_int (Ip_set.bl_length (Ip_set.load name)) in
+  let is_error f = try f () with _ -> "error" in
+  t "zip outside of the directory" "1 false" (fun () -> with_temp ".zip" (fun name ->
+    let other = "../mldonkey_test_zip.txt" in
+    make_zip name [(other, 6, list)];
+    let n = ranges name in
+    let r = Printf.sprintf "%s %b" n (Sys.file_exists other) in
+    (try Sys.remove other with _ -> ());
+    r));
+  t "zip with several files" "1" (fun () -> with_temp ".zip" (fun name ->
+    make_zip name [("readme", 6, "nothing\n"); ("list", 0, list)];
+    ranges name));
+  t "zip entry over the limit" "error" (fun () -> with_temp ".zip" (fun name ->
+    make_zip name [("a", 6, String.make 5000 'a')];
+    Unix2.tryopen_read_zip name (fun ic -> is_error (fun () ->
+      Misc.zip_extract_entry ~max_size:4999 ic (Zip.find_entry ic "a")))));
+  t "zip with a false size" "error error" (fun () ->
+    String.concat " " (List.map (fun level -> with_temp ".zip" (fun name ->
+      make_zip name [("a", level, String.make 5000 'a')];
+      Unix2.tryopen_read_zip name (fun ic ->
+        let e = Zip.find_entry ic "a" in
+        let e = if level = 0
+          then { e with Zip.uncompressed_size = 50000; compressed_size = 50000 }
+          else { e with Zip.uncompressed_size = 10 } in
+        is_error (fun () -> Misc.zip_extract_entry ic e)))) [0; 6]));
+  t "gz" "10000 error" (fun () -> with_temp ".gz" (fun name ->
+    Unix2.tryopen_write_gzip name (fun oc ->
+      Gzip.output oc (Bytes.make 10000 'a') 0 10000);
+    let file = Misc.gz_extract name in
+    let size = Unix32.getsize file in
+    Sys.remove file;
+    Printf.sprintf "%Ld %s" size
+      (is_error (fun () -> Misc.gz_extract ~max_size:9999 name))));
+  t "truncated deflate" "error" (fun () ->
+    let b = Buffer.create 100 in
+    Zlib.compress ~header:false (let first = ref true in fun buf ->
+        if !first then (first := false;
+          for i = 0 to 999 do Bytes.set buf i (Char.chr (Random.int 256)) done; 1000)
+        else 0)
+      (fun buf len -> Buffer.add_string b (Bytes.sub_string buf 0 len));
+    let s = String.sub (Buffer.contents b) 0 500 in
+    is_error (fun () ->
+      Zlib.uncompress ~header:false (let first = ref true in fun buf ->
+          if !first then (first := false; Bytes.blit_string s 0 buf 0 500; 500) else 0)
+        (fun _ _ -> ());
+      "ok"));
+  t "blocklist that can't be loaded" "1 1 0" (fun () -> with_temp ".txt" (fun name ->
+    let module B = CommonBlocking in
+    let load name =
+      B.set_ip_blocking_list name;
+      string_of_int (Ip_set.bl_length !B.ip_blocking_list) in
+    write_file name list;
+    let a = load name in
+    write_file name "<html>error</html>\n";
+    let b = load name in
+    a ^ " " ^ b ^ " " ^ load ""))
+
 let () =
 (*   let _ = Ip.addr_of_string "dchub://83.102.255.226" in *)
 (*   let _ = Url.of_string "/submit?q=dcn+dchub://example.com+411" in *)
@@ -549,6 +622,7 @@ let () =
   test_torrent_names ();
   test_other_host ();
   test_ip_of_string ();
+  test_archives ();
   test_mail ();
   test_valid_peer ();
   test_login ();
