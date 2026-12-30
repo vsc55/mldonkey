@@ -560,6 +560,7 @@ and client = {
       CommonSwarming.uploader
       ) list;
     mutable client_all_files : result list option;
+    mutable client_files_asked : bool; (* we are waiting for them *)
     mutable client_tags: CommonTypes.tag list;
     mutable client_name : string;
     mutable client_rating : int ;

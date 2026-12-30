@@ -243,6 +243,44 @@ let test_dht () =
       (D.valid_token a (id 'b') secret token)
       (D.valid_token (addr "192.0.2.2" 1) (id 'a') secret token))
 
+let test_donkey () =
+  let module G = DonkeyGlobals in
+  let module S = DonkeyProtoServer in
+  let t s expected f =
+    test ~s:("eDonkey: " ^ s) (fun () ->
+      let r = f () in
+      if r <> expected then failwith (sprintf "got %S, expected %S" r expected)) in
+  t "nested searches" "accepted refused" (fun () ->
+    let query n =
+      let s = "\022" ^ String.concat "" (Array.to_list (Array.make n "\000\000")) ^
+        String.concat "" (Array.to_list (Array.make (n + 1) "\004")) in
+      try ignore (S.Query.parse (String.length s) s); "accepted" with Failure _ -> "refused" in
+    query 500 ^ " " ^ query 5000);
+  t "list of files" "1 2 3" (fun () ->
+    let file port = { CommonTypes.f_md4 = Md4.Md4.null; f_ip = Ip.localhost; f_port = port; f_tags = [] } in
+    let b = Buffer.create 100 in
+    Buffer.add_char b '\051';
+    S.QueryReply.write b [file 1; file 2; file 3];
+    let s = Buffer.contents b in
+    String.concat " " (List.map (fun f -> string_of_int f.CommonTypes.f_port)
+      (S.QueryReply.parse (String.length s) s)));
+  t "hashes of the blocks" "1 1 2 2" (fun () ->
+    String.concat " " (List.map (fun (size, n) ->
+      match G.verification_of_md4s size (Array.make n Md4.Md4.null) with
+      | CommonSwarming.Verification a -> string_of_int (Array.length a)
+      | _ -> "none") [100L, 1; 9728000L, 2; 9728001L, 2; 19456000L, 3]));
+  t "messages of the servers" "| a\n| b_[1m\n| c" (fun () ->
+    DonkeyServers.quote_server_message "a\r\nb\027[1m\nc");
+  t "one MD4 for each connected client" "false true false" (fun () ->
+    let c = G.new_client (DonkeyTypes.Direct_address (Ip.of_string "192.0.2.1", 1)) None in
+    let there md4 = string_of_bool (Hashtbl.mem G.connected_clients md4) in
+    let md4 = Md4.Md4.string in
+    G.add_connected_client c (md4 "a");
+    G.add_connected_client c (md4 "b");
+    let r = there (md4 "a") ^ " " ^ there (md4 "b") in
+    G.remove_connected_client c;
+    r ^ " " ^ there (md4 "b"))
+
 let test_other_host () =
   let t expected ip =
     test ~s:("other host: " ^ ip) (fun () ->
@@ -782,6 +820,7 @@ let () =
   test_permissions ();
   test_torrent_names ();
   test_dht ();
+  test_donkey ();
   test_other_host ();
   test_ip_of_string ();
   test_archives ();
