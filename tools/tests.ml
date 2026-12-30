@@ -334,6 +334,25 @@ let test_permissions () =
     all_users (fun user -> count "check" user ["verify_chunks"; num]));
   t "verify_chunks all" "0 0 1 1" (fun () ->
     all_users (fun user -> count "check" user ["verify_chunks"; "all"]));
+  List.iter (fun args ->
+    let name = String.concat " " args in
+    t (name ^ " says why") "true true false false" (fun () -> all_users (fun user ->
+      let r = run user args in
+      ignore (run user ["confirm"; "no"]);
+      set_file_priority file 0;
+      string_of_bool (refused r && not (String2.contains r "done")))))
+    [["priority"; "5"; num]; ["pause"; num]; ["resume"; num]; ["cancel"; num];
+     ["verify_chunks"; num]];
+  t "pause" "false false true true" (fun () -> all_users (fun user ->
+    impl.impl_file_state <- FileDownloading;
+    ignore (run user ["pause"; num]);
+    let paused = file_state file = FilePaused in
+    impl.impl_file_state <- FileNew;
+    string_of_bool paused));
+  t "all is only for own downloads" "false false false false" (fun () ->
+    all_users (fun user -> string_of_bool (refused (run user ["priority"; "0"; "all"]))));
+  t "vd says why" "true false false false" (fun () -> all_users (fun user ->
+    string_of_bool (refused (run user ["vd"; num]))));
   t "preview" "true" (fun () ->
     string_of_bool (refused (run "perm_other" ["preview"; num])));
   t "debug_file" "false true true true" (fun () -> all_users (fun user ->

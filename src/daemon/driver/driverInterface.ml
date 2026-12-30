@@ -685,7 +685,7 @@ let gui_reader (gui: gui_record) t _ =
               end
           
           | P.EnableNetwork (num, bool) ->
-              if user2_is_admin gui.gui_conn.conn_user.ui_user then
+              if_admin gui "enable or disable networks" @@ fun () ->
               let n = network_find_by_num num in
               if network_is_enabled n <> bool then
                 (try
@@ -840,7 +840,8 @@ let gui_reader (gui: gui_record) t _ =
               DriverInteractive.save_config ()
           
           | P.RemoveDownload_query num ->
-              file_cancel (file_find num) gui.gui_conn.conn_user.ui_user
+              with_own_file gui num (fun file ->
+                file_cancel file gui.gui_conn.conn_user.ui_user)
           
           | P.ViewUsers num -> 
               let s = server_find num in
@@ -907,7 +908,8 @@ let gui_reader (gui: gui_record) t _ =
                 ) clients)
           
           | P.GetFile_info num ->
-              addevent gui.gui_events.gui_files num true
+              with_visible_file gui num (fun _ ->
+                addevent gui.gui_events.gui_files num true)
           
           | P.RenameFile (num, new_name) ->
               with_own_file gui num (fun file ->
@@ -957,11 +959,11 @@ let gui_reader (gui: gui_record) t _ =
               end
           
           | P.SwitchDownload (num, resume) ->
-              let file = file_find num in
-              if resume then
-                file_resume file gui.gui_conn.conn_user.ui_user
-              else
-                file_pause file gui.gui_conn.conn_user.ui_user
+              with_own_file gui num (fun file ->
+                if resume then
+                  file_resume file gui.gui_conn.conn_user.ui_user
+                else
+                  file_pause file gui.gui_conn.conn_user.ui_user)
           
           | P.FindFriend user -> 
               networks_iter (fun n ->
