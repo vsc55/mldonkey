@@ -3366,7 +3366,7 @@ let _ =
           | [user; pass; group; cdir; mail] -> user, pass, (group_convert group), cdir, mail, 0
           | [user; pass; group; cdir] -> user, pass, (group_convert group), cdir, "", 0
           | [user; pass; group] -> user, pass, (group_convert group), "", "", 0
-          | [user; pass] -> user, pass, Some admin_group_name, "", "", 0
+          | [user; pass] -> user, pass, None, "", "", 0
           | _ -> failwith "wrong parameters"
         in
         if user2_is_admin o.conn_user.ui_user
@@ -3384,7 +3384,8 @@ let _ =
               match group with
               | None -> user2_user_add user (Md4.string pass)
                           ~groups:[] ~default_group:None ~commit_dir:cdir ~mail:mail ~max_dl:mdl ();
-                        print_command_result o (Printf.sprintf "User %s added" user)
+                        print_command_result o (Printf.sprintf
+                          "User %s added, without group: it is not an admin" user)
               | Some g -> user2_user_add user (Md4.string pass)
                             ~groups:[g] ~default_group:group ~commit_dir:cdir ~mail:mail ~max_dl:mdl ();
                           print_command_result o (Printf.sprintf "User %s added, group %s" user g)
@@ -3392,7 +3393,7 @@ let _ =
         else
           print_command_result o "You are not allowed to add users";
         _s ""
-    ), "<user> <passwd> [<group>] [<commit_dir>] [<mail>] [<max_downloads>]: add new mldonkey user/change user password";
+    ), "<user> <passwd> [<group>] [<commit_dir>] [<mail>] [<max_downloads>]: add new mldonkey user/change user password. Without a group the user is not an admin, use group " ^ admin_group_name ^ " for that";
 
     "userdel", Arg_one (fun user o ->
         if user <> o.conn_user.ui_user.user_name then
