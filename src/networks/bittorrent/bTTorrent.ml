@@ -53,6 +53,26 @@ torrents/: for BitTorrent
 
 let chunk_size = Int64.of_int (256 * 1024)
 
+(* The names in a torrent are chosen by whoever made it, and are used as file
+   names: they must not be able to leave our directories. To be used after the
+   charset conversion, that can produce any character. *)
+let clean_name s =
+  let s = String.map (fun c ->
+    match c with
+      '/' | '\\' | '\000' -> '_'
+    | c -> c) s in
+  match s with
+  | "." -> "_"
+  | ".." -> "__"
+  | s -> s
+
+(* the same for the path of a file, separated by '/' *)
+let clean_path s =
+  let path = List.filter ((<>) ".") (Filepath.string_to_path '/' s) in
+  if path = [] then failwith "Invalid torrent: empty file path";
+  if List.mem ".." path then failwith "Invalid torrent: \"..\" in file path";
+  Filepath.path_to_string '/' (List.map clean_name path)
+
 let decode_torrent s =
   if !verbose_msg_servers then lprintf_nl "[BT] .torrent file loaded";
 (*            lprintf "Loaded: %s\n" (String.escaped s); *)
@@ -106,10 +126,7 @@ let decode_torrent s =
                             String s ->
                               if s = ".." then
                                 failwith "Invalid torrent: \"..\" in file path";
-                              String.map (fun c ->
-                                match c with
-                                  '/' | '\\' | '\000' -> '_'
-                                | c -> c) s
+                              clean_name s
                           | _ -> assert false
                   ) l))
                 )
@@ -282,6 +299,7 @@ let decode_torrent s =
     | None -> Charset.safe_convert !file_encoding !file_name
     | Some name -> name
   in
+  let real_file_name = clean_name real_file_name in
   assert (real_file_name <> "");
   assert (!file_piece_size <> zero);
   assert (!file_pieces <> "");
@@ -304,7 +322,7 @@ let decode_torrent s =
       begin
         let file_files_encoded = ref [] in
         List.iter (fun (name, length) ->
-          file_files_encoded := !file_files_encoded @ [(Charset.safe_convert !file_encoding name), length]
+          file_files_encoded := !file_files_encoded @ [clean_path (Charset.safe_convert !file_encoding name), length]
         ) !file_files;
         file_files := !file_files_encoded
       end;
