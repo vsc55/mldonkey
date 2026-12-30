@@ -737,6 +737,34 @@ let test_permissions () =
   let old_state = impl.impl_file_state in
   impl.impl_file_state <- FileDownloaded;
   ops.op_file_files <- (fun _ _ -> [file]);
+  let cancel user num =
+    let r = run user ["cancel"; num] in
+    ignore (run user ["confirm"; "no"]);
+    if String2.contains r "the file" then "yes" else r in
+  t "cancel of a finished download" "false false yes yes" (fun () -> all_users (fun user ->
+    let r = cancel user num in
+    if refused r then "false" else r));
+  t "cancel all: not the finished ones" "No downloads to cancel" (fun () -> cancel "admin" "all");
+  t "cancel of nothing" "There is no download 987654\nNo downloads to cancel" (fun () ->
+    cancel "admin" "987654");
+  C.done_files =:= old_done;
+  impl.impl_file_state <- FileShared;
+  let gone = sprintf "There is no download %d\nNo downloads to cancel" n in
+  let incoming = sprintf "Download %d is already in the incoming directory\nNo downloads to cancel" n in
+  t "cancel of a file of incoming" (String.concat " " [gone; incoming; incoming; incoming]) (fun () ->
+    all_users (fun user -> cancel user num));
+(* it can go there between the command and the confirmation *)
+  let cancelled = ref 0 in
+  ops.op_file_cancel <- (fun _ -> incr cancelled);
+  t "confirm: not a file of incoming, a finished download yes" "0 1 false" (fun () ->
+    CommonInteractive.file_cancel file (U.admin_user ());
+    let a = !cancelled in
+    impl.impl_file_state <- FileDownloaded;
+    C.done_files =:= file :: old_done;
+    CommonInteractive.file_cancel file (U.admin_user ());
+    sprintf "%d %d %b" a !cancelled (List.memq file !!C.done_files));
+  impl.impl_file_state <- FileDownloaded;
+  C.done_files =:= file :: old_done;
   let failure = sprintf "Failure: could not commit download %d (name): " n in
   t "commit that fails" "nothing nothing true true" (fun () -> all_users (fun user ->
     let r = run user ["commit"] in

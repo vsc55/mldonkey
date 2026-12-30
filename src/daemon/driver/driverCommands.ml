@@ -75,11 +75,12 @@ let forget_to_cancel o =
 
 let files_to_cancel o =
   let buf = o.conn_buf in
-  Printf.bprintf buf (_b "Files to be cancelled:\n");
-  List.iter (fun (_, file) ->
-      file_print file o
-  ) (own_to_cancel o);
-  "Type 'confirm yes/no' to cancel them"
+  match own_to_cancel o with
+  | [] -> _s "No downloads to cancel"
+  | list ->
+      Printf.bprintf buf (_b "Files to be cancelled:\n");
+      List.iter (fun (_, file) -> file_print file o) list;
+      "Type 'confirm yes/no' to cancel them"
 
 (* Commands that can run programs, use any path of this machine, read secrets,
    or change something that all the users share: admin only. A new command that
@@ -3175,21 +3176,29 @@ let () =
             not (List.exists (fun (_, f) -> f == file) (own_to_cancel o)) then
             to_cancel := (o.conn_user.ui_user.user_name, file) :: !to_cancel
         in
+(* a finished download can be cancelled until it goes to the incoming directory *)
+        let cancel_num num =
+          if List.exists (fun file -> file_num file = num) (!!files @ !!done_files) then
+            ignore (try_own_file o num file_cancel)
+          else
+            let incoming =
+              try
+                let file = file_find num in
+                file_state file = FileShared &&
+                user2_allow_file_view file o.conn_user.ui_user
+              with Not_found -> false in
+            Printf.bprintf o.conn_buf
+              (if incoming then "Download %d is already in the incoming directory\n"
+               else "There is no download %d\n") num
+        in
         if args = ["all"] then
           List.iter (fun file ->
               file_cancel file
           ) !!files
         else
-          List.iter (fun num ->
-              let num = int_of_string num in
-              List.iter (fun file ->
-                  if (as_file_impl file).impl_file_num = num then begin
-                      lprintf "TRY TO CANCEL FILE\n";
-                      ignore (try_own_file o num file_cancel)
-                    end
-              ) !!files) args;
+          List.iter (fun num -> cancel_num (int_of_string num)) args;
         files_to_cancel o
-    ), "<num|all> :\t\t\tcancel download (use arg 'all' for all files)";
+    ), "<num|all> :\t\t\tcancel download (use arg 'all' for all the ones that are not finished)";
 
     "downloaders", Arg_none (fun o ->
         let buf = o.conn_buf in
