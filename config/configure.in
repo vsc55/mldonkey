@@ -248,6 +248,7 @@ MAGIC=yes
 ICONV=yes
 UPNP_NATPMP=no
 UPNP_NATPMP_FORCE=no
+HARDENING=yes
 
 # **********
 
@@ -334,6 +335,9 @@ if test "$CHECKBOUNDS" = "yes"; then
   CHECKBOUNDS=true
 fi
 
+AC_ARG_ENABLE(hardening,
+  AS_HELP_STRING([--disable-hardening], [don't add the options of the C compiler against exploits]),
+  [HARDENING="$enableval"])
 AC_ARG_ENABLE(profile,
   AS_HELP_STRING([--enable-profile], [compile with gprof profiling support (enables debug)]),
   [PROFILE="$enableval"])
@@ -1224,6 +1228,109 @@ if test "$OS_FILES" = "mingw"; then
    OCAMLDEP_OPTIONS="-slash"
 fi
 
+# **********                                                                                  **********
+# **********             Options of the C compiler and linker against exploits                **********
+# **********                                                                                  **********
+
+# They go before the options of the user, that win. Some systems have them on
+# by default: nothing is added there. Not tried on Windows.
+
+HARDENING_LDFLAGS=
+HARDENING_PIE_LDFLAGS=
+HARDENING_LIST=
+if test "$OS_FILES2" != "unix"; then
+  HARDENING=no
+fi
+
+if test "$HARDENING" != "no"; then
+  SAVE_CFLAGS=$CFLAGS
+  SAVE_LDFLAGS=$LDFLAGS
+  ALL_FLAGS="$CFLAGS $CPPFLAGS $CXXFLAGS"
+  HARDENING_CFLAGS=
+
+  case "$ALL_FLAGS" in
+    *stack-protector*);;
+    *)
+      AC_MSG_CHECKING(for -fstack-protector-strong)
+      CFLAGS="-Werror -fstack-protector-strong"
+      AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <string.h>]], [[char b[100]; memset(b, 0, sizeof(b)); return b[1];]])],
+        [HARDENING_CFLAGS="$HARDENING_CFLAGS -fstack-protector-strong"
+         HARDENING_LIST="$HARDENING_LIST stack-protector"
+         AC_MSG_RESULT(yes)],
+        [AC_MSG_RESULT(no)])
+      ;;
+  esac
+
+  # it only works with optimization, and ocamlc compiles with -O2 or -O
+  case "$ALL_FLAGS" in
+    *_FORTIFY_SOURCE*);;
+    *)
+      AC_MSG_CHECKING(for -D_FORTIFY_SOURCE=2)
+      CFLAGS="-O2"
+      AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[
+#ifdef _FORTIFY_SOURCE
+#error on by default
+#endif
+]], [[]])],
+        [CFLAGS="-Werror -O2 -D_FORTIFY_SOURCE=2"
+         AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <string.h>]], [[char b[100]; memset(b, 0, sizeof(b)); return b[1];]])],
+           [HARDENING_CFLAGS="$HARDENING_CFLAGS -D_FORTIFY_SOURCE=2"
+            HARDENING_LIST="$HARDENING_LIST fortify"
+            AC_MSG_RESULT(yes)],
+           [AC_MSG_RESULT(no)])],
+        [AC_MSG_RESULT(on by default)])
+      ;;
+  esac
+
+  AC_MSG_CHECKING([for -Wl,-z,relro,-z,now])
+  CFLAGS=$SAVE_CFLAGS
+  LDFLAGS="-Wl,-z,relro,-z,now $SAVE_LDFLAGS"
+  AC_LINK_IFELSE([AC_LANG_PROGRAM([[]], [[]])],
+    [HARDENING_LDFLAGS="-Wl,-z,relro,-z,now"
+     HARDENING_LIST="$HARDENING_LIST relro"
+     AC_MSG_RESULT(yes)],
+    [AC_MSG_RESULT(no)])
+
+  # the code of OCaml has to allow it too: -z text makes the linker refuse
+  # it if not
+  AC_MSG_CHECKING(for -fPIE -pie)
+  CFLAGS=$SAVE_CFLAGS
+  LDFLAGS=$SAVE_LDFLAGS
+  AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[
+#if !defined(__PIE__) && !defined(__pie__)
+#error not by default
+#endif
+]], [[]])],
+    [AC_MSG_RESULT(on by default)],
+    [HARDENING_PIE=no
+     if test "$TARGET_TYPE" = "opt"; then
+       case "$ALL_FLAGS $LDFLAGS" in
+         *-no-pie*|*-fno-PIE*|*-fno-pie*|*-static*);;
+         *)
+           echo 'let () = print_string (String.concat "" @<:@"y"; "es"@:>@)' > conftest_pie.ml
+           if $OCAMLOPT -ccopt "-pie -Wl,-z,text" -o conftest_pie conftest_pie.ml > /dev/null 2>&1; then
+             HARDENING_PIE=`./conftest_pie`
+           fi
+           rm -f conftest_pie conftest_pie.*
+           ;;
+       esac
+     fi
+     if test "$HARDENING_PIE" = "yes"; then
+       HARDENING_CFLAGS="$HARDENING_CFLAGS -fPIE"
+       HARDENING_PIE_LDFLAGS="-pie"
+       HARDENING_LIST="$HARDENING_LIST pie"
+       AC_MSG_RESULT(yes)
+     else
+       AC_MSG_RESULT(no)
+     fi])
+
+  CFLAGS="$HARDENING_CFLAGS $SAVE_CFLAGS"
+  CXXFLAGS="$HARDENING_CFLAGS $CXXFLAGS"
+  LDFLAGS=$SAVE_LDFLAGS
+fi
+
+AC_SUBST(HARDENING_LDFLAGS)
+AC_SUBST(HARDENING_PIE_LDFLAGS)
 AC_SUBST(LIBS)
 AC_SUBST(CFLAGS)
 AC_SUBST(CPPFLAGS)
@@ -1502,6 +1609,12 @@ echo " - OCaml version     $OCAMLVERSION $OCAML_TYPE"
 echo " - $CC version       $CC_VERSION"
 if test "x$CXX" != "x"; then
   echo " - $CXX version       $CXX_VERSION"
+fi
+
+if test "$HARDENING" = "no"; then
+  echo " - hardening         disabled"
+else
+  echo " - hardening        ${HARDENING_LIST:- nothing to add}"
 fi
 
 echo ""
