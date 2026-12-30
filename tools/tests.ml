@@ -192,6 +192,57 @@ let test_torrent_names () =
       Dictionary ["length", Int 2L; "path", List [String "a"]; "path.utf-8", List [String "a"]]]]);
   t "files, .. after the conversion" (if has_utf7 then "refused" else utf7 ^ " last")
     (fun () -> files ~encoding:"UTF-7" [[utf7]])
+
+let test_dht () =
+  let module D = BT_DHT in
+  let module K = Kademlia in
+  let module B = Bencode in
+  let t s expected f =
+    test ~s:("DHT: " ^ s) (fun () ->
+      let r = f () in
+      if r <> expected then failwith (sprintf "got %S, expected %S" r expected)) in
+  let id c = K.H.direct_of_string (String.make 20 c) in
+  let addr s port = Ip.of_string s, port in
+  let refused f = try ignore (f ()); "accepted" with _ -> "refused" in
+  let query ?(id = String.make 20 'a') ?(port = 6881L) name = refused (fun () ->
+    D.parse_query_exn name ["id", B.String id; "target", B.String (String.make 20 'b');
+      "info_hash", B.String (String.make 20 'c'); "port", B.Int port; "token", B.String "x"]) in
+  t "queries" "accepted accepted refused refused refused refused" (fun () ->
+    String.concat " " [query "find_node"; query "announce_peer"; query ~id:"short" "ping";
+      query ~port:0L "announce_peer"; query ~port:65536L "announce_peer"; query ~port:(-1L) "announce_peer"]);
+  let nodes = [id 'a', addr "192.0.2.1" 1; id 'b', addr "127.0.0.1" 1; id 'c', addr "192.0.2.2" 0] in
+  t "nodes and peers of a reply" "192.0.2.1:1 192.0.2.3:5" (fun () ->
+    let peer (ip, port) = B.String (D.make_peer (ip, port)) in
+    match D.parse_response_exn (D.GetPeers (id 'x')) ["id", B.String (String.make 20 'z');
+      "token", B.String "t"; "nodes", B.String (D.make_nodes nodes);
+      "values", B.List [B.String "an IPv6 address...."; peer (addr "192.0.2.3" 5); peer (addr "0.0.0.0" 5)]] with
+    | _, D.Peers (_, peers, nodes) ->
+        String.concat " " (List.map K.show_addr (List.map snd nodes @ peers))
+    | _ -> "other");
+  t "a node that works is not replaced" "192.0.2.1:1 192.0.2.1:1 192.0.2.9:1" (fun () ->
+    let table = K.create () in
+    let ping _ _ = () in
+    let show () = String.concat " " (List.map (fun n -> K.show_addr n.K.addr) (K.all_nodes table)) in
+    K.update ping table K.Good (id 'a') (addr "192.0.2.1" 1);
+    let a = show () in
+    K.update ~replace:false ping table K.Good (id 'a') (addr "192.0.2.9" 1);
+    let b = show () in
+    K.update ping table K.Good (id 'a') (addr "192.0.2.9" 1);
+    String.concat " " [a; b; show ()]);
+  t "limits of the stored peers" "500 5000" (fun () ->
+    let h = Hashtbl.create 10 in
+    for i = 1 to 600 do D.M.store_peer h (id 'a') (addr "192.0.2.1" i) done;
+    let peers = D.Peers.cardinal (Hashtbl.find h (id 'a')) in
+    for i = 1 to 6000 do D.M.store_peer h (Md4.Sha1.string (string_of_int i)) (addr "192.0.2.1" 1) done;
+    sprintf "%d %d" peers (Hashtbl.length h));
+  t "tokens" "true false false" (fun () ->
+    let secret = D.Secret.create 600 in
+    let a = addr "192.0.2.1" 1 in
+    let token = D.make_token a (id 'a') (D.Secret.get secret) in
+    sprintf "%b %b %b" (D.valid_token a (id 'a') secret token)
+      (D.valid_token a (id 'b') secret token)
+      (D.valid_token (addr "192.0.2.2" 1) (id 'a') secret token))
+
 let test_other_host () =
   let t expected ip =
     test ~s:("other host: " ^ ip) (fun () ->
@@ -730,6 +781,7 @@ let () =
   test_shell_urls ();
   test_permissions ();
   test_torrent_names ();
+  test_dht ();
   test_other_host ();
   test_ip_of_string ();
   test_archives ();
