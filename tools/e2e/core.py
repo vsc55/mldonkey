@@ -129,12 +129,13 @@ class Core:
     def admin(self, *commands):
         return self.telnet('admin', *commands)
 
-    def web(self, user, path):
+    def web(self, user, path, *headers):
+        """as a script; with [headers], only with those ones"""
         s = socket.create_connection((self.ip, WEB), 5)
         login = base64.b64encode(('%s:%s' % (user, self.passwords[user])).encode()).decode()
-        s.sendall(('GET %s HTTP/1.0\r\nHost: %s:%d\r\nReferer: http://%s:%d/\r\n'
-                   'Authorization: Basic %s\r\n\r\n'
-                   % (path, self.ip, WEB, self.ip, WEB, login)).encode())
+        headers = headers or ['X-MLDonkey-Request: 1']
+        s.sendall(('GET %s HTTP/1.0\r\nHost: %s:%d\r\nAuthorization: Basic %s\r\n%s\r\n\r\n'
+                   % (path, self.ip, WEB, login, '\r\n'.join(headers))).encode())
         return read_all(s).decode('latin1')
 
     def gui(self, user, version=43):

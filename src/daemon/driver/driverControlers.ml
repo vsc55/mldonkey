@@ -689,6 +689,7 @@ type http_file =
 | HTM
 | MLHTM
 | TXT
+| SCRIPT
 | UNK
 
 type file_ext =
@@ -848,6 +849,12 @@ let http_add_text_header r ext =
   add_reply_header  r "Content-Type" ((ext_to_mime_type ext) ^ ";" ^ default_charset);
   add_gzip_headers r
 
+(* the scripts have the token: an old copy would not work *)
+let http_add_script_header r =
+  http_add_text_header r JAVASCRIPT;
+  http_file_type := SCRIPT;
+  add_reply_header r "Cache-Control" "no-store"
+
 let http_add_bin_header r ext clen =
   http_file_type := ext_to_file_type ext;
   http_add_gen_header r;
@@ -1006,18 +1013,37 @@ let send_preview r file fd size filename exten =
 
 (* requests that only read: they do nothing even if another site sends them.
    The actions of the interface all have arguments *)
-let http_request_harmless r =
+let http_request_harmless r args =
   (r.request = "GET" || r.request = "HEAD") &&
-  (match Filename.basename r.get_url.Url.short_file, r.get_url.Url.args with
+  (match Filename.basename r.get_url.Url.short_file, args with
    | _, [] -> true
    | ("preview_download" | "preview_upload"), _ -> true  (* external players *)
    | "submit", ["q", "rss"] -> true                      (* feed readers *)
    | _ -> false)
 
+(* The token of the links in the pages of a user, see Http_token: until the
+   core stops or the password changes *)
+let http_tokens = Hashtbl.create 13
+
+let http_token user_name =
+  let session = user_session user_name in
+  let old = try Some (Hashtbl.find http_tokens user_name) with Not_found -> None in
+  match old with
+  | Some (s, token) when s = session -> token
+  | _ ->
+      let token = PasswordHash.to_hex (PasswordHash.random_bytes 16) in
+      Hashtbl.replace http_tokens user_name (session, token);
+      token
+
+(* A page of another site can't add a header: the browser would ask the core
+   first, that doesn't allow it *)
+let http_request_of_script r =
+  List.exists (fun (name, _) -> String.lowercase name = "x-mldonkey-request") r.headers
+
 (* a request that may come from another site (CSRF): show what it does, and
    let the user send it again from our own page *)
-let http_confirm_page r =
-  let args = r.get_url.Url.args in
+let http_confirm_page token args =
+  let link = if !!http_check_token then [Http_token.parameter, token] else [] in
   Printf.sprintf
 "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\">
 <html><head><title>MLDonkey: confirm</title></head><body>
@@ -1030,7 +1056,7 @@ let http_confirm_page r =
     (String.concat "\n" (List.map (fun (name, value) ->
          html_escaped (Http_server.html_text (name ^ " = " ^ value))) args))
     (String.concat "&amp;" (List.map (fun (name, value) ->
-         Url.encode name ^ "=" ^ Url.encode value) args))
+         Url.encode name ^ "=" ^ Url.encode value) (link @ args)))
 
 let http_handler o t r =
   CommonInteractive.display_vd := false;
@@ -1038,18 +1064,12 @@ let http_handler o t r =
   clear_page buf;
   (* the pages must not be shown in a frame of another site (clickjacking) *)
   add_reply_header r "X-Frame-Options" "SAMEORIGIN";
+  (* the addresses of our pages have the token: don't give them to other sites *)
+  add_reply_header r "Referrer-Policy" "same-origin";
+  let request_token, args = Http_token.take r.get_url.Url.args in
   let origin = Http_server.request_origin ~allowed_hosts:!!http_allowed_hosts
       r.options.host r.headers in
-  if origin = Http_server.Unknown_site && !!http_check_origin
-    && not (http_request_harmless r) then begin
-      lprintf_nl "HTTP request from %s without Origin or Referer, not done: %s"
-        (Ip.to_string (peer_ip t)) (String.escaped r.get_url.Url.short_file);
-      r.reply_head <- "403 Forbidden";
-      http_add_html_header r;
-      let msg = http_confirm_page r in
-      r.reply_content <- if !!html_use_gzip then Zlib2.gzip_string msg else msg
-    end
-  else if origin = Http_server.Other_site then begin
+  if origin = Http_server.Other_site then begin
       lprintf_nl "refused HTTP request from %s: foreign Host, Origin or Referer (Host: %s)"
         (Ip.to_string (peer_ip t)) (String.escaped r.options.host);
       let msg = "Forbidden: request from another site or for an unknown host name (see http_allowed_hosts)\n" in
@@ -1076,7 +1096,7 @@ let http_handler o t r =
       r.get_url.Url.short_file
       (let b = Buffer.create 100 in
          List.iter (fun (arg, value) ->
-             Printf.bprintf b " %s %s" arg (DriverCommands.line_for_log value)) r.get_url.Url.args;
+             Printf.bprintf b " %s %s" arg (DriverCommands.line_for_log value)) args;
          if Buffer.contents b <> "" then Printf.sprintf "(%s)" (Buffer.contents b) else "");
 
   let user = if r.options.login = "" then (admin_user ()).CommonTypes.user_name else r.options.login in
@@ -1092,6 +1112,18 @@ let http_handler o t r =
       http_add_text_header r TEXTS;
       add_reply_header r "Retry-After" (string_of_int seconds);
       let msg = login_blocked_message seconds ^ "\n" in
+      r.reply_content <- if !!html_use_gzip then Zlib2.gzip_string msg else msg
+  | Login_accepted when not (http_request_harmless r args || http_request_of_script r
+      || (if !!http_check_token then
+          match request_token with
+          | Some token -> PasswordHash.equal token (http_token user)
+          | None -> false
+        else origin = Http_server.Same_site || not !!http_check_origin)) ->
+      lprintf_nl "HTTP request from %s that is not from our pages, not done: %s"
+        (Ip.to_string (peer_ip t)) (String.escaped r.get_url.Url.short_file);
+      r.reply_head <- "403 Forbidden";
+      http_add_html_header r;
+      let msg = http_confirm_page (http_token user) args in
       r.reply_content <- if !!html_use_gzip then Zlib2.gzip_string msg else msg
   | Login_accepted | Login_refused ->
   if login = Login_refused || (short_file = `File "logout") then begin
@@ -1165,7 +1197,7 @@ let http_handler o t r =
                       let file = file_find num in
                       file_resume file o.conn_user.ui_user
                   | _ -> ()
-              ) r.get_url.Url.args;
+              ) args;
 
 (* downloads *)
               Printf.bprintf buf "<p align=\"left\"><small>";
@@ -1354,7 +1386,7 @@ let http_handler o t r =
             let b = Buffer.create 10000 in
             let filter = ref (fun _ -> ()) in
             begin
-              match r.get_url.Url.args with
+              match args with
                 ("num", num) :: args ->
                   List.iter (fun (arg, value) ->
                       match arg with
@@ -1424,7 +1456,7 @@ let http_handler o t r =
                             (html_escaped (Http_server.html_text value));
                     end
                 | _ -> ()
-            ) r.get_url.Url.args;
+            ) args;
             Buffer.add_string buf (html_escaped (Buffer.contents b))
 
         | "files" ->
@@ -1475,7 +1507,7 @@ let http_handler o t r =
                       | _ -> ()
                     end
                 | _ -> ()
-            ) r.get_url.Url.args;
+            ) args;
             let b = Buffer.create 10000 in
 
             let list = List2.tail_map file_info (user2_filter_files !!files o.conn_user.ui_user) in
@@ -1486,7 +1518,7 @@ let http_handler o t r =
         | "submit" ->
             begin
 
-              match r.get_url.Url.args with
+              match args with
                 | [ "jvcmd", "multidllink" ; "links", links] ->
                     html_open_page buf t r true;
                     List.iter (fun url ->
@@ -1651,7 +1683,7 @@ let http_handler o t r =
 
         | "i.js" ->
             clear_page buf;
-            http_add_text_header r JAVASCRIPT;
+            http_add_script_header r;
             let this_page = "i.js" in
             Buffer.add_string buf (
               if !!html_mods_theme <> "" && theme_page_exists this_page then
@@ -1661,7 +1693,7 @@ let http_handler o t r =
 
         | "di.js" ->
             clear_page buf;
-            http_add_text_header r JAVASCRIPT;
+            http_add_script_header r;
             let this_page = "di.js" in
             Buffer.add_string buf (
               if !!html_mods_theme <> "" && theme_page_exists this_page then
@@ -1684,10 +1716,17 @@ let http_handler o t r =
           r.reply_stream <- None
     end;
 
+  let add_token add s =
+    if login = Login_accepted && !!http_check_token then add (http_token user) s else s in
   let s =
     match !http_file_type with
-      HTM -> html_close_page buf false; dollar_escape o true (Buffer.contents buf)
-    | MLHTM -> html_close_page buf true; dollar_escape o true (Buffer.contents buf)
+      HTM -> html_close_page buf false;
+        add_token Http_token.add_to_html (dollar_escape o true (Buffer.contents buf))
+    | MLHTM -> html_close_page buf true;
+        add_token Http_token.add_to_html (dollar_escape o true (Buffer.contents buf))
+    | SCRIPT -> add_token Http_token.add_to_script (Buffer.contents buf)
+    | TXT when short_file = `File "wap.wml" ->
+        add_token Http_token.add_to_html (Buffer.contents buf)
     | TXT
     | UNK
     | BIN -> Buffer.contents buf

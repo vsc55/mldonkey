@@ -11,10 +11,13 @@ See docs/developers/Plan-3.3.0.md for what is planned.
 
 Changes that may need your attention
 
-* the passwords of the users have a new hash in users.ini, from the next login of each one. If you go back to an older version, those users can't log in: set their passwords again with `mlnet -useradd "<user> <passwd>"`
+* the passwords of the users have a new hash in users.ini, from the next login of each one. Keep a copy of users.ini before updating: if you go back to an older version, those users can't log in without it. Or set their passwords again with `mlnet -useradd "<user> <passwd>"`
+* scripts that use the web interface must send the header X-MLDonkey-Request (`curl -H 'X-MLDonkey-Request: 1' ...`), the Referer of 3.2.2 is not enough now. The option `http_check_token` turns this off
+* a bookmark of a command of the web interface asks for a confirmation
 
 Security
 
+* the links and forms of the web interface have a token of the user, and a request without it asks for a confirmation: another site can't do anything with the login of the browser
 * the passwords of the users are saved with PBKDF2-SHA256 and a salt instead of MD4
 * `sysinfo` and `diskinfo` only show the paths of the directories to admins
 * a new password ends the other telnet and GUI sessions of that user, the one that changed it continues

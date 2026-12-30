@@ -514,10 +514,17 @@ let http_allowed_hosts = define_expert_option current_section ["http_allowed_hos
     string_list_option []
 
 let http_check_origin = define_expert_option current_section ["http_check_origin"]
-  "Ask for a confirmation before the actions of the http interface when the
-  request has no Origin or Referer header, as another site's page may have sent
-  it. Scripts should send a Referer header with the address of the interface
+  "Only used when http_check_token is false. Ask for a confirmation before the
+  actions of the http interface when the request has no Origin or Referer
+  header, as another site's page may have sent it. Scripts should send a Referer header with the address of the interface
   (curl -e http://127.0.0.1:4080/ ...) rather than disable this"
+    bool_option true
+
+let http_check_token = define_expert_option current_section ["http_check_token"]
+  "Ask for a confirmation before the actions of the http interface when the
+  request doesn't have the token of the pages of MLDonkey, as another site's
+  page may have sent it. Scripts should send the header X-MLDonkey-Request
+  (curl -H 'X-MLDonkey-Request: 1' ...) rather than disable this"
     bool_option true
 
 let login_max_delay = define_expert_option current_section ["login_max_delay"]
