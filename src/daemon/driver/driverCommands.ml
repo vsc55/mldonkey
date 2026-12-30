@@ -3266,16 +3266,27 @@ let () =
     ), "<num> :\t\t\t\tchange release state of a download";
 
     "commit", Arg_none (fun o ->
-        List.iter (fun file ->
-            if user2_allow_file_admin file o.conn_user.ui_user then
-              file_commit file
-        ) !!done_files;
+        let user = o.conn_user.ui_user in
+        let own_files = List.filter (fun file -> user2_allow_file_admin file user) !!done_files in
+        let errors = List.fold_left (fun errors file ->
+            match file_try_commit file with
+            | None -> errors
+            | Some reason -> commit_error_text file user reason :: errors) [] own_files in
+        let result =
+          if own_files = [] then ["No downloads to commit"]
+          else
+          (match List.length own_files - List.length errors with
+          | 0 -> []
+          | n when errors = [] -> ["Committed"]
+          | n -> [Printf.sprintf "Committed %d of %d downloads" n (List.length own_files)])
+          @ List.rev_map (fun text -> "Failure: " ^ text) errors in
         let buf = o.conn_buf in
-        if o.conn_output = HTML then
-          html_mods_table_one_row buf "serversTable" "servers" [
-            ("", "srh", "Committed"); ]
-        else
-          Printf.bprintf buf "Committed";
+        List.iter (fun text ->
+          if o.conn_output = HTML then
+            html_mods_table_one_row buf "serversTable" "servers" [
+              ("", "srh", Http_server.html_text text); ]
+          else
+            Printf.bprintf buf "%s\n" text) result;
         ""
     ) , ":\t\t\t\t$bmove downloaded files to incoming directory$n";
 

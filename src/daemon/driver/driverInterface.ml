@@ -235,6 +235,11 @@ let send_event gui ev =
   | Console_message_event msg ->
       gui_send gui (P.Console msg)
 
+  | File_commit_error_event (file, reason) ->
+      let user = gui.gui_conn.conn_user.ui_user in
+      if user2_allow_file_view file user then
+        gui_send gui (P.Console ("Failure: " ^ commit_error_text file user reason ^ "\n"))
+
   | Root_console_message_event msg ->
       if user2_is_admin gui.gui_conn.conn_user.ui_user then gui_send gui (P.Console msg)
 
@@ -901,7 +906,11 @@ let gui_reader (gui: gui_record) t _ =
                 match file_state file with
                   FileDownloaded ->
                     file_save_as file name;
-                    file_commit file
+                    (match file_try_commit file with
+                    | None -> ()
+                    | Some reason ->
+                        gui_send gui (P.Console ("Failure: " ^
+                          commit_error_text file gui.gui_conn.conn_user.ui_user reason ^ "\n")))
                 | _ -> ())
           
           | P.Preview num ->
@@ -1431,7 +1440,8 @@ let rec update_events list =
               update_result_info r;
               gui.gui_new_events <- event :: gui.gui_new_events
               
-          | Console_message_event msg | Root_console_message_event msg ->
+          | Console_message_event _ | Root_console_message_event _
+          | File_commit_error_event _ ->
               Fifo.put console_messages event;
               if Fifo.length console_messages > !!gui_log_size then
                   ignore (Fifo.take console_messages);

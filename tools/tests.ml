@@ -506,6 +506,33 @@ let test_permissions () =
   C.done_files =:= file :: old_done;
   t "vd of a finished file" "false true true true" (fun () -> all_users (fun user ->
     string_of_bool (String2.contains (run user ["vd"; num]) "the file")));
+  let old_state = impl.impl_file_state in
+  impl.impl_file_state <- FileDownloaded;
+  ops.op_file_files <- (fun _ _ -> [file]);
+  let failure = sprintf "Failure: could not commit download %d (name): " n in
+  t "commit that fails" "nothing nothing true true" (fun () -> all_users (fun user ->
+    let r = run user ["commit"] in
+    if r = "No downloads to commit\n" then "nothing"
+    else string_of_bool (String2.starts_with r failure && not (String2.contains r "Committed"))));
+  t "SaveFile that fails" "false false true true" (fun () -> all_users (fun user ->
+    string_of_bool (List.exists (function
+      | P.Console s -> String2.starts_with s failure
+      | _ -> false)
+      (DriverInterface.answers (U.find_ui_user user) (P.SaveFile (n, "name"))))));
+  t "commit that nobody asked for: one message" "0 1 1" (fun () ->
+    let count () = List.length (List.filter (function
+      | File_commit_error_event _ -> true | _ -> false) !CommonEvent.events_list) in
+    CommonEvent.events_list := [];
+    CommonInteractive.file_commit file;
+    let a = count () in
+    Hashtbl.reset CommonInteractive.commit_errors;
+    CommonInteractive.file_commit file;
+    let b = count () in
+    CommonInteractive.file_commit file;
+    let c = count () in
+    CommonEvent.events_list := [];
+    sprintf "%d %d %d" a b c);
+  impl.impl_file_state <- old_state;
   C.done_files =:= old_done;
   t "page of the users" "false true" (fun () ->
     let user = U.user2_user_find "perm_owner" in
