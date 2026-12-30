@@ -149,10 +149,7 @@ let rec find_request c sock headers =
                 
                 let s = Printf.sprintf "GET %s HTTP/1.1" url in
                 
-                let nblocks =
-                  let size = file_size file in
-                  let chunk_size = CommonUploads.tiger_block_size in
-                  Int64.to_int (size // chunk_size) + 1 in
+                let nblocks = CommonUploads.tiger_blocks (file_size file) in
                 let tiger_pos = CommonUploads.tiger_pos nblocks in
                 let end_pos = tiger_pos + nblocks in
 (* 24 is the size of SHA1 digests *)
@@ -214,19 +211,24 @@ save it on disk in the next version. *)
               print_head "" headers;
             end;
           let buf = Buffer.create 100 in
+          let max_size =
+            (CommonUploads.tiger_pos nblocks + nblocks) * Tiger.length in
+          let refuse_ttr error =
+            disconnect_client c (Closed_for_error error);
+            raise Exit in
           let read_ttr counter_pos b to_read_int =
+            if Buffer.length buf + to_read_int > max_size then
+              refuse_ttr "Tigertree too long";
             Buffer.add_subbytes buf b.buf b.pos to_read_int
           in
           let read_more () =
             if !verbose_msg_clients then
               lprintf "[TTR] ttr loaded\n";
-            let ttr = Buffer.contents buf in
-            let tiger_pos = CommonUploads.tiger_pos nblocks in
-            let array = Array.make nblocks TigerTree.null in
-            for i = 0 to nblocks - 1 do
-              array.(i) <- TigerTree.direct_of_string 
-                (String.sub ttr ((tiger_pos + i) * 24) 24)
-            done;
+            let array =
+              try
+                CommonUploads.tiger_of_ttr nblocks file.file_uids
+                  (Buffer.contents buf)
+              with e -> refuse_ttr (Printexc2.to_string e) in
             file.file_ttr <- Some array;
             
             (match file.file_swarmer with
