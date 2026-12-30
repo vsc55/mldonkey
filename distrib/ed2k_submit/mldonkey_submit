@@ -50,6 +50,8 @@ while (my $uri = shift @ARGV) {
 		$url=~s/([^A-Za-z0-9])/sprintf("%%%02X", ord($1))/seg;
 		my $req = HTTP::Request->new(
 			GET => "$vars{'HTTPURL'}/submit?q=dllink+$url" );
+		# without it mldonkey asks for a confirmation (CSRF protection)
+		$req->referer("$vars{'HTTPURL'}/");
 		if (($vars{'HTTPUSER'}) && ($vars{'HTTPPASS'})) {
 			$req->authorization_basic($vars{'HTTPUSER'},
 				$vars{'HTTPPASS'});

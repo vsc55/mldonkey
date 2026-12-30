@@ -954,68 +954,54 @@ let send_preview r file fd size filename exten =
   r.reply_stream <- Some (stream_file file (ref begin_pos))
 
 
-(* "host:port" or "[v6]:port" -> host *)
-let http_host_name hostport =
-  let hostport = String.lowercase hostport in
-  if String2.starts_with hostport "[" then
-    (try String.sub hostport 1 (String.index hostport ']' - 1)
-     with Not_found -> hostport)
-  else fst (String2.cut_at hostport ':')
+(* requests that only read: they do nothing even if another site sends them.
+   The actions of the interface all have arguments *)
+let http_request_harmless r =
+  (r.request = "GET" || r.request = "HEAD") &&
+  (match Filename.basename r.get_url.Url.short_file, r.get_url.Url.args with
+   | _, [] -> true
+   | ("preview_download" | "preview_upload"), _ -> true  (* external players *)
+   | "submit", ["q", "rss"] -> true                      (* feed readers *)
+   | _ -> false)
 
-(* the "host:port" part of an Origin or Referer value *)
-let http_url_hostport url =
-  let rest =
-    try
-      let i = Str.search_forward (Str.regexp_string "://") url 0 in
-      String2.after url (i + 3)
-    with Not_found -> url in
-  String.lowercase (fst (String2.cut_at rest '/'))
-
-(* refuse requests sent by another site's page (CSRF), and requests for a
-   foreign host name, which is how DNS rebinding reaches us *)
-let http_request_allowed r =
-  let header name =
-    try Some (snd (List.find (fun (n, _) -> String.lowercase n = name) r.headers))
-    with Not_found -> None in
-  let host = String.lowercase r.options.host in
-  let allowed_name name =
-    List.exists (fun h -> String.lowercase h = name) !!http_allowed_hosts in
-  let host_ok =
-    host = "" ||
-    (let name = http_host_name host in
-     name = "localhost" ||
-     (* an IP address: all digits and dots, or IPv6 *)
-     String.contains name ':' ||
-     (name <> "" &&
-      (try
-         String.iter (fun c ->
-           if not ((c >= '0' && c <= '9') || c = '.') then raise Exit) name;
-         true
-       with Exit -> false)) ||
-     (try
-        let hn = String.lowercase (Unix.gethostname ()) in
-        name = hn || name = fst (String2.cut_at hn '.')
-      with _ -> false) ||
-     allowed_name name) in
-  (* behind a reverse proxy Host may be rewritten: also accept the names
-     listed in http_allowed_hosts *)
-  let same_site v =
-    v <> "null" &&
-    (let hostport = http_url_hostport v in
-     hostport = host || allowed_name (http_host_name hostport)) in
-  host_ok &&
-  (match header "origin", header "referer" with
-   | Some origin, _ -> same_site origin
-   | None, Some referer -> same_site referer
-   | None, None -> true)
+(* a request that may come from another site (CSRF): show what it does, and
+   let the user send it again from our own page *)
+let http_confirm_page r =
+  let args = r.get_url.Url.args in
+  Printf.sprintf
+"<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\">
+<html><head><title>MLDonkey: confirm</title></head><body>
+<p>This request does not come from the web interface of MLDonkey:</p>
+<pre>%s</pre>
+<p>If you did not ask for it, close this page.</p>
+<p><a href=\"?%s\">Do it</a></p>
+</body></html>
+"
+    (String.concat "\n" (List.map (fun (name, value) ->
+         html_escaped (Http_server.html_text (name ^ " = " ^ value))) args))
+    (String.concat "&amp;" (List.map (fun (name, value) ->
+         Url.encode name ^ "=" ^ Url.encode value) args))
 
 let http_handler o t r =
   CommonInteractive.display_vd := false;
   CommonInteractive.display_bw_stats := false;
   clear_page buf;
-  if not (http_request_allowed r) then begin
+  (* the pages must not be shown in a frame of another site (clickjacking) *)
+  add_reply_header r "X-Frame-Options" "SAMEORIGIN";
+  let origin = Http_server.request_origin ~allowed_hosts:!!http_allowed_hosts
+      r.options.host r.headers in
+  if origin = Http_server.Unknown_site && !!http_check_origin
+    && not (http_request_harmless r) then begin
+      lprintf_nl "HTTP request from %s without Origin or Referer, not done: %s"
+        (Ip.to_string (peer_ip t)) (String.escaped r.get_url.Url.short_file);
+      r.reply_head <- "403 Forbidden";
+      http_add_html_header r;
+      let msg = http_confirm_page r in
+      r.reply_content <- if !!html_use_gzip then Zlib2.gzip_string msg else msg
+    end
+  else if origin = Http_server.Other_site then begin
       lprintf_nl "refused HTTP request from %s: foreign Host, Origin or Referer (Host: %s)"
-        (Ip.to_string (peer_ip t)) r.options.host;
+        (Ip.to_string (peer_ip t)) (String.escaped r.options.host);
       let msg = "Forbidden: request from another site or for an unknown host name (see http_allowed_hosts)\n" in
       r.reply_head <- "403 Forbidden";
       http_add_text_header r TEXTS;

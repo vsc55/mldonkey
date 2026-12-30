@@ -62,6 +62,39 @@ let test_hmac_md5 () =
     assert (t (String.make 16 '\xAA') (String.make 50 '\xDD') "56be34521d144c88dbb8c733f0e8b3f6");
   end
 
+let test_http_origin () =
+  let module H = Http_server in
+  let t s ?allowed_hosts expected host headers =
+    test ~s:("HTTP origin: " ^ s) (fun () ->
+      assert (H.request_origin ?allowed_hosts host headers = expected)) in
+  let us = "127.0.0.1:4080" in
+  t "same Origin" H.Same_site us ["Origin", "http://127.0.0.1:4080"];
+  t "same Referer" H.Same_site us ["Referer", "http://127.0.0.1:4080/submit?q=vd"];
+  t "header case" H.Same_site "LocalHost:4080" ["REFERER", "http://localhost:4080/"];
+  t "IPv6" H.Same_site "[::1]:4080" ["Origin", "http://[::1]:4080"];
+  t "other Origin" H.Other_site us ["Origin", "http://evil.example"];
+  t "other port" H.Other_site us ["Origin", "http://127.0.0.1:8080"];
+  t "null Origin" H.Other_site us ["Origin", "null"];
+  t "Origin before Referer" H.Other_site us
+    ["Referer", "http://127.0.0.1:4080/"; "Origin", "http://evil.example"];
+  t "our address in the path" H.Other_site us
+    ["Referer", "http://evil.example/http://127.0.0.1:4080/"];
+  t "our address as user" H.Other_site us ["Referer", "http://127.0.0.1:4080@evil.example/"];
+  t "longer host name" H.Other_site us ["Referer", "http://127.0.0.1:4080.evil.example/"];
+  t "no header" H.Unknown_site us [];
+  t "empty Referer" H.Unknown_site us ["Referer", ""];
+  t "no Host" H.Unknown_site "" [];
+  t "no Host, empty Origin" H.Other_site "" ["Origin", "http:///"];
+  t "fetch same-origin" H.Same_site us ["Sec-Fetch-Site", "same-origin"];
+  t "fetch cross-site" H.Unknown_site us ["Sec-Fetch-Site", "cross-site"];
+  t "fetch same-site" H.Unknown_site us ["Sec-Fetch-Site", "same-site"];
+  t "fetch none" H.Unknown_site us ["Sec-Fetch-Site", "none"];
+  t "Origin before fetch" H.Other_site us
+    ["Sec-Fetch-Site", "same-origin"; "Origin", "http://evil.example"];
+  t "DNS rebinding" H.Other_site "evil.example:4080" ["Origin", "http://evil.example:4080"];
+  t "allowed host" H.Same_site ~allowed_hosts:["nas.example"] "nas.example"
+    ["Origin", "https://NAS.example"]
+
 let () =
 (*   let _ = Ip.addr_of_string "dchub://83.102.255.226" in *)
 (*   let _ = Url.of_string "/submit?q=dcn+dchub://example.com+411" in *)
@@ -69,5 +102,6 @@ let () =
   test_shorten ();
   test_dc_parse ();
   test_hmac_md5 ();
+  test_http_origin ();
   pr "Tests finished";
   ()

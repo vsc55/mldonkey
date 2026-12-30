@@ -513,6 +513,13 @@ let http_allowed_hosts = define_expert_option current_section ["http_allowed_hos
   Other names are refused, to protect against DNS rebinding"
     string_list_option []
 
+let http_check_origin = define_expert_option current_section ["http_check_origin"]
+  "Ask for a confirmation before the actions of the http interface when the
+  request has no Origin or Referer header, as another site's page may have sent
+  it. Scripts should send a Referer header with the address of the interface
+  (curl -e http://127.0.0.1:4080/ ...) rather than disable this"
+    bool_option true
+
 let http_bind_addr = define_expert_option current_section ["http_bind_addr"]
   ~restart: true
   "The IP address used to bind the http server"
