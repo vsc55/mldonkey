@@ -27,5 +27,6 @@ make e2e                               # the same as the first, without sudo
 | `mails_and_peers` | `useradd`, mails when a download ends, peers given by a tracker, names with SMTP commands |
 | `same_md4` | two eDonkey clients with the same MD4: which one stays, with SecureUserIdent |
 | `magnet` | the torrent of a magnet link, with a false client and a good one, and how the core gives it to others |
+| `slow_peer` | BitTorrent uploads to clients that read slowly, and to a fast one at the same time |
 | `natpmp` | the ports that a router with NAT-PMP opens, renews and closes |
 | `transfers` | downloads from one core to another: eDonkey, BitTorrent (also with a magnet link) and HTTP, comparing the files |
