@@ -361,6 +361,7 @@ value ml_save_png(value gdw, value filename) {
   FILE *out;
   
   out = fopen(String_val(filename), "wb");
+  if (!out) raise_not_found();
   gdImagePng(IM_VAL(gdw), out);
   fclose(out);
 #else
@@ -374,6 +375,7 @@ value ml_save_jpeg(value gdw, value filename, value quality) {
   FILE *out;
 
   out = fopen(String_val(filename), "wb");
+  if (!out) raise_not_found();
   gdImageJpeg(IM_VAL(gdw), out, Int_val(quality));
   fclose(out);
 #else
@@ -395,8 +397,9 @@ value ml_dump_png(value gdw, value chan) {
   void* dat;
 
   dat = gdImagePngPtr(IM_VAL(gdw), &size);
+  if (!dat) raise_out_of_memory();
   really_putblock(Channel(chan), dat, size);
-  free(dat);
+  gdFree(dat);
   
 #else
   raise_constant(*(value*)caml_named_value("gd type not supported"));
@@ -410,8 +413,9 @@ value ml_dump_jpeg(value gdw, value chan, value quality) {
   void* dat;
 
   dat = gdImageJpegPtr(IM_VAL(gdw), &size, Int_val(quality));
+  if (!dat) raise_out_of_memory();
   really_putblock(Channel(chan), dat, size);
-  free(dat);
+  gdFree(dat);
   
 #else
   raise_constant(*(value*)caml_named_value("gd type not supported"));
@@ -484,7 +488,7 @@ value ml_image_set_transparent(value gdw, value c) {
 #include <png.h>
 #endif
 
-int ml_image_pngversion(void)
+value ml_image_pngversion(value unit)
 {
   CAMLparam0 ();
   CAMLlocal1 (v);
