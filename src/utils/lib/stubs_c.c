@@ -512,7 +512,7 @@ value HASH_NAME##_unsafe64_fd (value digest_v, value fd_v, value pos_v, value le
   HASH_INIT (&context); \
   os_lseek(fd, pos, SEEK_SET); \
  \
-  while (len!=0){ \
+  while (len>0){ \
     size_t max_nread = HASH_BUFFER_LEN > len ? len : HASH_BUFFER_LEN; \
  \
     nread = os_read (fd, hash_buffer, max_nread); \
@@ -632,6 +632,7 @@ value tigertree_unsafe64_fd (value digest_v, value fd_v, value pos_v, value len_
   unsigned char *digest = String_val(digest_v);
 /*  int nread; */
 
+  if (len < 0) invalid_argument("tigertree_unsafe64_fd");
   os_lseek(fd, pos, SEEK_SET);
 
   tiger_tree_fd(fd, len, 0, tiger_block_size(len), digest);
@@ -769,14 +770,21 @@ static char volatile job_hostname[JOB_HOSTNAME_SIZE];
 static int volatile job_result = 0;
 
 static pthread_t pthread;
-static pthread_cond_t cond;
-static pthread_mutex_t mutex;
+static pthread_cond_t cond = PTHREAD_COND_INITIALIZER;
+static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 
 value ml_ip_job_done(value job_v)
 {
   CAMLparam1(job_v);
+  int done;
 
-  if(ip_job_done){
+  /* The thread keeps the mutex while it works: don't wait for it. Taking the
+     mutex makes sure that the results written before ip_job_done are seen. */
+  if(pthread_mutex_trylock(&mutex)) CAMLreturn(Val_false);
+  done = ip_job_done;
+  pthread_mutex_unlock(&mutex);
+
+  if(done){
     if(job_result){ 
       Store_field(job_v, 1, addr_list_of_job());
       Store_field(job_v, 2, Val_false);
@@ -845,9 +853,6 @@ value ml_ip_job_start(value job_v)
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-
-    pthread_cond_init(&cond, NULL);
-    pthread_mutex_init(&mutex, NULL);
 
     thread_started = 1;
     retcode = pthread_create(&pthread, &attr, dns_thread, NULL);
