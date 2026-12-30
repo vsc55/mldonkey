@@ -534,6 +534,10 @@ type network_porttest =
 | PorttestInProgress of int
 | PorttestResult of int * string
 
+type password =
+| Md4_password of Md4.t (* of versions before 3.3.0, and the empty password *)
+| Hashed_password of string (* see PasswordHash *)
+
 type groupdb = {
   group_name : string;
   mutable group_admin : bool;
@@ -541,7 +545,7 @@ type groupdb = {
 
 and userdb = {
   user_name : string;
-  mutable user_pass : Md4.t;
+  mutable user_pass : password;
   mutable user_groups : groupdb list;
   mutable user_default_group : groupdb option;
   mutable user_mail : string;
