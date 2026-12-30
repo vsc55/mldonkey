@@ -48,7 +48,7 @@ let geoip_hit cbl ip cc =
     | Some cc -> if cc = 0 then Geoip.get_country_code ip else cc
   in
   if not (Geoip.active ()) || !country_blocking_string_list_copy = [] then None
-  else if cbl.(index) then
+  else if index >= 0 && index < Array.length cbl && cbl.(index) then
     Some (Printf.sprintf "IPs from country %s are currently blocked"
       Geoip.country_name_array.(index))
   else None
@@ -67,12 +67,21 @@ let update_bans () =
     );
   List.iter (fun f -> f ()) !update_hooks
 
+(* A file that can't be read or has no ranges must not remove the protection:
+   keep the list that is in use. Only an empty name removes it. *)
+let load_blocking_list filename current =
+  if filename = "" then
+    Ip_set.bl_empty
+  else
+    let bl = Ip_set.load filename in
+    if Ip_set.bl_length bl = 0 && Ip_set.bl_length current > 0 then begin
+      lprintf_nl "no ranges loaded from %s, keeping the current IP blocklist" filename;
+      current
+    end else
+      bl
+
 let set_ip_blocking_list filename =
-  ip_blocking_list :=
-    if filename = "" then
-      Ip_set.bl_empty
-    else
-      Ip_set.load filename;
+  ip_blocking_list := load_blocking_list filename !ip_blocking_list;
   update_bans ()
 
 let set_geoip_dat filename =
@@ -110,11 +119,7 @@ let _ =
   CommonWeb.add_web_kind "guarding.p2p"
     "IP blocking lists (ipfilter and guardian v2 formats)"
     (fun url filename ->
-      web_ip_blocking_list :=
-        if filename = "" then
-          Ip_set.bl_empty
-        else
-          Ip_set.load filename;
+      web_ip_blocking_list := load_blocking_list filename !web_ip_blocking_list;
       update_bans ()
   );
   CommonWeb.add_web_kind "geoip.dat" "IP to country mapping database"
