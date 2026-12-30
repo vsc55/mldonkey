@@ -86,12 +86,14 @@ let last_sent_dir_warning = Hashtbl.create 10
 let hdd_full_log_closed = ref false
 let all_temp_queued = ref false
 
-let send_dirfull_warning dir full line1 =
+let send_dirfull_warning ?(log = true) dir full line1 =
   if !!smtp_server <> "" && !!smtp_port <> 0 then begin
   let status = if full then "is full" else "has enough space again" in
-  lprintf_nl "WARNING: Directory %s %s, %s" dir status line1;
-  if (not (keep_console_output ())) then
-    Printf.eprintf "\n%s WARNING: Directory %s %s, %s\n%!" (log_time ()) dir status line1;
+  if log then begin
+    lprintf_nl "WARNING: Directory %s %s, %s" dir status line1;
+    if (not (keep_console_output ())) then
+      Printf.eprintf "\n%s WARNING: Directory %s %s, %s\n%!" (log_time ()) dir status line1
+  end;
   if !!hdd_send_warning_interval <> 0 then
     let current_time = last_time () in
     let time_threshold =
@@ -247,10 +249,13 @@ let commit_errors = Hashtbl.create 10
 let commit_error_text file user reason =
   Printf.sprintf "could not commit download %s: %s" (file_num_and_name file user) reason
 
-(* None if the file is in the incoming directory, or why it is not *)
+(* None if the file is in the incoming directory, or why it is not. With
+   auto_commit it is tried again every few seconds: only a new reason is logged *)
 let file_try_commit file =
   let impl = as_file_impl file in
   let failed = ref None in
+  let is_new reason =
+    try Hashtbl.find commit_errors (file_num file) <> reason with Not_found -> true in
   if impl.impl_file_state = FileDownloaded then begin
     let subfiles = file_files file in
     match subfiles with
@@ -263,6 +268,7 @@ let file_try_commit file =
             (Unix2.is_directory file_name)
             ~needed_space:(file_size file)
             ~user:(file_owner file)
+            ~log:false
             ()
           in
 
@@ -316,16 +322,20 @@ let file_try_commit file =
             ) secondary_files
         with
           Incoming_full ->
-            failed := Some "all incoming directories are full";
+            let reason = "all incoming directories are full" in
+            failed := Some reason;
             (* all the users see it: without the name *)
-            send_dirfull_warning "" true
+            send_dirfull_warning ~log:(is_new reason) "" true
               (Printf.sprintf "all incoming dirs are full, can not commit download %d" (file_num file))
         | e ->
-            lprintf_nl "Exception in file_commit: %s" (Printexc2.to_string e);
-            failed := Some (clean_text (match e with
+            let reason = clean_text (match e with
               | Unix.Unix_error (error, _, _) -> Unix.error_message error
               | Sys_error s | Failure s -> s
-              | e -> Printexc2.to_string e)))
+              | e -> Printexc2.to_string e) in
+            if is_new reason then
+              lprintf_nl "Exception in file_commit of download %d: %s"
+                (file_num file) (Printexc2.to_string e);
+            failed := Some reason)
     | _ -> assert false
   end;
   (match !failed with

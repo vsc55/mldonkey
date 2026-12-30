@@ -54,6 +54,7 @@ Other changes
 * GUI protocol 43: tell the GUI which request was refused, and why
 * tell the users why a request was refused, with the name of the download
 * tell the user why a finished download could not be saved, `commit` says how many were
+* a finished download that can not be saved is written to the log once for each reason, not every 10 seconds
 * fix lost data in fast downloads (local network, fast lines) by HTTP, eDonkey and the other networks
 * eDonkey: download, verify and finish the files whose size is a multiple of 9728000 bytes
 * BitTorrent: download again from a client after it chokes us; two MLDonkey could not download from each other

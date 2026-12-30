@@ -18,6 +18,16 @@ let test ?n ?s f =
 
 let test1 ?n ?s f x = test ?n ?s (fun () -> f x)
 
+(* [f] gets a function that says how many lines were logged until now *)
+let count_log_lines f =
+  let name = Filename.temp_file "mldonkey_test" ".log" in
+  Printf2.log_to_file (open_out name);
+  let finish () = Printf2.log_to_file stderr; Sys.remove name in
+  let lines () = List.length (String2.split (File.to_string name) '\n') - 1 in
+  let r = try f lines with e -> finish (); raise e in
+  finish ();
+  r
+
 let magnet s =
   let magnet = CommonTypes.parse_magnet_url s in
   pr "name: %S" magnet#name;
@@ -634,6 +644,14 @@ let test_permissions () =
       | P.Console s -> String2.starts_with s failure
       | _ -> false)
       (DriverInterface.answers (U.find_ui_user user) (P.SaveFile (n, "name"))))));
+  t "commit that fails: log of each new reason" "1 1 2" (fun () ->
+    Hashtbl.reset CommonInteractive.commit_errors;
+    count_log_lines (fun lines ->
+      let a = ignore (CommonInteractive.file_try_commit file); lines () in
+      let b = ignore (CommonInteractive.file_try_commit file); lines () in
+      Hashtbl.replace CommonInteractive.commit_errors n "another reason";
+      let c = ignore (CommonInteractive.file_try_commit file); lines () in
+      sprintf "%d %d %d" a b c));
   t "commit that nobody asked for: one message" "0 1 1" (fun () ->
     let count () = List.length (List.filter (function
       | File_commit_error_event _ -> true | _ -> false) !CommonEvent.events_list) in
@@ -800,6 +818,19 @@ let test_http_request () =
   t "host with CR LF" "failure|0" "http://example.com\r\nX/a"
 
 let test_directory_error () =
+  test ~s:"directory error: text and log" (fun () ->
+    let name = Filename.temp_file "mldonkey_test" "" in
+    Unix2.exit_on_directory_error := false;
+    let error ?log () =
+      try Unix2.can_write_to_directory ?log (Filename.concat name "a"); "ok" with Failure s -> s in
+    let r = count_log_lines (fun lines ->
+      let a = error ~log:false () in
+      let n = lines () in
+      let b = error () in
+      sprintf "%b %b %d %d" (a = b) (a <> "ok") n (lines ())) in
+    Unix2.exit_on_directory_error := true;
+    Sys.remove name;
+    if r <> "true true 0 1" then failwith r);
   test ~s:"directory error" (fun () ->
     let name = Filename.temp_file "mldonkey_test" "" in
     Unix2.exit_on_directory_error := false;

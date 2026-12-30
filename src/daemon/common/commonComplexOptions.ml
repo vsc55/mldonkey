@@ -980,7 +980,7 @@ let shared_directories_including_user_commit () =
   ) !!shared_directories;
   !list
 
-let incoming_dir usedir ?user ?needed_space ?network () =
+let incoming_dir usedir ?user ?needed_space ?network ?log () =
 
   let directories =
     if usedir then
@@ -1038,8 +1038,8 @@ let incoming_dir usedir ?user ?needed_space ?network () =
       shdir_strategy = checkdir.shdir_strategy;
     }
   in
-  Unix2.safe_mkdir newdir.shdir_dirname;
-  Unix2.can_write_to_directory newdir.shdir_dirname;
+  Unix2.safe_mkdir ?log newdir.shdir_dirname;
+  Unix2.can_write_to_directory ?log newdir.shdir_dirname;
   newdir
 
 
