@@ -11,13 +11,9 @@ Web interface
 Networks
 --------
 
-* NAT-PMP maps only the TCP ports, and renews them every 333 seconds without
-  looking at the lifetime given by the router.
+* BitTorrent tracker: the counters of seeders and leechers can differ from the list
+  of peers.
 
-* BitTorrent tracker: the `ip` argument of an announcement is accepted, so a peer
-  can add the address of another one (addresses of this host are refused). The
-  counters of seeders and leechers can differ from the list of peers.
-
-* eDonkey: two clients can say that they have the same MD4. This is a limit of the
-  protocol; SecureUserIdent tells which one is the right one, but it is not used
-  to choose who keeps the connection.
+* eDonkey: the keys of SecureUserIdent are remembered only until the core stops. A
+  client without it can lose its connection if another one, with its MD4, proves an
+  identity.

@@ -76,18 +76,28 @@ Done on 2026-12-30.
 Phase 3: networks and downloads
 -------------------------------
 
+Done on 2026-12-30.
+
 | # | Item | Now | Work | Done when | Size |
 | --- | --- | --- | --- | --- | --- |
-| 3.1 | Torrent of a magnet link | the core asks others for it, but ignores their requests (`bTClients.ml`, message `Extended`) | answer `ut_metadata` with the torrent on disk, with a limit for each client; not for private torrents | a second core downloads a magnet link from the first one | M |
-| 3.2 | NAT-PMP | only the TCP ports, renewed every 333 seconds whatever the router says | map UDP too, and renew at half of the time given by the router | test with a simulated router, as for UPnP | M |
-| 3.3 | Address given to the tracker | the argument `ip` lets a client add the address of another one | accept it only when the announcement comes from a private address | tests of the function | S |
-| 3.4 | `run_as_user` | the directories created before the change of user belong to root, and the backup of the options fails | give them to the user before the change | start as root in a container: the backup exists and belongs to the user | S |
-| 3.5 | `cancel` of a finished download | it does nothing and shows an empty list | cancel it, or say why not | test of the command | S |
-| 3.6 | Default lists | `geoip.dat` (MaxMind) and `nodes.gzip` (FastTrack) can't be downloaded anymore | remove or replace them; don't touch the lists of existing installations | a first start has no failed downloads | S |
-| 3.7 | List of a network that is off | the hub list ends with "exec closed : unexpected exn Not_found" when Direct Connect is off | don't download it | clean log in a first start | S |
-| 3.8 | Two eDonkey clients with the same MD4 | the first one keeps the connection | keep the one that proves its identity with SecureUserIdent | tests with two simulated clients | M |
-| 3.9 | `os_ftruncate` | the result of a write is ignored | check it, and report the error | test with a small full file system | S |
-| 3.10 | `mlnet.pid` after a crash | in a container the core is always process 1, the number in the old file: it thinks that another core is running, and never starts again | ignore the file if it has the number of the core itself | start with a file that has its own number | S |
+| 3.1 (done) | Torrent of a magnet link | the core asks others for it, but ignores their requests (`bTClients.ml`, message `Extended`) | answer `ut_metadata` with the torrent on disk, with a limit for each client; not for private torrents | a second core downloads a magnet link from the first one | M |
+| 3.2 (done) | NAT-PMP | only the TCP ports, renewed every 333 seconds whatever the router says | map UDP too, and renew at half of the time given by the router | test with a simulated router, as for UPnP | M |
+| 3.3 (done) | Address given to the tracker | the argument `ip` lets a client add the address of another one | accept it only when the announcement comes from a private address | tests of the function | S |
+| 3.4 (done) | `run_as_user` | the directories created before the change of user belong to root, and the backup of the options fails | give them to the user before the change | start as root in a container: the backup exists and belongs to the user | S |
+| 3.5 (done) | `cancel` of a finished download | it does nothing and shows an empty list | cancel it, or say why not | test of the command | S |
+| 3.6 (done) | Default lists | `geoip.dat` (MaxMind) and `nodes.gzip` (FastTrack) can't be downloaded anymore | remove or replace them; don't touch the lists of existing installations | a first start has no failed downloads | S |
+| 3.7 (done) | List of a network that is off | the hub list ends with "exec closed : unexpected exn Not_found" when Direct Connect is off | don't download it | clean log in a first start | S |
+| 3.8 (done) | Two eDonkey clients with the same MD4 | the first one keeps the connection | keep the one that proves its identity with SecureUserIdent | tests with two simulated clients | M |
+| 3.9 (done) | `os_ftruncate` | the result of a write is ignored | check it, and report the error | test with a small full file system | S |
+| 3.10 (done) | `mlnet.pid` after a crash | in a container the core is always process 1, the number in the old file: it thinks that another core is running, and never starts again | ignore the file if it has the number of the core itself | start with a file that has its own number | S |
+
+Found while testing this phase, and fixed:
+
+- SecureUserIdent didn't work with eMule since the copy of Crypto++ was removed: the bytes were
+  signed in another order. The first test with an independent client showed it.
+- The first start of a new installation didn't use the default options: no speed limits, and
+  one incoming eDonkey connection at a time.
+- The ports of the router were not closed when the core ended.
 
 Phase 4: other programs and code not reviewed
 ---------------------------------------------
