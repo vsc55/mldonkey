@@ -351,6 +351,32 @@ let test_permissions () =
     string_of_bool paused));
   t "all is only for own downloads" "false false false false" (fun () ->
     all_users (fun user -> string_of_bool (refused (run user ["priority"; "0"; "all"]))));
+(* GUIs recognize the refusals by the start of the text: it can't change *)
+  let n = impl.impl_file_num in
+  let module P = GuiProto in
+  List.iter (fun (message, what) ->
+    t ("GUI: " ^ P.string_of_from_gui message) ("\nYou are not allowed to " ^ what ^ "\n")
+      (fun () -> String.concat "|" (List.map (function
+        | P.Console s -> s
+        | m -> P.string_of_to_gui m)
+        (DriverInterface.answers (U.find_ui_user "perm_other") message))))
+    (List.map (fun m -> m, sprintf "change download %d" n)
+      [P.SwitchDownload (n, false); P.SwitchDownload (n, true); P.RemoveDownload_query n;
+       P.SetFilePriority (n, 1); P.VerifyAllChunks n; P.ConnectAll n;
+       P.RenameFile (n, "x"); P.SaveFile (n, "x")] @
+     List.map (fun m -> m, sprintf "see download %d" n)
+      [P.Preview n; P.GetFile_info n; P.GetFile_locations n; P.QueryFormat n] @
+     [P.SetOption ("max_hard_upload_rate", "1"), "change options";
+      P.SaveOptions_query ["max_hard_upload_rate", "1"], "change options";
+      P.EnableNetwork (1, false), "enable or disable networks";
+      P.DisconnectClient 1, "disconnect clients";
+      P.KillServer, "kill MLDonkey";
+      P.CleanOldServers, "remove servers";
+      P.RemoveServer_query 1, "remove servers";
+      P.DisconnectServer 1, "disconnect servers";
+      P.AddServer_query (1, Ip.of_string "192.0.2.1", 4661), "add servers";
+      P.ServerRename (1, "x"), "rename servers";
+      P.ServerSetPreferred (1, true), "change preferred status"]);
   t "vd says why" "true false false false" (fun () -> all_users (fun user ->
     string_of_bool (refused (run user ["vd"; num]))));
   t "preview" "true" (fun () ->
