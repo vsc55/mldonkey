@@ -2143,7 +2143,8 @@ let portinfo html buf =
   if html then
     Printf.bprintf buf "\\</table\\>\\</td\\>\\<tr\\>\\</table\\>\\</div\\>"
 
-let diskinfo html buf =
+(* [paths]: show where the directories are, only for admins *)
+let diskinfo ?(paths = false) html buf =
   let list = ref [] in
   ignore (search_incoming_files ());
   ignore (search_incoming_directories ());
@@ -2154,10 +2155,11 @@ let diskinfo html buf =
   list := (!!temp_directory, "temp/downloading") :: !list;
   list := (Sys.getcwd (), "core/ini files") :: !list;
 
+  let shown dir = if paths then dir else "-" in
   let len_dir = ref 9 in
   let len_strategy = ref 29 in (* "shared (incoming_directories)" *)
   List.iter ( fun (dir, strategy) ->
-    len_dir := max !len_dir (String.length dir);
+    len_dir := max !len_dir (String.length (shown dir));
     len_strategy := max !len_strategy (String.length strategy)
   ) !list;
   let fill_dir = String.make (!len_dir - 9) ' ' in
@@ -2202,10 +2204,10 @@ let diskinfo html buf =
             Printf.bprintf buf "\\<tr class=\\\"dl-%d\\\"\\>\\<td class=\\\"sr\\\"\\>%s\\</td\\>\\<td class=\\\"sr\\\"\\>%s\\</td\\>
               \\<td class=\\\"sr ar\\\"\\>%s\\</td\\>\\<td class=\\\"sr ar\\\"\\>%s\\</td\\>
               \\<td class=\\\"sr ar\\\"\\>%s\\</td\\>\\<td class=\\\"sr\\\"\\>%s\\</td\\>\\</tr\\>"
-            (html_mods_cntr ()) dir strategy diskused diskfree percentfree filesystem
+            (html_mods_cntr ()) (shown dir) strategy diskused diskfree percentfree filesystem
         else
           Printf.bprintf buf "%-*s|%-*s|%8s|%8s|%5s|%-s\n"
-            (max !len_dir (!len_dir - String.length dir)) dir
+            !len_dir (shown dir)
             (max !len_strategy (!len_strategy - String.length strategy)) strategy
             diskused diskfree percentfree filesystem
         ) !list;

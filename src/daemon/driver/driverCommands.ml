@@ -573,7 +573,7 @@ let _ =
         if o.conn_output = HTML then Printf.bprintf buf "\\<P\\>";
         ignore(portinfo (o.conn_output = HTML) buf);
         if o.conn_output = HTML then Printf.bprintf buf "\\<P\\>";
-        ignore(diskinfo (o.conn_output = HTML) buf);
+        diskinfo ~paths:(user2_is_admin o.conn_user.ui_user) (o.conn_output = HTML) buf;
         ""
     ), ":\t\t\t\tprint mldonkey core build, runtime and disk information";
 
@@ -597,7 +597,7 @@ let _ =
 
     "diskinfo", Arg_none (fun o ->
         let buf = o.conn_buf in
-        ignore(diskinfo (o.conn_output = HTML) buf);
+        diskinfo ~paths:(user2_is_admin o.conn_user.ui_user) (o.conn_output = HTML) buf;
         ""
     ), ":\t\t\t\tprint mldonkey disk information";
 

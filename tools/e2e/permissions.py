@@ -41,6 +41,14 @@ with open(core.path('users.ini')) as f:
     check('usercommit', '../../etc' not in f.read() and 'commit dir sub/dir' in r, r)
 r = admin('options', 'stdout true')
 check('the admin can use them', NOT_ALLOWED not in r, r[-300:])
+temp = os.path.dirname(core.dir)
+for command in 'diskinfo', 'sysinfo':
+    r = telnet('other', command)
+    check(command + ' by other: no paths', temp not in r and 'temp/downloading' in r and '%' in r, r)
+    r = web('other', '/submit?q=' + command)
+    check(command + ' by other in the web', temp not in r and 'temp/downloading' in r, r[-300:])
+    r = admin(command)
+    check(command + ' by admin', core.path('temp') in r or temp in r, r)
 for command in 'priority 5', 'pause', 'resume', 'cancel', 'vd', 'verify_chunks':
     r = telnet('other', '%s %s' % (command, num))
     check(command + ' by other says why', 'not allowed' in r and 'done' not in r, r[-200:])
