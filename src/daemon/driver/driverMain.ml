@@ -333,12 +333,12 @@ let load_config () =
             else
               begin
                 user2_user_add user (Md4.Md4.string pass) ();
-                Printf.printf "%sUser %s added\n%!" (log_time ()) user
+                Printf.printf "%sUser %s added, as an admin\n%!" (log_time ()) user
               end;
             Options.save_with_help_private users_ini;
             Printf.printf "%sSaved changes to users.ini\n%!" (log_time ())
         | _ -> raise (Arg.Bad "invalid syntax"));
-          exit 0), _s "\"<user> <pass>\" : create user/change password";
+          exit 0), _s "\"<user> <pass>\" : create user (as an admin)/change password";
     ] @
       !more_args
       @

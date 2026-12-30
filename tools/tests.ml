@@ -347,6 +347,12 @@ let test_permissions () =
     U.user2_user_remove "perm_gone";
     ignore (run_as gone ["useradd"; "perm_gone"; "x"]);
     string_of_bool (U.user2_user_exists "perm_gone"));
+  t "useradd" "false false true" (fun () ->
+    String.concat " " (List.map (fun group ->
+      ignore (run "admin" ("useradd" :: "perm_new" :: "x" :: group));
+      let admin = U.user2_is_admin (U.user2_user_find "perm_new") in
+      U.user2_user_remove "perm_new";
+      string_of_bool admin) [[]; ["none"]; ["mldonkey"]]));
   t "torrent from a local file" "true" (fun () ->
     let name = Filename.temp_file "mldonkey_test" ".torrent" in
     let r = run "perm_other" ["dllink"; name] in

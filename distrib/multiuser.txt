@@ -104,8 +104,11 @@ print groups of logged-in user
 passwd <passwd>
 change own password
 
-useradd <user> <passwd>
+useradd <user> <passwd> [<group>] [<commit_dir>] [<mail>] [<max_downloads>]
 add new mldonkey user/change user password, only admin users can use this command
+without <group> the new user is in no group, so it is not an admin; to create
+another admin: useradd <user> <passwd> mldonkey
+(the command line option -useradd "<user> <passwd>" does create an admin)
 
 usercommit <user> <dir>
 change user specific commit directory
