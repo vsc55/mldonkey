@@ -567,6 +567,13 @@ let contact_remove c =
 
 let clean_exit n =
   begin
+(* before the exit: it can be right now *)
+  if (upnp_port_forwarding ()) then
+    begin
+    if !!clear_upnp_port_at_exit then
+      UpnpClient.remove_all_maps 5 ;
+    UpnpClient.job_stop 3;
+    end;
   let can_exit = networks_for_all network_clean_exit in
   if can_exit then exit_properly n
   else 
@@ -576,14 +583,7 @@ let clean_exit n =
         if can_exit || retry_counter > !!shutdown_timeout then
           exit_properly n
         else retry_later (retry_counter + 1)) in
-    retry_later 0;
-
-  if (upnp_port_forwarding ()) then
-    begin
-    if !!clear_upnp_port_at_exit then
-      UpnpClient.remove_all_maps 5 ;
-    UpnpClient.job_stop 3;
-    end;
+    retry_later 0
   end
 
 let time_of_sec sec =

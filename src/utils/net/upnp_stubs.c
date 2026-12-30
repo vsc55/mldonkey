@@ -90,6 +90,8 @@ static void dbg_printf (const char *str, ... ){}
 #define MAX_THREAD_WAIT 30
 #define COMMAND_WAIT_SECS 8
 #define LIFETIME_SECS 3600
+/* a router without NAT-PMP, or that refused: ask again after this time */
+#define NATPMP_RETRY_SECS (30 * 60)
 
 enum
 {
@@ -141,7 +143,9 @@ typedef struct ml_upnpmp_t
 	char               notes[32];
     char               lanaddr[16];
     int                doPortCheck;
-    time_t             overTime;
+    time_t             overTime;	/* nothing to do until it has passed: the first of the next two */
+    time_t             upnpTime;
+    time_t             natpmpTime;
     ml_port_forwarding natpmpStatus;
     ml_port_forwarding upnpStatus;
 
@@ -257,6 +261,8 @@ static void unmap_later( ml_upnpmp_t * map )
 				memcpy(&g_unmaps[j], map, sizeof(ml_upnpmp_t));
 				g_unmaps[j].enabled = 0;
 				g_unmaps[j].overTime = 0;
+				g_unmaps[j].upnpTime = 0;
+				g_unmaps[j].natpmpTime = 0;
 				memset(map, 0, sizeof(ml_upnpmp_t));
 				return;
 			}
@@ -408,23 +414,59 @@ setCommandTime( ml_upnpmp_t * map )
     map->commandTime = time(NULL) + COMMAND_WAIT_SECS;
 }
 
+/** @brief ask the router to forward the port, or with 0 seconds to stop */
+static int
+natpmpSend( ml_upnpmp_t * map, int lifetime )
+{
+    const int val =
+        sendnewportmappingrequest( &map->natpmp,
+                                   map->isTcp ? NATPMP_PROTOCOL_TCP : NATPMP_PROTOCOL_UDP,
+                                   map->intPort,
+                                   lifetime ? map->extPort : 0,
+                                   lifetime );
+    dbg_printf( "sendnewportmappingrequest = %d\n", val );
+    setCommandTime( map );
+    return val;
+}
+
+/** @brief is it the answer to the last request of this item? */
+static int
+natpmpAnswers( const ml_upnpmp_t * map, const natpmpresp_t * resp )
+{
+    return resp->type == ( map->isTcp ? NATPMP_RESPTYPE_TCPPORTMAPPING : NATPMP_RESPTYPE_UDPPORTMAPPING )
+        && resp->pnu.newportmapping.privateport == map->intPort;
+}
+
 static int
 natpmpPulse( ml_upnpmp_t * map )
 {
     int ret;
 
+    if( map->enabled && ( map->natpmpState == ML_NATPMP_ERR ) )
+    {
+        /* some time after an error: from the start, the router can be another one */
+        if( map->natpmpDiscovered && map->natpmp.s >= 0 )
+            closenatpmp( &map->natpmp );
+        map->natpmp.s = -1;
+        map->natpmpDiscovered = 0;
+        map->natpmpMapped = 0;
+        map->natpmpState = ML_NATPMP_DISCOVER;
+    }
+
     if( map->enabled && ( map->natpmpState == ML_NATPMP_DISCOVER ) )
     {
         int val = initnatpmp( &map->natpmp, 0, 0 );
         dbg_printf( "initnatpmp = %d\n", val );
-        val = sendpublicaddressrequest( &map->natpmp );
-        dbg_printf( "sendpublicaddressrequest = %d\n", val );
+        if( val >= 0 )
+        {
+            val = sendpublicaddressrequest( &map->natpmp );
+            dbg_printf( "sendpublicaddressrequest = %d\n", val );
+        }
         map->natpmpState = val < 0 ? ML_NATPMP_ERR : ML_NATPMP_RECV_PUB;
         map->natpmpDiscovered = 1;
-        setCommandTime( map );
     }
 
-    if( ( map->natpmpState == ML_NATPMP_RECV_PUB ) && canSendCommand( map ) )
+    if( map->natpmpState == ML_NATPMP_RECV_PUB )
     {
         natpmpresp_t response;
         const int    val = readnatpmpresponseorretry( &map->natpmp,
@@ -448,31 +490,22 @@ natpmpPulse( ml_upnpmp_t * map )
     }
 
     if( ( map->natpmpState == ML_NATPMP_SEND_UNMAP ) && canSendCommand( map ) )
-    {
-        const int val =
-            sendnewportmappingrequest( &map->natpmp, NATPMP_PROTOCOL_TCP,
-                                       map->intPort, map->extPort,
-                                       0 );
-        dbg_printf( "sendnewportmappingrequest = %d\n", val );
-        map->natpmpState = val < 0 ? ML_NATPMP_ERR : ML_NATPMP_RECV_UNMAP;
-        setCommandTime( map );
-    }
+        map->natpmpState = natpmpSend( map, 0 ) < 0 ? ML_NATPMP_ERR : ML_NATPMP_RECV_UNMAP;
 
     if( map->natpmpState == ML_NATPMP_RECV_UNMAP )
     {
         natpmpresp_t resp;
         const int    val = readnatpmpresponseorretry( &map->natpmp, &resp );
         dbg_printf( "readnatpmpresponseorretry = %d\n", val );
-        if( val >= 0 )
+        if( val >= 0 && ! natpmpAnswers( map, &resp ) )
+            map->natpmpState = ML_NATPMP_SEND_UNMAP;
+        else if( val >= 0 )
         {
-            const int p = resp.pnu.newportmapping.privateport;
-            dbg_printf( "no longer forwarding port %d\n", p );
-            if( map->extPort == p )
-            {
-            	map->extPort = 0;
-            	map->natpmpState = ML_NATPMP_IDLE;
-                map->natpmpMapped = 0;
-            }
+            dbg_printf( "no longer forwarding port %d\n", map->intPort );
+            map->natpmpMapped = 0;
+            map->commandTime = 0;
+            /* still wanted: the router gave another port, see below */
+            map->natpmpState = map->enabled ? ML_NATPMP_ERR : ML_NATPMP_IDLE;
         }
         else if( val != NATPMP_TRYAGAIN )
         {
@@ -485,34 +518,34 @@ natpmpPulse( ml_upnpmp_t * map )
         if( map->enabled && !map->natpmpMapped && map->natpmpDiscovered )
         	map->natpmpState = ML_NATPMP_SEND_MAP;
 
-        else if( map->natpmpMapped && time(NULL) >= map->renewTime )
+        else if( map->enabled && map->natpmpMapped && time(NULL) >= map->renewTime )
             map->natpmpState = ML_NATPMP_SEND_MAP;
     }
 
     if( ( map->natpmpState == ML_NATPMP_SEND_MAP ) && canSendCommand( map ) )
-    {
-        const int val =
-            sendnewportmappingrequest( &map->natpmp, NATPMP_PROTOCOL_TCP,
-                                       map->intPort,
-                                       map->extPort,
-                                       LIFETIME_SECS );
-        dbg_printf( "sendnewportmappingrequest = %d\n", val );
-        map->natpmpState = val < 0 ? ML_NATPMP_ERR : ML_NATPMP_RECV_MAP;
-        setCommandTime( map );
-    }
+        map->natpmpState = natpmpSend( map, LIFETIME_SECS ) < 0 ? ML_NATPMP_ERR : ML_NATPMP_RECV_MAP;
 
     if( map->natpmpState == ML_NATPMP_RECV_MAP )
     {
         natpmpresp_t resp;
         const int    val = readnatpmpresponseorretry( &map->natpmp, &resp );
         dbg_printf( "readnatpmpresponseorretry = %d\n", val );
-        if( val >= 0 )
+        if( val >= 0 && ! natpmpAnswers( map, &resp ) )
+            map->natpmpState = ML_NATPMP_SEND_MAP;
+        else if( val >= 0 )
         {
-        	map->natpmpState = ML_NATPMP_IDLE;
+            /* the router can give less time than asked for: renew at half of it */
+            const uint32_t lifetime = resp.pnu.newportmapping.lifetime;
+            map->renewTime = time(NULL)
+                + ( lifetime < 2 ? 1 : lifetime > LIFETIME_SECS ? LIFETIME_SECS / 2 : lifetime / 2 );
             map->natpmpMapped = 1;
-            map->renewTime = time(NULL) + LIFETIME_SECS;
-            map->extPort = resp.pnu.newportmapping.privateport;
-            dbg_printf( "Port %d forwarded successfully\n", map->extPort );
+            map->commandTime = 0;
+            map->natpmpState = ML_NATPMP_IDLE;
+            /* the peers only know the port of the options: another one is useless */
+            if( resp.pnu.newportmapping.mappedpublicport != map->extPort )
+                map->natpmpState = ML_NATPMP_SEND_UNMAP;
+            dbg_printf( "Port %d forwarded for %u seconds\n",
+                        resp.pnu.newportmapping.mappedpublicport, (unsigned) lifetime );
         }
         else if( val != NATPMP_TRYAGAIN )
         {
@@ -529,9 +562,12 @@ natpmpPulse( ml_upnpmp_t * map )
             ret = ML_PORT_UNMAPPED; break;
 
         case ML_NATPMP_RECV_PUB:
+            ret = ML_PORT_MAPPING; break;
+
         case ML_NATPMP_SEND_MAP:
         case ML_NATPMP_RECV_MAP:
-            ret = ML_PORT_MAPPING; break;
+            /* while it is renewed the port continues forwarded */
+            ret = map->natpmpMapped ? ML_PORT_MAPPED : ML_PORT_MAPPING; break;
 
         case ML_NATPMP_SEND_UNMAP:
         case ML_NATPMP_RECV_UNMAP:
@@ -541,6 +577,17 @@ natpmpPulse( ml_upnpmp_t * map )
             ret = ML_PORT_ERROR; break;
     }
     return ret;
+}
+
+/** @brief the item has nothing to do with NAT-PMP until this time has passed */
+static time_t
+natpmpWait( const ml_upnpmp_t * map, time_t now )
+{
+    if( map->natpmpState == ML_NATPMP_ERR ) return now + NATPMP_RETRY_SECS;
+    if( map->natpmpState == ML_NATPMP_IDLE && map->natpmpMapped && map->enabled )
+        return map->renewTime - 1;
+    /* waiting for an answer */
+    return now;
 }
 
 
@@ -634,7 +681,6 @@ upnpPulse( ml_upnpmp_t * map )
         dbg_printf( "Stopping port forwarding through \"%s\", service \"%s\"\n", map->upnpUrls.controlURL, map->upnpData.first.servicetype );
         map->upnpMapped = 0;
         map->upnpState = ML_UPNP_IDLE;
-        map->extPort = 0;
     }
 
     if( map->upnpState == ML_UPNP_IDLE )
@@ -727,21 +773,27 @@ pulse_item( ml_upnpmp_t * table, int i, time_t now )
 	pthread_mutex_unlock(&g_mutex);
 
 	oldStatus = getStatus( &map );
-	switch (oldStatus){
-	case ML_PORT_MAPPED:
-		map.overTime = now + 60 * 20;
-		break;
-	case ML_PORT_ERROR:
-		map.overTime = now + 60;
-		break;
-	default:
-		/* in progress.  pulse frequently. */
-		map.overTime = now + 333;
-		break;
+	if ( map.natpmpTime < now ){
+		map.natpmpStatus = natpmpPulse( &map );
+		map.natpmpTime = natpmpWait( &map, now );
 	}
-	map.natpmpStatus = natpmpPulse( &map );
-	map.doPortCheck = table == g_maps;
-	map.upnpStatus = upnpPulse( &map );
+	if ( map.upnpTime < now ){
+		switch (map.upnpStatus){
+		case ML_PORT_MAPPED:
+			map.upnpTime = now + 60 * 20;
+			break;
+		case ML_PORT_ERROR:
+			map.upnpTime = now + 60;
+			break;
+		default:
+			/* in progress.  pulse frequently. */
+			map.upnpTime = now + 333;
+			break;
+		}
+		map.doPortCheck = table == g_maps;
+		map.upnpStatus = upnpPulse( &map );
+	}
+	map.overTime = map.natpmpTime < map.upnpTime ? map.natpmpTime : map.upnpTime;
 #ifdef DEBUG_PRINTF_UPNP
 	dumpMap(&map, 1);
 	dbg_printf( "port forwarding state \"%s\" -> \"%s\"\n", getNatStateStr( oldStatus ), getNatStateStr( getStatus( &map ) ) );
@@ -751,7 +803,7 @@ pulse_item( ml_upnpmp_t * table, int i, time_t now )
 	g_busy = -1;
 	if ( table == g_unmaps ){
 		/* nobody else changes the items of g_unmaps that are in use */
-		if ( getStatus( &map ) == ML_PORT_UNMAPPED || ! map.extPort )
+		if ( ! map.upnpMapped && ( ! map.natpmpMapped || map.natpmpState == ML_NATPMP_ERR ) )
 			release_map( &map );
 		table[i] = map;
 	} else if ( table[i].enabled && same_map(&table[i], &before) ){
@@ -778,7 +830,7 @@ upnpNatpmpThread(void * arg)
 
 	pthread_mutex_lock(&g_mutex);
 	while( g_running ){
-		int again = 0;
+		time_t next;
 
 		now = time(NULL);
 		for(i = 0; i < MAX_MAPS && g_running; i++)
@@ -788,9 +840,13 @@ upnpNatpmpThread(void * arg)
 			if ( must_pulse(g_maps, i, now) ) pulse_item( g_maps, i, now );
 
 		/* something could be added while the mutex was unlocked */
-		for(i = 0; i < MAX_MAPS; i++)
-			if ( must_pulse(g_unmaps, i, now) || must_pulse(g_maps, i, now) ) again = 1;
-		if ( g_running && ! again ) wait_until( time(NULL) + 30 );
+		now = time(NULL);
+		next = now + 30;
+		for(i = 0; i < MAX_MAPS; i++){
+			if ( g_unmaps[i].extPort && g_unmaps[i].overTime < next ) next = g_unmaps[i].overTime + 1;
+			if ( g_maps[i].enabled && g_maps[i].extPort && g_maps[i].overTime < next ) next = g_maps[i].overTime + 1;
+		}
+		if ( g_running && next > now ) wait_until( next );
 	}
 	g_stopped = 1;
 	pthread_cond_broadcast(&g_cond);
