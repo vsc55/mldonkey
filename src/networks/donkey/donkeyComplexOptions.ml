@@ -297,13 +297,12 @@ let value_to_file file_size file_state user group assocs =
         CommonSwarming.set_verifier swarmer (if md4s = [||] then
             VerificationNotAvailable
           else
-            Verification
-            (Array.map (fun md4 -> Ed2k md4) md4s));
+            verification_of_md4s file_size md4s);
         if empty then
           begin
             lprintf_nl "re-created missing temp file of %s , resetting chunk status to missing"
               (file_best_name file);
-            let ver_str = String.make (Array.length md4s) (VB.state_to_char VB.State_missing) in
+            let ver_str = String.make (CommonSwarming.partition_size swarmer) (VB.state_to_char VB.State_missing) in
             CommonSwarming.set_chunks_verified_bitmap swarmer (VB.of_string ver_str);
           end
   );

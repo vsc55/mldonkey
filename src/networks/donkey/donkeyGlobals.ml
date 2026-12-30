@@ -293,6 +293,15 @@ let get_udp_sock () =
     None -> failwith "No UDP socket"
   | Some sock -> sock
 
+(* Files of an exact number of blocks have one more MD4, of an empty block: the
+   swarmer doesn't have that block, and wants one hash for each block *)
+let verification_of_md4s size md4s =
+  let nblocks = Int64.to_int ((size ++ block_size -- 1L) // block_size) in
+  let md4s =
+    if Array.length md4s = nblocks + 1 && nblocks > 0 then Array.sub md4s 0 nblocks
+    else md4s in
+  Verification (Array.map (fun md4 -> Ed2k md4) md4s)
+
 let md4_of_array md4s =
   let s = String.create ((Array.length md4s) * 16) in
   Array.iteri (fun i v -> 
@@ -439,7 +448,7 @@ let new_file file_diskname file_state md4 file_size filename writable user group
             file.file_swarmer <- Some swarmer;
             CommonSwarming.set_verifier swarmer
               (if md4s = [] then VerificationNotAvailable else
-                Verification (Array.of_list (List.map (fun md4 -> Ed2k md4) md4s))
+                verification_of_md4s file_size (Array.of_list md4s)
             );
             CommonSwarming.set_verified swarmer (fun nblocks num ->
                 if nblocks = 1 then file_must_update file)

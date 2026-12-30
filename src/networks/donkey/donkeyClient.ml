@@ -1565,8 +1565,8 @@ is checked for the file.
                 match file.file_swarmer with
                   None -> ()
                 | Some swarmer ->
-                    CommonSwarming.set_verifier swarmer 
-                      (Verification (Array.map (fun m -> Ed2k m) md4s))
+                    CommonSwarming.set_verifier swarmer
+                      (verification_of_md4s (file_size file) md4s)
 
               end
             end
