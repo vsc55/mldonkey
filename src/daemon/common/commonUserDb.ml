@@ -321,6 +321,70 @@ let valid_password user pass =
     user2_user_password user = Md4.string pass
   with Not_found -> false
 
+(* Failed logins, to slow down password guessing: after max_login_failures the
+   logins of that user from that IP are refused for a while, even with the right
+   password. The delay doubles with each new failure, up to login_max_delay. *)
+type login_result =
+| Login_accepted
+| Login_refused
+| Login_blocked of int (* seconds left *)
+
+type login_failures = {
+    failures : int;
+    blocked_until : int; (* time of the last failure when not blocked *)
+  }
+
+let max_login_failures = 5
+let login_first_delay = 30
+(* failures are forgotten this long after the last one, or its delay *)
+let login_failures_period = 3600
+
+let login_failures = Hashtbl.create 13
+
+(* the names of unknown users come from the network: share a few entries among
+   them, so that they can't fill the memory *)
+let login_failures_key ip user =
+  if user2_user_exists user then ip, user, 0
+  else ip, "", 1 + (Hashtbl.hash user) land 255
+
+let login_delay failures =
+  if failures < max_login_failures then 0
+  else
+    let doublings = min 20 (failures - max_login_failures) in
+    max 0 (min !!login_max_delay (login_first_delay lsl doublings))
+
+let check_login ?(now = BasicSocket.last_time ()) ip user pass =
+  let key = login_failures_key ip user in
+  let old = try Hashtbl.find login_failures key
+    with Not_found -> { failures = 0; blocked_until = now } in
+  let old = if now - old.blocked_until > login_failures_period
+    then { failures = 0; blocked_until = now } else old in
+  (* never more than the current maximum, also if the clock was set back *)
+  let left = min (login_delay old.failures) (old.blocked_until - now) in
+  if left > 0 then begin
+      lprintf_nl "Too many failed logins of %s from %s, refused for %d seconds"
+        (String.escaped (if String.length user > 32 then String.sub user 0 32 else user)) (Ip.to_string ip) left;
+      Login_blocked left
+    end
+  else if valid_password user pass then begin
+      Hashtbl.remove login_failures key;
+      Login_accepted
+    end
+  else begin
+      if Hashtbl.length login_failures > 1000 then
+        Hashtbl.filter_map_inplace (fun _ f ->
+            if now - f.blocked_until > login_failures_period then None else Some f)
+          login_failures;
+      let failures = old.failures + 1 in
+      let delay = login_delay failures in
+      Hashtbl.replace login_failures key
+        { failures = failures; blocked_until = now + delay };
+      if delay > 0 then Login_blocked delay else Login_refused
+    end
+
+let login_blocked_message seconds =
+  Printf.sprintf (Gettext._b "CommonUserDb" "Too many failed logins, try again in %d seconds") seconds
+
 let has_empty_password user =
   valid_password user.user_name ""
 
@@ -340,6 +404,13 @@ let user2_user_set_dls user dls =
 
 let user2_user_commit_dir user =
   (user2_user_find user).user_commit_dir
+
+(* A commit directory is a subdirectory of the incoming directories: users
+   must not be able to get out of them. *)
+let safe_commit_dir dir =
+  not (String.contains dir '\000') &&
+  not (List.mem ".." (String2.split (String.map (fun c ->
+    if c = '\\' then '/' else c) dir) '/'))
 
 let user2_user_set_commit_dir user dir =
   user.user_commit_dir <- dir

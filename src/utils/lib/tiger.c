@@ -773,10 +773,12 @@ char hexa(int i)
 }
 
 #define MAX_TIGER_CHUNK_SIZE 1024
-static word64 tiger_buffer[MAX_TIGER_CHUNK_SIZE];
 
 void tiger_hash(char prefix, char *s, OFF_T len, unsigned char *digest)
 {
+  /* on the stack, not static: the hasher thread and the main thread can
+     both be hashing */
+  word64 tiger_buffer[MAX_TIGER_CHUNK_SIZE];
   char *buffer = (char*) tiger_buffer;
   word64 ndigest[3];
 

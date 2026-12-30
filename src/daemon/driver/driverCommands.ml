@@ -63,20 +63,79 @@ type command_links_data = {
   fileid : Md4.t;
   }
 
+(* the user who asked for it, and the file *)
 let to_cancel = ref []
+
+let own_to_cancel o =
+  List.filter (fun (user, _) -> user = o.conn_user.ui_user.user_name) !to_cancel
+
+let forget_to_cancel o =
+  to_cancel := List.filter (fun (user, _) ->
+    user <> o.conn_user.ui_user.user_name) !to_cancel
 
 let files_to_cancel o =
   let buf = o.conn_buf in
   Printf.bprintf buf (_b "Files to be cancelled:\n");
-  List.iter (fun file ->
+  List.iter (fun (_, file) ->
       file_print file o
-  ) !to_cancel;
+  ) (own_to_cancel o);
   "Type 'confirm yes/no' to cancel them"
+
+(* Commands that can run programs, use any path of this machine, read secrets,
+   or change something that all the users share: admin only. A new command that
+   does any of this must be added here, or check the user itself. The commands
+   about one download use with_own_file or with_visible_file instead. *)
+let admin_only_commands = [
+(* run programs, change what the other users run *)
+  "urladd"; "urlremove"; "force_web_infos"; "ov_web"; "kad_web";
+  "calendar_add"; "alias"; "unalias"; "!";
+(* use any path *)
+  "debug_disk"; "debug_dir"; "debug_fileinfo"; "debug_pictures"; "dllinks";
+  "import"; "import_temp"; "servers"; "ov_load"; "kad_load"; "compute_torrent";
+(* read secrets, or the files of other users *)
+  "voo"; "options"; "log"; "torrents"; "debug_socks";
+(* logs *)
+  "open_log"; "close_log"; "clear_log"; "stdout"; "debug_client";
+  "clear_debug"; "clear_message_log";
+(* options, look of the web interface *)
+  "html_theme"; "html_mods"; "html_mods_style"; "reload_messages"; "save";
+(* servers *)
+  "n"; "x"; "rem"; "remove_old_servers"; "dcn"; "dcautoconnect"; "dcremclient";
+(* state of the core and its networks *)
+  "close_all_sockets"; "close_fds"; "use_poll"; "debug_upnp"; "recover_temp";
+  "reshare"; "reset_md4"; "reset_stats"; "reset_costats"; "gdremove";
+  "ov_send_udp"; "kad_send_udp"; "stop_all_bt"; "reshare_torrents";
+  "rm_old_torrents";
+]
+
+(* f on download num if the user can change it: its owner, or an admin *)
+let with_own_file o num f =
+  let file = file_find num in
+  if user2_allow_file_admin file o.conn_user.ui_user then f file
+  else begin
+      print_command_result o
+        (Printf.sprintf "You are not allowed to change download %d" num);
+      ""
+    end
+
+(* f on download num if the user can see it: also the group of the file *)
+let with_visible_file o num f =
+  let file = file_find num in
+  if user2_allow_file_view file o.conn_user.ui_user then f file
+  else begin
+      print_command_result o
+        (Printf.sprintf "You are not allowed to see download %d" num);
+      ""
+    end
 
 let execute_command arg_list output cmd args =
   if !verbose then
     lprintf_nl "execute command %S %s" cmd (String.concat " " (List.map (Printf.sprintf "%S") args));
   let buf = output.conn_buf in
+  if List.mem cmd admin_only_commands
+    && not (user2_is_admin output.conn_user.ui_user) then
+    Buffer.add_string buf (_s "You are not allowed to use this command")
+  else
   try
     let rec iter list =
       match list with
@@ -589,10 +648,10 @@ let _ =
                       ("", "sr", Date.simple (BasicSocket.date_of_int t));
                       ("", "sr",  i);
                       ("", "sr", Printf.sprintf "%d" num);
-                      ("", "sr", n);
+                      ("", "sr", Http_server.html_text n);
                       ("", "srw", (if String.length s > 11 && String.sub s 0 11 = "data:image/" then
-                          "\\<img src=\\\"" ^ String.escaped s ^ "\\\">"
-                        else String.escaped s)) ];
+                          "\\<img src=\\\"" ^ Http_server.html_js_text s ^ "\\\"\\>"
+                        else Http_server.html_text s)) ];
                     Printf.bprintf buf "\\</tr\\>"
                   end
                 else
@@ -659,7 +718,7 @@ formID.msgText.value=\\\"\\\";
                         num (try
                             let c = client_find num in
                             let g = client_info c in
-                            g.client_name
+                            Http_server.html_text g.client_name
                           with _ -> "unknown/expired");
                         found_select := 1;
                       end
@@ -669,7 +728,7 @@ formID.msgText.value=\\\"\\\";
                     if not (List.mem g.client_num !found_nums) then begin
                         found_nums := g.client_num :: !found_nums;
                         Printf.bprintf buf "\\<option value=\\\"%d\\\"\\>%d:%s\n"
-                          g.client_num g.client_num g.client_name;
+                          g.client_num g.client_num (Http_server.html_text g.client_name);
                       end
                 ) !!friends;
 
@@ -1021,7 +1080,7 @@ let _ =
                   i.client_num
                   n.network_name
                   i.client_num
-                  i.client_name
+                  (Http_server.html_text i.client_name)
                   i.client_num
 
                   (let rs = try client_files c with _ -> [] in
@@ -1739,7 +1798,7 @@ let _ =
                 Printf.bprintf buf "\\<tr\\>";
                 html_mods_td buf [ ("", "srh", "Forced start of "); ];
                 Printf.bprintf buf "\\</tr\\>\\<tr class=\\\"dl-1\\\"\\>";
-                html_mods_td buf [ ("", "sr", (List.hd r.result_names)); ];
+                html_mods_td buf [ ("", "sr", Http_server.html_text (List.hd r.result_names)); ];
                 Printf.bprintf buf "\\</tr\\>\\</table\\>\\</div\\>\\</div\\>";
                 Buffer.contents buf
               end
@@ -1776,6 +1835,7 @@ let _ =
               ~ip:ip ~port:port ~gui_type:gui_type ();
             Printf.sprintf "option %s value changed" name
           with _ ->
+              check_option_can_be_set name;
               Options.set_simple_option downloads_ini name value;
               Printf.sprintf "option %s value changed" name
         with
@@ -3010,6 +3070,7 @@ let () =
               else false, int_of_string p
             in
             filter_files files begin fun file ->
+              if user2_allow_file_admin file o.conn_user.ui_user then
               let priority = if absolute then p else file_priority file + p in
               let priority = max (-100) (min 100 priority) in
               set_file_priority file priority;
@@ -3024,29 +3085,29 @@ let () =
 
     "download_order", Arg_two (fun num v o ->
         try
-          let file = file_find (int_of_string num) in
+          with_own_file o (int_of_string num) (fun file ->
           (match v with
           | "linear" -> ignore (CommonFile.file_download_order file (Some CommonTypes.LinearStrategy))
           | _ -> ignore (CommonFile.file_download_order file (Some CommonTypes.AdvancedStrategy)));
           _s (Printf.sprintf "Changed download order of %s to %s"
-                (file_best_name file) (file_print_download_order file))
+                (file_best_name file) (file_print_download_order file)))
         with e -> Printf.sprintf "Exception %s" (Printexc2.to_string e)
     ), "<file number> <random|linear> :\tchange download order of file blocks (default random, with first and last block first)";
 
     "confirm", Arg_one (fun arg o ->
         match String.lowercase arg with
           "yes" | "y" | "true" ->
-            List.iter (fun file ->
+            List.iter (fun (_, file) ->
                 try
                   file_cancel file o.conn_user.ui_user
                 with e ->
                     lprintf "Exception %s in cancel file %d\n"
                       (Printexc2.to_string e) (file_num file)
-            ) !to_cancel;
-            to_cancel := [];
+            ) (own_to_cancel o);
+            forget_to_cancel o;
             _s "Files cancelled"
         | "no" | "n" | "false" ->
-            to_cancel := [];
+            forget_to_cancel o;
             _s "cancel aborted"
         | "what" | "w" ->
             files_to_cancel o
@@ -3055,8 +3116,7 @@ let () =
 
     "test_recover", Arg_one (fun num o ->
 
-        let num = int_of_string num in
-        let file = file_find num in
+        with_visible_file o (int_of_string num) @@ fun file ->
         let segments = CommonFile.recover_bytes file in
         let buf = o.conn_buf in
         Printf.bprintf buf "Segments:\n";
@@ -3071,11 +3131,12 @@ let () =
 
     "cancel", Arg_multiple (fun args o ->
 
-        let file_cancel num =
-          if not (List.memq num !to_cancel) then
-            to_cancel := num :: !to_cancel
+        let file_cancel file =
+          if user2_allow_file_admin file o.conn_user.ui_user &&
+            not (List.exists (fun (_, f) -> f == file) (own_to_cancel o)) then
+            to_cancel := (o.conn_user.ui_user.user_name, file) :: !to_cancel
         in
-        if args = ["all"] && user2_is_admin o.conn_user.ui_user then
+        if args = ["all"] then
           List.iter (fun file ->
               file_cancel file
           ) !!files
@@ -3130,11 +3191,13 @@ let () =
 
     "verify_chunks", Arg_multiple (fun args o ->
         let buf = o.conn_buf in
+        let own_files () = List.filter (fun file ->
+          user2_allow_file_admin file o.conn_user.ui_user) !!files in
         match args with
         | [] -> ""
         | "all"::[] ->
             Printf.bprintf buf "Verifying chunks of all files";
-            List.iter file_check !!files;
+            List.iter file_check (own_files ());
             _s "done"
         | l ->
             let l = List.map int_of_string l in
@@ -3145,7 +3208,7 @@ let () =
                   Printf.bprintf  buf "Verifying chunks of file %d : %s" (file_num file) (file_best_name file);
                   file_check file;
                 end)
-              !!files;
+              (own_files ());
             ""
     ), "<num|all> :\t\t\tverify chunks of file <num> (use 'all' for all files)";
 
@@ -3173,7 +3236,8 @@ let () =
 
     "commit", Arg_none (fun o ->
         List.iter (fun file ->
-            file_commit file
+            if user2_allow_file_admin file o.conn_user.ui_user then
+              file_commit file
         ) !!done_files;
         let buf = o.conn_buf in
         if o.conn_output = HTML then
@@ -3231,7 +3295,7 @@ let () =
             List.iter
               (fun file -> if (as_file_impl file).impl_file_num = num then
                   CommonFile.file_print file o)
-            !!done_files;
+            (user2_filter_files !!done_files o.conn_user.ui_user);
             ""
         | _ ->
             DriverInteractive.display_file_list buf o filelist;
@@ -3240,8 +3304,7 @@ let () =
 
     "preview", Arg_one (fun arg o ->
 
-        let num = int_of_string arg in
-        let file = file_find num in
+        with_visible_file o (int_of_string arg) @@ fun file ->
         file_preview file;
         _s "done"
     ), "<file number> :\t\t\tstart previewer for file <file number>";
@@ -3249,7 +3312,7 @@ let () =
     "rename", Arg_two (fun arg new_name o ->
         let num = int_of_string arg in
         try
-          let file = file_find num in
+          with_own_file o num @@ fun file ->
           set_file_best_name file new_name 0;
           Printf.sprintf (_b "Download %d renamed to %s") num (file_best_name file)
         with e -> Printf.sprintf (_b "No file number %d, error %s") num (Printexc2.to_string e)
@@ -3313,6 +3376,9 @@ let _ =
               user2_user_set_password (user2_user_find user) pass;
               print_command_result o (Printf.sprintf "Password of user %s changed" user)
             end
+          else if not (user2_is_admin o.conn_user.ui_user) then
+            (* a user removed while connected *)
+            print_command_result o "You are not allowed to add users"
           else
             begin
               match group with
@@ -3487,7 +3553,7 @@ let _ =
 
     "usercommit", Arg_two (fun user dir o ->
         if user2_is_admin o.conn_user.ui_user
-          || o.conn_user.ui_user.user_name = user then
+          || (o.conn_user.ui_user.user_name = user && safe_commit_dir dir) then
           begin
             try
               let u = user2_user_find user in
@@ -3890,8 +3956,7 @@ let _ =
         (fun arg o ->
            let buf = o.conn_buf in
            let pr fmt = Printf.bprintf buf fmt in
-           let num = int_of_string arg in
-           let file = file_find num in
+           with_visible_file o (int_of_string arg) @@ fun file ->
            let swarmer = CommonSwarming.file_swarmer file in
            let prio = Bytes.unsafe_to_string @@ CommonSwarming.get_swarmer_block_priorities swarmer in
            let downloaded = CommonSwarming.get_swarmer_block_verified swarmer in
@@ -3941,7 +4006,7 @@ let _ =
               | subfileend :: _ -> int_of_string subfileend
               | [] -> subfilestart
             in
-            let file = file_find filenum in
+            with_own_file o filenum @@ fun file ->
             let swarmer = CommonSwarming.file_swarmer file in
 (*
             let priostring = 
@@ -4029,10 +4094,8 @@ let _ =
     "debug_file", Arg_multiple (fun args o ->
         List.iter (fun arg ->
             let num = int_of_string arg in
-            let file = file_find num in
-            Printf.bprintf o.conn_buf
-              "File %d:\n%s" num
-              (file_debug file);
+            Buffer.add_string o.conn_buf (with_visible_file o num (fun file ->
+              Printf.sprintf "File %d:\n%s" num (file_debug file)))
         ) args;
         _s "done"
     ), "<client nums> :\t\tdebug file state";
@@ -4048,8 +4111,8 @@ let _ =
     ), ":\t\t\t\tclear the table of clients being debugged";
 
     "merge", Arg_two (fun f1 f2 o ->
-        let file1 = file_find (int_of_string f1) in
-        let file2 = file_find (int_of_string f2) in
+        with_own_file o (int_of_string f1) @@ fun file1 ->
+        with_own_file o (int_of_string f2) @@ fun file2 ->
         CommonSwarming.merge file1 file2;
         "The two files are now merged"
     ), "<num1> <num2> :\t\t\ttry to swarm downloads from file <num2> (secondary) to file <num1> (primary)";

@@ -55,6 +55,39 @@ static unsigned char local_hash_buffer[HASH_BUFFER_LEN];
 
 
 
+/* The hashing thread is not an OCaml thread: it must not raise exceptions
+   nor enter the runtime, as os_read/os_lseek do on errors (and os_read
+   always on Windows). These return -1 on errors instead: the hash is then
+   wrong, and the data is checked or downloaded again. */
+#ifdef __MINGW32__
+static ssize_t hasher_read(OS_FD fd, char *buf, size_t len)
+{
+  DWORD numread;
+  if (! ReadFile(fd, buf, len, &numread, NULL)) return -1;
+  return numread;
+}
+
+static int hasher_lseek(OS_FD fd, OFF_T pos)
+{
+  LONG high = (LONG) (pos >> 32);
+  DWORD ret = SetFilePointer(fd, (LONG) pos, &high, FILE_BEGIN);
+  if (ret == INVALID_SET_FILE_POINTER && GetLastError() != NO_ERROR) return -1;
+  return 0;
+}
+#else
+#include <unistd.h>
+
+static ssize_t hasher_read(OS_FD fd, char *buf, size_t len)
+{
+  return read(fd, buf, len);
+}
+
+static int hasher_lseek(OS_FD fd, OFF_T pos)
+{
+  return lseek(fd, pos, SEEK_SET) < 0 ? -1 : 0;
+}
+#endif
+
 #define COMPLETE_HASH(HASH_NAME,HASH_CONTEXT,HASH_INIT,HASH_APPEND,HASH_FINISH) \
 static void HASH_NAME##_unsafe64_fd_direct (OS_FD fd, OFF_T pos, OFF_T len, \
   unsigned char *digest) \
@@ -63,17 +96,15 @@ static void HASH_NAME##_unsafe64_fd_direct (OS_FD fd, OFF_T pos, OFF_T len, \
   ssize_t nread; \
  \
   HASH_INIT (&context); \
-  os_lseek(fd, pos, SEEK_SET); \
+  if (hasher_lseek(fd, pos) < 0) len = 0; \
  \
   while (len!=0){ \
     size_t max_nread = HASH_BUFFER_LEN > len ? len : HASH_BUFFER_LEN; \
  \
-    nread = os_read (fd, local_hash_buffer, max_nread); \
+    nread = hasher_read (fd, (char *) local_hash_buffer, max_nread); \
  \
-    if(nread <= 0) { \
-        unix_error(errno, "HASH_NAME##unsafe64_fd_direct: Read", Nothing); \
-    } \
-    if(nread == 0){ \
+    /* error or end of file: the hash will be wrong */ \
+    if(nread <= 0){ \
       HASH_FINISH (&context, digest); \
  \
       return; \
@@ -104,10 +135,12 @@ static void tiger_tree_fd(OS_FD fd, size_t len, OFF_T pos,
       size_t max_nread = toread;
 /* HASH_BUFFER_LEN > toread ? toread : HASH_BUFFER_LEN; */
 
-      ssize_t nread = os_read (fd, curs, max_nread);
+      ssize_t nread = hasher_read (fd, curs, max_nread);
 
-        if(nread <= 0) {
-        unix_error(errno, "tiger_safe_fd: Read", Nothing);
+      /* error or end of file: hash zeros instead, the hash will be wrong */
+      if(nread <= 0) {
+        memset(curs, 0, toread);
+        break;
       }
       curs += nread;
       toread -= nread;
@@ -206,7 +239,7 @@ static void * hasher_thread(void * arg)
 
       case METHOD_TIGER:
         bsize = tiger_block_size(job_len);
-        os_lseek(job_fd, job_begin_pos, SEEK_SET);
+        hasher_lseek(job_fd, job_begin_pos);
         tiger_tree_fd(job_fd, job_len, 0, bsize, p_job_result);
       break;
 

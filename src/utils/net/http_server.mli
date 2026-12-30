@@ -74,6 +74,15 @@ and config = {
 val create : config -> TcpServerSocket.t
 val html_escaped : string -> string
 val html_real_escaped : string -> string
+val html_text : string -> string
+val html_js_text : string -> string
+
+type request_origin = Same_site | Other_site | Unknown_site
+
+(** [request_origin ~allowed_hosts host headers]: the site that sent a request
+    with this [Host] and these headers *)
+val request_origin :
+  ?allowed_hosts:string list -> string -> full_header list -> request_origin
   
 val add_reply_header : request -> string -> string -> unit
 val handler : config -> 'a -> TcpServerSocket.event -> unit

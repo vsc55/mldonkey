@@ -716,10 +716,10 @@ let ctd fn td = Printf.sprintf "\\<td onClick=\\\"location.href='submit?q=vd+%d'
           (if !!html_mods_use_js_tooltips then
                         Printf.sprintf "
                                 onMouseOver=\\\"mOvr(this);setTimeout('popLayer(\\\\\'%s<br>%sFile#: %d<br>Network: %s<br>User%s %s%s%s\\\\\')',%d);setTimeout('hideLayer()',%d);return true;\\\" onMouseOut=\\\"mOut(this);hideLayer();setTimeout('hideLayer()',%d)\\\"\\>"
-                        (Http_server.html_real_escaped (Charset.Locale.to_utf8 file.file_name))
+                        (Http_server.html_js_text (Charset.Locale.to_utf8 file.file_name))
                         (match file_magic (file_find file.file_num) with
                            None -> ""
-                         | Some magic -> "File type: " ^ (Http_server.html_real_escaped magic) ^ "<br>")
+                         | Some magic -> "File type: " ^ (Http_server.html_js_text magic) ^ "<br>")
                         file.file_num
                         (net_name file)
                         (if file.file_group = "none" then "" else ":Group")
@@ -737,7 +737,7 @@ let ctd fn td = Printf.sprintf "\\<td onClick=\\\"location.href='submit?q=vd+%d'
              else
                file.file_comments
            in
-           List.iter (fun (_,_,_,s) -> Printf.bprintf buf1 "%s<br>" (Http_server.html_real_escaped (Charset.Locale.to_utf8 s))) comments;
+           List.iter (fun (_,_,_,s) -> Printf.bprintf buf1 "%s<br>" (Http_server.html_js_text (Charset.Locale.to_utf8 s))) comments;
                               Buffer.contents buf1
                             end)
 
@@ -1252,10 +1252,10 @@ let old_print_search buf o results =
                         match r.result_names with
                           [] -> ()
                         | name :: names ->
-                           Printf.bprintf buf "%s" (Http_server.html_real_escaped name);
+                           Printf.bprintf buf "%s" (Http_server.html_js_text name);
                             List.iter (fun s ->
                                if use_html_mods o then Printf.bprintf buf "\\<BR\\>";
-                                Printf.bprintf buf "       %s" (Http_server.html_real_escaped s)
+                                Printf.bprintf buf "       %s" (Http_server.html_js_text s)
                             ) names;
                         if use_html_mods o then Printf.bprintf buf "\\<BR\\>";
                       end;
@@ -1265,7 +1265,8 @@ let old_print_search buf o results =
                           | Field_KNOWN "FTH" | Field_KNOWN "urn" -> ()
                           | _ ->
                               Buffer.add_string buf ((if !nl then "<br>" else begin nl := true;"" end) ^
-                                escaped_string_of_field t ^ ": " ^ get_tag_value t);
+                                Http_server.html_js_text (escaped_string_of_field t) ^ ": " ^
+                                Http_server.html_js_text (get_tag_value t));
                       ) r.result_tags;
                     Printf.bprintf buf "\\\\\')',%d);setTimeout('hideLayer()',%d);return true;\\\"  onMouseOut=\\\"hideLayer();setTimeout('hideLayer()',%d);return true;\\\" class=\\\"sr\\\"\\>\\<a href=results\\?d=%d target=\\\"$S\\\"\\>"
                         !!html_mods_js_tooltips_wait
@@ -1293,10 +1294,10 @@ let old_print_search buf o results =
                 match r.result_names with
                   [] -> ()
                 | name :: names ->
-                    Printf.bprintf buf "%s\n" (shorten name !!max_result_name_len);
+                    Printf.bprintf buf "%s\n" (html_net o (shorten name !!max_result_name_len));
                     List.iter (fun s ->
                         if use_html_mods o then Printf.bprintf buf "\\<BR\\>";
-                        Printf.bprintf buf "       %s\n" (shorten s !!max_result_name_len)
+                        Printf.bprintf buf "       %s\n" (html_net o (shorten s !!max_result_name_len))
                     ) names;
               end;
               if r.result_done then
@@ -1309,7 +1310,7 @@ let old_print_search buf o results =
                   "" -> ()
                 | comment -> begin
                       if use_html_mods o then Printf.bprintf buf "\\<BR\\>";
-                      Printf.bprintf buf "COMMENT: %s\n" comment
+                      Printf.bprintf buf "COMMENT: %s\n" (html_net o comment)
                     end;
               end;
               if o.conn_output = HTML then
@@ -1498,13 +1499,13 @@ let print_search_html buf results o search_num =
                 (string_of_int avail);
 
                 (
-                  let names = r.result_names in
+                  let names = List.map (html_net o) r.result_names in
                   let names = if r.result_done then
                       names @ ["ALREADY DOWNLOADED"] else names in
                   let names = match  r.result_comment with
                     | "" -> names
                     | comment ->
-                        names @ ["COMMENT: " ^ comment]
+                        names @ ["COMMENT: " ^ html_net o comment]
                   in
                   match names with
                     [name] -> name
@@ -1609,11 +1610,11 @@ let print_results stime buf o results =
                     else "")
 
                   ( shorten (
-                      let names = r.result_names in
+                      let names = List.map (html_net o) r.result_names in
                       let names = match  r.result_comment with
                           "" -> names
                         |  comment ->
-                            names @ ["COMMENT: " ^ comment]
+                            names @ ["COMMENT: " ^ html_net o comment]
                       in
                       match names with
                         [name] -> name
@@ -2445,7 +2446,7 @@ let print_upstats o list server =
       | Some s -> let info = server_info s in
           html_mods_table_one_row buf "upstatsTable" "upstats" [
             ("", "srh", Printf.sprintf "%d files shared on %s (%s:%s)"
-              info.G.server_published_files info.G.server_name
+              info.G.server_published_files (Http_server.html_text info.G.server_name)
               (Ip.string_of_addr info.G.server_addr)
               (string_of_int info.G.server_port)); ]
     end
@@ -2491,18 +2492,18 @@ let print_upstats o list server =
         Printf.bprintf buf "\\<tr class=\\\"dl-%d\\\"" (html_mods_cntr ());
         (if !!html_mods_use_js_tooltips then
            Printf.bprintf buf " onMouseOver=\\\"mOvr(this);setTimeout('popLayer(\\\\\'%s<br>%s%s\\\\\')',%d);setTimeout('hideLayer()',%d);return true;\\\" onMouseOut=\\\"mOut(this);hideLayer();setTimeout('hideLayer()',%d)\\\"\\>"
-            (Http_server.html_real_escaped (Filename.basename (Charset.Locale.to_utf8 impl.impl_shared_codedname)))
+            (Http_server.html_js_text (Filename.basename (Charset.Locale.to_utf8 impl.impl_shared_codedname)))
             (match impl.impl_shared_file with
                None -> "no file info"
              | Some file -> match file_magic file with | None -> "no magic"
-             | Some magic -> "File type: " ^ (Http_server.html_real_escaped magic) ^ "<br>")
+             | Some magic -> "File type: " ^ (Http_server.html_js_text magic) ^ "<br>")
             (if impl.impl_shared_servers = [] then "" else
                Printf.sprintf "<br>Published on %d %s<br>%s"
                 published (if published = 1 then "server" else "servers")
                 (let listbuf = Buffer.create 100 in
                    List.iter (fun s -> let info = server_info s in
                      Printf.bprintf listbuf "%s (%s:%s%s)<br>"
-                        info.server_name
+                        (Http_server.html_js_text info.server_name)
                         (Ip.string_of_addr info.server_addr)
                         (string_of_int info.server_port)
                         (if info.server_realport <> 0

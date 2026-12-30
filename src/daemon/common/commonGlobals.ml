@@ -110,6 +110,11 @@ let find_other_port = ref false
 
 let upnp_port_forwarding () = !!upnp_port_forwarding && Autoconf.upnp_natpmp
 
+(* text from the network shown on an interface: in HTML output, keep it
+   from producing tags (see Http_server.html_text) *)
+let html_net o s =
+  if o.conn_output = HTML then Http_server.html_text s else s
+
 let shorten str limit =
   (* TODO: we should change all strings to utf8 when
      they come into the core instead. *)

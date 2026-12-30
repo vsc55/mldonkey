@@ -62,6 +62,300 @@ let test_hmac_md5 () =
     assert (t (String.make 16 '\xAA') (String.make 50 '\xDD') "56be34521d144c88dbb8c733f0e8b3f6");
   end
 
+let test_http_origin () =
+  let module H = Http_server in
+  let t s ?allowed_hosts expected host headers =
+    test ~s:("HTTP origin: " ^ s) (fun () ->
+      assert (H.request_origin ?allowed_hosts host headers = expected)) in
+  let us = "127.0.0.1:4080" in
+  t "same Origin" H.Same_site us ["Origin", "http://127.0.0.1:4080"];
+  t "same Referer" H.Same_site us ["Referer", "http://127.0.0.1:4080/submit?q=vd"];
+  t "header case" H.Same_site "LocalHost:4080" ["REFERER", "http://localhost:4080/"];
+  t "IPv6" H.Same_site "[::1]:4080" ["Origin", "http://[::1]:4080"];
+  t "other Origin" H.Other_site us ["Origin", "http://evil.example"];
+  t "other port" H.Other_site us ["Origin", "http://127.0.0.1:8080"];
+  t "null Origin" H.Other_site us ["Origin", "null"];
+  t "Origin before Referer" H.Other_site us
+    ["Referer", "http://127.0.0.1:4080/"; "Origin", "http://evil.example"];
+  t "our address in the path" H.Other_site us
+    ["Referer", "http://evil.example/http://127.0.0.1:4080/"];
+  t "our address as user" H.Other_site us ["Referer", "http://127.0.0.1:4080@evil.example/"];
+  t "longer host name" H.Other_site us ["Referer", "http://127.0.0.1:4080.evil.example/"];
+  t "no header" H.Unknown_site us [];
+  t "empty Referer" H.Unknown_site us ["Referer", ""];
+  t "no Host" H.Unknown_site "" [];
+  t "no Host, empty Origin" H.Other_site "" ["Origin", "http:///"];
+  t "fetch same-origin" H.Same_site us ["Sec-Fetch-Site", "same-origin"];
+  t "fetch cross-site" H.Unknown_site us ["Sec-Fetch-Site", "cross-site"];
+  t "fetch same-site" H.Unknown_site us ["Sec-Fetch-Site", "same-site"];
+  t "fetch none" H.Unknown_site us ["Sec-Fetch-Site", "none"];
+  t "Origin before fetch" H.Other_site us
+    ["Sec-Fetch-Site", "same-origin"; "Origin", "http://evil.example"];
+  t "DNS rebinding" H.Other_site "evil.example:4080" ["Origin", "http://evil.example:4080"];
+  t "allowed host" H.Same_site ~allowed_hosts:["nas.example"] "nas.example"
+    ["Origin", "https://NAS.example"]
+
+let test_shell_urls () =
+  test ~s:"shell:// URLs disabled" begin fun () ->
+    let file = Filename.temp_file "mldonkey_test" "" in
+    Sys.remove file;
+    let kind = "test" in
+    CommonWeb.add_web_kind kind "test" (fun _ _ -> ());
+    let refused =
+      try
+        CommonWeb.load_url true { CommonTypes.kind = kind; period = 0; state = None;
+          url = "shell://" ^ Url.encode ("echo > " ^ Filename.quote file) };
+        false
+      with Failure _ -> true in
+    let created = Sys.file_exists file in
+    if created then Sys.remove file;
+    assert (refused && not created)
+  end;
+  test ~s:"allow_shell_urls can't be set" begin fun () ->
+    let set v =
+      try
+        CommonInteractive.set_fully_qualified_options "allow_shell_urls" v ();
+        true
+      with Failure _ -> false in
+    assert (not (set "true"));
+    assert (set "false");
+    assert (not (Options.(!!) CommonOptions.allow_shell_urls))
+  end
+
+let test_torrent_names () =
+  let open Bencode in
+  let torrent ?encoding ?(info = []) name =
+    let info = Dictionary (List.sort compare (info @
+      ["name", String name; "piece length", Int 262144L; "pieces", String (String.make 20 'x')])) in
+    info, encode (Dictionary ((match encoding with
+      | None -> []
+      | Some e -> ["encoding", String e]) @ ["info", info])) in
+  let decode ?encoding ?info name =
+    let info, s = torrent ?encoding ?info name in
+    let id, t = BTTorrent.decode_torrent s in
+    if id <> Md4.Sha1.string (encode info) then failwith "wrong info hash";
+    t in
+  let t s expected f =
+    test ~s:("torrent names: " ^ s) (fun () ->
+      let r = f () in
+      if r <> expected then failwith (sprintf "got %S, expected %S" r expected)) in
+  let name ?encoding ?(info = []) s =
+    (decode ?encoding ~info:(("length", Int 1L) :: info) s).BTTypes.torrent_name in
+  t "normal" "Some name.v1..iso" (fun () -> name "Some name.v1..iso");
+  t "parent directory" ".._.._etc_passwd" (fun () -> name "../../etc/passwd");
+  t "absolute" "_etc_passwd" (fun () -> name "/etc/passwd");
+  t "backslash" ".._x" (fun () -> name "..\\x");
+  t "only .." "__" (fun () -> name "..");
+  t "only ." "_" (fun () -> name ".");
+  t "NUL" "a_b" (fun () -> name "a\000b");
+  t "name.utf-8" ".._x" (fun () -> name ~info:["name.utf-8", String "../x"] "good");
+(* "../x" after the conversion; without iconv the name isn't converted *)
+  let utf7 = "+AC4ALgAv-x" in
+  let has_utf7 = Charset.safe_convert "UTF-7" utf7 = "../x" in
+  if not has_utf7 then pr "no iconv: names with a charset not tested";
+  t "charset" (if has_utf7 then ".._x" else utf7) (fun () -> name ~encoding:"UTF-7" utf7);
+  let files ?encoding paths =
+    try
+      let file path = Dictionary ["length", Int 1L; "path", List (List.map (fun s -> String s) path)] in
+      let t = decode ?encoding ~info:["files", List (List.map file (paths @ [["last"]]))] "dir" in
+      String.concat " " (List.map fst t.BTTypes.torrent_files)
+    with Failure _ -> "refused" in
+  t "files" "a/b c last" (fun () -> files [["a"; "b"]; ["c"]]);
+  t "files, .." "refused" (fun () -> files [["a"; ".."; "b"]]);
+  t "files, separator" "a_.._b last" (fun () -> files [["a/../b"]]);
+  t "files, charset" "a/b last" (fun () -> files ~encoding:"UTF-8" [["a"; "b"]]);
+  t "files, .. after the conversion" (if has_utf7 then "refused" else utf7 ^ " last")
+    (fun () -> files ~encoding:"UTF-7" [[utf7]])
+let test_other_host () =
+  let t expected ip =
+    test ~s:("other host: " ^ ip) (fun () ->
+      assert (Ip.other_host (Ip.of_string ip) = expected)) in
+  List.iter (t false) ["127.0.0.1"; "127.0.0.2"; "127.1.2.3"; "127.255.255.255";
+    "0.0.0.0"; "0.1.2.3"; "224.0.0.1"; "239.255.255.250"; "255.255.255.255"];
+(* private trackers of the local network are allowed *)
+  List.iter (t true) ["192.0.2.1"; "126.0.0.1"; "128.0.0.1"; "192.168.1.1"; "10.0.0.1"]
+
+let test_login () =
+  let module U = CommonUserDb in
+  let ip = Ip.of_string "192.0.2.1" and other_ip = Ip.of_string "192.0.2.2" in
+  U.user2_user_add "test_a" (Md4.Md4.string "good") ();
+  U.user2_user_add "test_b" (Md4.Md4.string "good") ();
+  let login ?(ip = ip) ?(user = "test_a") now pass =
+    match U.check_login ~now ip user pass with
+    | U.Login_accepted -> "ok"
+    | U.Login_refused -> "bad"
+    | U.Login_blocked n -> string_of_int n in
+  let t s expected f =
+    test ~s:("login: " ^ s) (fun () ->
+      let r = f () in
+      if r <> expected then failwith (sprintf "got %s, expected %s" r expected)) in
+  let bad ?ip ?user now n =
+    let l = ref [] in
+    for _i = 1 to n do l := login ?ip ?user now "wrong" :: !l done;
+    String.concat " " (List.rev !l) in
+  let t0 = 1_000_000 in
+  t "4 failures" "bad bad bad bad" (fun () -> bad t0 4);
+  t "accepted after 4 failures" "ok" (fun () -> login t0 "good");
+  t "the 5th one blocks" "bad bad bad bad 30" (fun () -> bad t0 5);
+  t "right password while blocked" "30" (fun () -> login t0 "good");
+  t "attempts don't extend it" "10" (fun () -> login (t0 + 20) "wrong");
+  t "other user, same IP" "ok" (fun () -> login ~user:"test_b" t0 "good");
+  t "same user, other IP" "ok" (fun () -> login ~ip:other_ip t0 "good");
+  t "the delay doubles" "60" (fun () -> login (t0 + 30) "wrong");
+  t "clock set back" "60" (fun () -> login (t0 - 5000) "good");
+  t "again" "120" (fun () -> login (t0 + 90) "wrong");
+  t "accepted after the delay" "ok" (fun () -> login (t0 + 210) "good");
+  t "counter back to 0" "bad" (fun () -> login (t0 + 210) "wrong");
+  t "forgotten after a while" "bad bad bad bad 30" (fun () -> bad (t0 + 5000) 5);
+  t "up to the maximum" "60 120 240 480 600 600" (fun () ->
+    let now = ref (t0 + 5030) in
+    String.concat " " (List.map (fun d ->
+      let r = login !now "wrong" in now := !now + d; r) [60; 120; 240; 480; 600; 600]));
+  t "lower maximum while blocked" "100 ok" (fun () ->
+    let max_delay = Options.(!!) CommonOptions.login_max_delay in
+    Options.(=:=) CommonOptions.login_max_delay 100;
+    let now = t0 + 5030 + 60 + 120 + 240 + 480 + 600 in
+    let a = login now "good" in
+    Options.(=:=) CommonOptions.login_max_delay 0;
+    let b = login now "good" in
+    Options.(=:=) CommonOptions.login_max_delay max_delay;
+    a ^ " " ^ b);
+  t "unknown users share few entries" "true" (fun () ->
+    for i = 1 to 600 do
+      ignore (login ~user:(sprintf "nobody%d" i) (t0 + 9000) "x")
+    done;
+    string_of_bool (Hashtbl.length U.login_failures <= 300))
+
+let test_bad_password_message () =
+  let encode version seconds =
+    let b = Buffer.create 10 in
+    GuiEncoding.to_gui (Array.make (GuiProto.to_gui_last_opcode + 1) version) b
+      (GuiProto.BadPassword seconds);
+    Buffer.contents b in
+  test ~s:"BadPassword for old GUIs" (fun () -> assert (encode 41 30 = "\047\000"));
+  test ~s:"BadPassword with seconds" (fun () -> assert (encode 42 30 = "\047\000\030\000\000\000"))
+
+let test_permissions () =
+  let open CommonTypes in
+  let open CommonFile in
+  let module U = CommonUserDb in
+  let module C = CommonComplexOptions in
+  let (!!) = Options.(!!) and (=:=) = Options.(=:=) in
+  U.user2_group_add "perm_g" false;
+  let add name default_group =
+    U.user2_user_add name (Md4.Md4.string "x") ~groups:["perm_g"] ~default_group () in
+  add "perm_owner" (Some "perm_g");
+  add "perm_member" (Some "perm_g");
+  U.user2_user_add "perm_other" (Md4.Md4.string "x") ~groups:[] ~default_group:None ();
+  let run_as ui_user args =
+    let o = { conn_output = TEXT; conn_sortvd = NotSorted; conn_filter = (fun _ -> ());
+      conn_buf = Buffer.create 100; conn_user = ui_user;
+      conn_width = 80; conn_height = 0; conn_info = None } in
+    (try
+      DriverCommands.execute_command !CommonNetwork.network_commands o
+        (List.hd args) (List.tl args)
+    with e -> Buffer.add_string o.conn_buf (Printexc2.to_string e));
+    Buffer.contents o.conn_buf in
+  let run user args = run_as (U.find_ui_user user) args in
+  let refused s = String2.contains s "You are not allowed" in
+  let t s expected f =
+    test ~s:("permissions: " ^ s) (fun () ->
+      let r = f () in
+      if r <> expected then failwith (sprintf "got %S, expected %S" r expected)) in
+  let commands = List.map (fun (name, _, _, _) -> name) !CommonNetwork.network_commands in
+  List.iter (fun cmd ->
+    t (cmd ^ " exists") "true" (fun () -> string_of_bool (List.mem cmd commands));
+    t (cmd ^ " is for admins") "true" (fun () ->
+      string_of_bool (refused (run "perm_owner" [cmd; "x"]))))
+    DriverCommands.admin_only_commands;
+  t "admins can use them" "false" (fun () -> string_of_bool (refused (run "admin" ["options"])));
+(* a download of perm_owner, that the users of perm_g can see *)
+  let ops = new_file_ops DcGlobals.network in
+  let calls = ref [] in
+  let called name _ = calls := name :: !calls in
+  ops.op_file_check <- called "check";
+  ops.op_file_debug <- (fun _ -> "debug info");
+(* enough to know that it is printed *)
+  ops.op_file_info <- (fun _ -> failwith "the file");
+  let impl = { (dummy_file_impl ()) with
+    impl_file_ops = ops;
+    impl_file_best_name = "name";
+    impl_file_owner = U.user2_user_find "perm_owner";
+    impl_file_group = Some (U.user2_group_find "perm_g") } in
+  update_file_num impl;
+  let file = as_file impl in
+  let num = string_of_int impl.impl_file_num in
+  let old_files = !!C.files in
+  C.files =:= file :: old_files;
+  let all_users f =
+    String.concat " " (List.map f ["perm_other"; "perm_member"; "perm_owner"; "admin"]) in
+  let count name user args =
+    calls := [];
+    ignore (run user args);
+    string_of_int (List.length (List.filter ((=) name) !calls)) in
+  t "rename" "name name perm_owner admin" (fun () -> all_users (fun user ->
+    ignore (run user ["rename"; num; user]);
+    file_best_name file));
+  t "rename says why" "true" (fun () ->
+    string_of_bool (refused (run "perm_other" ["rename"; num; "x"])));
+  t "priority" "0 0 5 5" (fun () -> all_users (fun user ->
+    ignore (run user ["priority"; "=5"; num]);
+    let p = file_priority file in
+    set_file_priority file 0;
+    string_of_int p));
+  t "verify_chunks" "0 0 1 1" (fun () ->
+    all_users (fun user -> count "check" user ["verify_chunks"; num]));
+  t "verify_chunks all" "0 0 1 1" (fun () ->
+    all_users (fun user -> count "check" user ["verify_chunks"; "all"]));
+  t "preview" "true" (fun () ->
+    string_of_bool (refused (run "perm_other" ["preview"; num])));
+  t "debug_file" "false true true true" (fun () -> all_users (fun user ->
+    string_of_bool (String2.contains (run user ["debug_file"; num]) "debug info")));
+  t "merge" "true true" (fun () -> String.concat " " (List.map (fun user ->
+    string_of_bool (refused (run user ["merge"; num; num]))) ["perm_other"; "perm_member"]));
+  t "set_subfile_prio" "true true" (fun () -> String.concat " " (List.map (fun user ->
+    string_of_bool (refused (run user ["set_subfile_prio"; num; "0"; "0"])))
+    ["perm_other"; "perm_member"]));
+  t "cancel" "false false true true" (fun () -> all_users (fun user ->
+    let r = String2.contains (run user ["cancel"; num]) "the file" in
+    ignore (run user ["confirm"; "no"]);
+    string_of_bool r));
+  t "cancel of another user" "false true" (fun () ->
+    ignore (run "perm_owner" ["cancel"; num]);
+    let shown user = string_of_bool (String2.contains (run user ["confirm"; "what"]) "the file") in
+    let other = shown "admin" in
+    ignore (run "perm_other" ["confirm"; "no"]);
+    let own = shown "perm_owner" in
+    ignore (run "perm_owner" ["confirm"; "no"]);
+    other ^ " " ^ own);
+  C.files =:= old_files;
+  let old_done = !!C.done_files in
+  C.done_files =:= file :: old_done;
+  t "vd of a finished file" "false true true true" (fun () -> all_users (fun user ->
+    string_of_bool (String2.contains (run user ["vd"; num]) "the file")));
+  C.done_files =:= old_done;
+  t "usercommit" "a/b a/b a/b a/b" (fun () ->
+    String.concat " " (List.map (fun dir ->
+      ignore (run "perm_owner" ["usercommit"; "perm_owner"; dir]);
+      U.user2_user_commit_dir "perm_owner") ["a/b"; "../x"; "a/../../x"; "..\\x"]));
+  t "usercommit of another user" "" (fun () ->
+    ignore (run "perm_owner" ["usercommit"; "perm_other"; "a"]);
+    U.user2_user_commit_dir "perm_other");
+  t "useradd of a removed user" "false" (fun () ->
+    U.user2_user_add "perm_gone" (Md4.Md4.string "x") ~groups:[] ~default_group:None ();
+    let gone = U.find_ui_user "perm_gone" in
+    U.user2_user_remove "perm_gone";
+    ignore (run_as gone ["useradd"; "perm_gone"; "x"]);
+    string_of_bool (U.user2_user_exists "perm_gone"));
+  t "torrent from a local file" "true" (fun () ->
+    let name = Filename.temp_file "mldonkey_test" ".torrent" in
+    let r = run "perm_other" ["dllink"; name] in
+    Sys.remove name;
+    string_of_bool (String2.contains r "not allowed"));
+  t "server links" "true" (fun () ->
+    string_of_bool (String2.contains
+      (run "perm_other" ["dllink"; "ed2k://|server|192.0.2.1|4661|/"]) "not allowed"))
+
 let () =
 (*   let _ = Ip.addr_of_string "dchub://83.102.255.226" in *)
 (*   let _ = Url.of_string "/submit?q=dcn+dchub://example.com+411" in *)
@@ -69,5 +363,12 @@ let () =
   test_shorten ();
   test_dc_parse ();
   test_hmac_md5 ();
+  test_http_origin ();
+  test_shell_urls ();
+  test_permissions ();
+  test_torrent_names ();
+  test_other_host ();
+  test_login ();
+  test_bad_password_message ();
   pr "Tests finished";
   ()

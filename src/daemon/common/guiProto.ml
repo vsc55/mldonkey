@@ -31,7 +31,7 @@ let gui_extension_poll = 1
   
 let to_gui_last_opcode = 59
 let from_gui_last_opcode = 68
-let best_gui_version = 41
+let best_gui_version = 42
   
 (* I will try to report all changes to the protocol here: send me patches
 if I don't !
@@ -65,6 +65,13 @@ Version 32:
 
 Version 33:
   CORE -> GUI: message 15 [CLIENT_INFO] encoding and decoding of the field client_release 
+
+Version 42:
+  Core -> GUI: message 47 [BAD_PASSWORD]
+    New field (int32): 0 if the login or password is wrong, otherwise the number
+    of seconds during which logins are refused after too many failures, even
+    with the right password. For protocols < 42 the message is still empty, and
+    a message 19 [CONSOLE] with a text is sent before it in the second case.
 
   *)
   
@@ -225,7 +232,7 @@ type to_gui =
 (* New message for protocol 6 *)
 | Add_plugin_option of string * Options.option_info
 
-| BadPassword
+| BadPassword of int (* seconds until logins are possible again, or 0 *)
 | CleanTables of (* clients *) int list * (* servers *) int list
 | Uploaders of int list
 | Pending of int list
@@ -373,7 +380,7 @@ let string_of_to_gui t =
 (* New message for protocol 6 *)
   | Add_plugin_option _ -> "Add_plugin_option"
   
-  | BadPassword -> "BadPassword"
+  | BadPassword _ -> "BadPassword"
       
   | CleanTables _ -> "CleanTables"
   | Uploaders _ -> "Uploaders"

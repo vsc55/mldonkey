@@ -315,7 +315,11 @@ Use '$rhelp command$n' or '$r? command$n' for help on a command.
           | [s1] -> (admin_user ()).CommonTypes.user_name, s1
           | user :: pass :: _ -> user, pass
         in
-        if valid_password user pass then begin
+        let from_ip = match o.conn_info with
+            Some (_, (ip, _)) -> ip
+          | None -> Ip.null in
+        match check_login from_ip user pass with
+        | Login_accepted ->
             auth := true;
             o.conn_user <- find_ui_user user;
             if not !verbose_no_login then lprintf_nl "Authenticated user: %s" user;
@@ -323,10 +327,12 @@ Use '$rhelp command$n' or '$r? command$n' for help on a command.
             Buffer.add_string buf M.full_access;
             (match DriverInteractive.real_startup_message () with
                Some s -> Buffer.add_string buf ("\n" ^ s);
-             | None -> ());
-          end else
-        let module M = CommonMessages in
-        Buffer.add_string buf M.bad_login
+             | None -> ())
+        | Login_refused ->
+            let module M = CommonMessages in
+            Buffer.add_string buf M.bad_login
+        | Login_blocked seconds ->
+            Buffer.add_string buf (login_blocked_message seconds)
       else
       if !auth then
         DriverCommands.execute_command
@@ -755,7 +761,10 @@ let ext_to_mime_type ext =
 let default_charset = "charset=UTF-8"
 
 let get_theme_page page =
-        let theme = Filename.concat html_themes_dir !!html_mods_theme in
+        (* a theme is a directory of html_themes_dir, nothing outside it *)
+        let name = Filename.basename !!html_mods_theme in
+        let name = if name = Filename.parent_dir_name then "" else name in
+        let theme = Filename.concat html_themes_dir name in
         let fname = Filename.concat theme page in fname
 
 let theme_page_exists page =
@@ -921,7 +930,10 @@ let send_preview r file fd size filename exten =
   http_add_bin_stream_header r (extension_to_file_ext exten);
 
   add_reply_header r "Content-Disposition"
-  (Printf.sprintf "inline;filename=\"%s\"" (Filename.basename filename)); 
+  (Printf.sprintf "inline;filename=\"%s\""
+     (* the name may come from the network: it must not end the quoted value *)
+     (String.map (fun c -> if c = '"' || c = '\\' then '_' else c)
+        (Filename.basename filename)));
   let s = Bytes.create 200000 in
   set_max_output_buffer r.sock (Bytes.length s);
   set_rtimeout r.sock 10000.;
@@ -945,10 +957,60 @@ let send_preview r file fd size filename exten =
   r.reply_stream <- Some (stream_file file (ref begin_pos))
 
 
+(* requests that only read: they do nothing even if another site sends them.
+   The actions of the interface all have arguments *)
+let http_request_harmless r =
+  (r.request = "GET" || r.request = "HEAD") &&
+  (match Filename.basename r.get_url.Url.short_file, r.get_url.Url.args with
+   | _, [] -> true
+   | ("preview_download" | "preview_upload"), _ -> true  (* external players *)
+   | "submit", ["q", "rss"] -> true                      (* feed readers *)
+   | _ -> false)
+
+(* a request that may come from another site (CSRF): show what it does, and
+   let the user send it again from our own page *)
+let http_confirm_page r =
+  let args = r.get_url.Url.args in
+  Printf.sprintf
+"<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01 Transitional//EN\">
+<html><head><title>MLDonkey: confirm</title></head><body>
+<p>This request does not come from the web interface of MLDonkey:</p>
+<pre>%s</pre>
+<p>If you did not ask for it, close this page.</p>
+<p><a href=\"?%s\">Do it</a></p>
+</body></html>
+"
+    (String.concat "\n" (List.map (fun (name, value) ->
+         html_escaped (Http_server.html_text (name ^ " = " ^ value))) args))
+    (String.concat "&amp;" (List.map (fun (name, value) ->
+         Url.encode name ^ "=" ^ Url.encode value) args))
+
 let http_handler o t r =
   CommonInteractive.display_vd := false;
   CommonInteractive.display_bw_stats := false;
   clear_page buf;
+  (* the pages must not be shown in a frame of another site (clickjacking) *)
+  add_reply_header r "X-Frame-Options" "SAMEORIGIN";
+  let origin = Http_server.request_origin ~allowed_hosts:!!http_allowed_hosts
+      r.options.host r.headers in
+  if origin = Http_server.Unknown_site && !!http_check_origin
+    && not (http_request_harmless r) then begin
+      lprintf_nl "HTTP request from %s without Origin or Referer, not done: %s"
+        (Ip.to_string (peer_ip t)) (String.escaped r.get_url.Url.short_file);
+      r.reply_head <- "403 Forbidden";
+      http_add_html_header r;
+      let msg = http_confirm_page r in
+      r.reply_content <- if !!html_use_gzip then Zlib2.gzip_string msg else msg
+    end
+  else if origin = Http_server.Other_site then begin
+      lprintf_nl "refused HTTP request from %s: foreign Host, Origin or Referer (Host: %s)"
+        (Ip.to_string (peer_ip t)) (String.escaped r.options.host);
+      let msg = "Forbidden: request from another site or for an unknown host name (see http_allowed_hosts)\n" in
+      r.reply_head <- "403 Forbidden";
+      http_add_text_header r TEXTS;
+      r.reply_content <- if !!html_use_gzip then Zlib2.gzip_string msg else msg
+    end
+  else
   let short_file =
     let file = r.get_url.Url.short_file in
     match !!http_root_url with
@@ -970,7 +1032,21 @@ let http_handler o t r =
          if Buffer.contents b <> "" then Printf.sprintf "(%s)" (Buffer.contents b) else "");
 
   let user = if r.options.login = "" then (admin_user ()).CommonTypes.user_name else r.options.login in
-  if not (valid_password user r.options.passwd) || (short_file = `File "logout") then begin
+  (* a browser sends no credentials at first: only count the attempts with *)
+  let login =
+    if r.options.login = "" && r.options.passwd = "" then
+      (if valid_password user "" then Login_accepted else Login_refused)
+    else check_login (peer_ip t) user r.options.passwd in
+  match login with
+  | Login_blocked seconds ->
+      clear_page buf;
+      r.reply_head <- "429 Too Many Requests";
+      http_add_text_header r TEXTS;
+      add_reply_header r "Retry-After" (string_of_int seconds);
+      let msg = login_blocked_message seconds ^ "\n" in
+      r.reply_content <- if !!html_use_gzip then Zlib2.gzip_string msg else msg
+  | Login_accepted | Login_refused ->
+  if login = Login_refused || (short_file = `File "logout") then begin
       clear_page buf;
       http_file_type := HTM;
       let _, error_text_long, head = Http_server.error_page Unauthorized (TcpBufferedSocket.my_ip r.sock) !!http_port in
@@ -1044,7 +1120,8 @@ let http_handler o t r =
 
 (* downloads *)
               Printf.bprintf buf "<p align=\"left\"><small>";
-              let mfiles = List2.tail_map file_info !!files in
+              let mfiles = List2.tail_map file_info
+                  (user2_filter_files !!files o.conn_user.ui_user) in
               List.iter (fun file ->
                   Printf.bprintf buf  "<a href=\"wap.wml?%s=%d\">%s</a> <a href=\"wap.wml?VDC=%d\">C</a> [%-5d] %5.1f %s %s/%s <br />" 
                     (if downloading file then "VDP" else "VDR" ) 
@@ -1053,7 +1130,7 @@ let http_handler o t r =
                     (file.file_num) 
                     (file.file_num) 
                     (file.file_download_rate /. 1024.)
-                    (short_name file) 
+                    (html_escaped (Http_server.html_text (short_name file)))
                     (print_human_readable file (file.file_size -- file.file_downloaded)) 
                     (print_human_readable file file.file_size);
               ) mfiles;
@@ -1294,7 +1371,8 @@ let http_handler o t r =
                         Gettext.buftext buf M.download_started num
                       with  e ->
                           Printf.bprintf buf "Error %s with %s<br>"
-                            (Printexc2.to_string e) value;
+                            (html_escaped (Http_server.html_text (Printexc2.to_string e)))
+                            (html_escaped (Http_server.html_text value));
                     end
                 | _ -> ()
             ) r.get_url.Url.args;
@@ -1455,6 +1533,10 @@ let http_handler o t r =
                 ["q", file_num] ->
                   let file_num = int_of_string file_num in
                   let file = file_find file_num in
+                  (* only the files this user can see *)
+                  if not (user2_can_view_file o.conn_user.ui_user
+                            (file_owner file) (file_group file)) then
+                    raise Not_found;
                   let fd = file_fd file in
                   let size = file_size file in
                   let filename = file_best_name file in
@@ -1474,6 +1556,9 @@ let http_handler o t r =
               match r.get_url.Url.args with
                 ["q", file_num] ->
                   let file_num = int_of_string file_num in
+                  (* the same users that can list the shared files *)
+                  if not (user2_can_view_uploads o.conn_user.ui_user) then
+                    raise Not_found;
                   let file = shared_find file_num in
                   let impl = as_shared_impl file in
                   let info = shared_info file in

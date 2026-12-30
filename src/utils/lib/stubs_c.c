@@ -97,7 +97,9 @@ value ml_remove_fd_from_event_set(value task_v)
 
 #include <sys/poll.h>
 
-static value* pfds = NULL;
+/* the position in fdlist of each entry of ufds: values must not be kept
+   across the blocking section, the GC can move them (signal handlers) */
+static int* pidx = NULL;
 static struct pollfd* ufds = NULL;
 static int ufds_size = 0;
 
@@ -107,19 +109,20 @@ static void grow_poll_tables(void)
 {
   int new_size = ufds_size ? ufds_size * 2 : 64;
   struct pollfd* new_ufds;
-  value* new_pfds;
+  int* new_pidx;
 
   new_ufds = (struct pollfd*) realloc (ufds, sizeof(struct pollfd) * new_size);
   if (new_ufds == NULL) caml_raise_out_of_memory();
   ufds = new_ufds;
-  new_pfds = (value*) realloc (pfds, sizeof(value) * new_size);
-  if (new_pfds == NULL) caml_raise_out_of_memory();
-  pfds = new_pfds;
+  new_pidx = (int*) realloc (pidx, sizeof(int) * new_size);
+  if (new_pidx == NULL) caml_raise_out_of_memory();
+  pidx = new_pidx;
   ufds_size = new_size;
 }
 
 value try_poll(value fdlist, value timeout) /* ML */
 {
+  CAMLparam2(fdlist, timeout);
   int tm = (int)(1e3 * (double)Double_val(timeout));
   int nfds = 0;
   int retcode;
@@ -129,8 +132,9 @@ value try_poll(value fdlist, value timeout) /* ML */
   int must_read;
   int must_write;
   int pos;
+  int index;
   
-  for (l = fdlist; l != Val_int(0); l = Field(l, 1)) {
+  for (l = fdlist, index = 0; l != Val_int(0); l = Field(l, 1), index++) {
     value v = Field(l,0);
     if(Field(v, FD_TASK_CLOSED) == Val_false){
       
@@ -147,7 +151,7 @@ value try_poll(value fdlist, value timeout) /* ML */
         ufds[nfds].events = (must_read? POLLIN : 0) | (must_write ? POLLOUT:0);
         ufds[nfds].revents = 0;
 /*        printf("SETTING %d TO %d\n", fd, nfds); */
-        pfds[nfds] = v;
+        pidx[nfds] = index;
         nfds++;
       } // else ;
     }
@@ -160,9 +164,12 @@ value try_poll(value fdlist, value timeout) /* ML */
     uerror("poll", Nothing);
   }
   if(retcode > 0){
+    l = fdlist; index = 0;
     for(pos=0; pos<nfds && retcode > 0; pos++){
+      /* find this entry in fdlist again */
+      while (index < pidx[pos]) { l = Field(l, 1); index++; }
       if (ufds[pos].revents){
-        value v = pfds[pos];
+        value v = Field(l, 0);
 /*        int fd = Socket_val(Field(v,FD_TASK_FD)); */
 /*        printf("TESTING %d AT %d\n", fd, pos); */
 /*        fprintf(stderr, "FOR FD in POLL %d[%d]\n", fd, ufds[pos].revents); */
@@ -176,7 +183,7 @@ value try_poll(value fdlist, value timeout) /* ML */
       }
     }
   }
-  return Val_unit;
+  CAMLreturn(Val_unit);
 }
 
 #endif /* defined(HAVE_POLL) && defined(HAVE_SYS_POLL_H) && !defined(__MINGW32__) */
@@ -184,6 +191,8 @@ value try_poll(value fdlist, value timeout) /* ML */
 
 value try_select(value fdlist, value timeout) /* ML */
 {
+  /* fdlist is used again after the blocking section */
+  CAMLparam2(fdlist, timeout);
   fd_set read, write, except;
   double tm;
   struct timeval tv;
@@ -244,7 +253,7 @@ value try_select(value fdlist, value timeout) /* ML */
       Field(v,FD_TASK_FLAGS) = flags;
     }
   }
-  return Val_unit;
+  CAMLreturn(Val_unit);
 }
 
 
@@ -847,8 +856,9 @@ value ml_ip_job_start(value job_v)
 {
   if (caml_string_length(Field(job_v, 0)) >= JOB_HOSTNAME_SIZE)
   {
-    // hostname too long - fail immediately
-    job_result = 1;
+    // hostname too long - fail immediately (0: error, not the addresses
+    // of the previous job)
+    job_result = 0;
     ip_job_done = 1;
     return Val_unit;
   }

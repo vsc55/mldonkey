@@ -237,6 +237,9 @@ let file_group file =
 let user2_allow_file_admin file user =
   user2_is_admin user || file_owner file = user
 
+let user2_allow_file_view file user =
+  user2_can_view_file user (file_owner file) (file_group file)
+
 let file_pause (file : file) user =
   if user2_allow_file_admin file user then
   let file = as_file_impl file in
@@ -280,7 +283,7 @@ let set_file_group file group =
 
 let user2_filter_files files gui_user =
   let newlist = List.filter
-    (fun file -> user2_can_view_file gui_user (file_owner file) (file_group file)) files in
+    (fun file -> user2_allow_file_view file gui_user) files in
   newlist
 
 let file_state file =
@@ -419,7 +422,7 @@ let default_file_print_sources file o =
 
         html_mods_td buf [
           ("", "sr br ar", Printf.sprintf "%d" (client_num c));
-          ("", "sr br", cinfo.GuiTypes.client_name);
+          ("", "sr br", Http_server.html_text cinfo.GuiTypes.client_name);
           ("", "sr br", addr);
           (GuiTypes.client_software cinfo.GuiTypes.client_software cinfo.GuiTypes.client_os,
            "sr br", GuiTypes.client_software_short cinfo.GuiTypes.client_software cinfo.GuiTypes.client_os);

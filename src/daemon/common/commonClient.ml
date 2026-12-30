@@ -438,7 +438,7 @@ let client_print_html c o =
         ("", "sr", (match info.G.client_kind with
           Indirect_location (_ , _, _, _) -> Printf.sprintf "I"
         | Known_location (ip, port) -> Printf.sprintf "D") );
-        (String.escaped info.G.client_name, "sr", client_short_name info.G.client_name); ]
+        (info.G.client_name, "sr", Http_server.html_text (client_short_name info.G.client_name)); ]
 
 let client_print c o =
   let impl = as_client_impl c in
@@ -452,7 +452,7 @@ let client_print c o =
         ("", "sr", n.network_name);
         ("", "sr", ips);
         ] @ (if Geoip.active () then [(cn, "sr", CommonPictures.flag_html cc)] else []) @ [
-        (String.escaped info.G.client_name, "sr", client_short_name info.G.client_name); ]);
+        (info.G.client_name, "sr", Http_server.html_text (client_short_name info.G.client_name)); ]);
     end
   else begin
       Printf.bprintf buf "[%s%6d] Name  : %-27s Rating  : %-10d  IP   : %-20s"

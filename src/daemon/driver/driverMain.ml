@@ -191,6 +191,7 @@ while (my $uri = shift @ARGV) {
                 my $req = HTTP::Request->new(
                         GET => \"$vars{'HTTPURL'}/submit?q=dllink+$uri\"
                 );
+                $req->referer(\"$vars{'HTTPURL'}/\");
                 if (($vars{'HTTPUSER'}) && ($vars{'HTTPPASS'})) {
                         $req->authorization_basic($vars{'HTTPUSER'},
                                 $vars{'HTTPPASS'});

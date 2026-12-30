@@ -441,7 +441,7 @@ let value_reader gui t =
     | Shared_file_upload (num,size,requests) ->
         gui#tab_uploads#h_shared_file_upload num size requests
     | Shared_file_unshared _ ->  ()
-    | BadPassword -> 
+    | BadPassword _ -> 
         GToolbox.message_box 
           ~title:(M.pW_wt_bad_password)
           (M.pW_lb_bad_password)

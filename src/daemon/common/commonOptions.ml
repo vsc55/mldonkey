@@ -507,6 +507,26 @@ let http_root_url = define_expert_option current_section ["http_root_url"]
   "Root url for the http interface (makes http proxy setup in front of mldonkey easier)"
   string_option "/"
 
+let http_allowed_hosts = define_expert_option current_section ["http_allowed_hosts"]
+  "Host names (as in the browser's address bar, without port) accepted by the
+  http interface, besides IP addresses, localhost and this computer's name.
+  Other names are refused, to protect against DNS rebinding"
+    string_list_option []
+
+let http_check_origin = define_expert_option current_section ["http_check_origin"]
+  "Ask for a confirmation before the actions of the http interface when the
+  request has no Origin or Referer header, as another site's page may have sent
+  it. Scripts should send a Referer header with the address of the interface
+  (curl -e http://127.0.0.1:4080/ ...) rather than disable this"
+    bool_option true
+
+let login_max_delay = define_expert_option current_section ["login_max_delay"]
+  "After 5 failed logins of a user from the same IP address, the logins of that
+  user from there are refused for 30 seconds, and twice as long after each new
+  failure, up to this number of seconds. 0 disables this protection against
+  password guessing"
+    int_option 600
+
 let http_bind_addr = define_expert_option current_section ["http_bind_addr"]
   ~restart: true
   "The IP address used to bind the http server"
@@ -1420,6 +1440,19 @@ let allow_any_command = define_option current_section ["allow_any_command"]
   "Allow you to use any command with ! in the interface instead of only the
   ones in allowed_commands"
     bool_option false
+
+let allow_shell_urls = define_expert_option current_section ["allow_shell_urls"]
+  "Allow shell://<command> URLs in web_infos and RSS feeds: the command is run
+  by the core. This option can only be changed in downloads.ini, while the
+  core is not running"
+    bool_option false
+
+(* options that can't be changed from the interfaces: with them, access to an
+   interface would be enough to run commands *)
+let check_option_can_be_set name =
+  if name = "allow_shell_urls" then
+    failwith (Printf.sprintf
+      "option %s can only be changed in downloads.ini, while the core is not running" name)
 
 let allow_browse_share = define_option current_section ["allow_browse_share"]
   "Allow others to browse our share list (0: none, 1: friends only, 2: everyone"

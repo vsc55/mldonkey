@@ -51,6 +51,9 @@ type request = {
         returning [false] will block connection to the given ip
         and HTTP request will fail with `Block error *)
     req_filter_ip : (Ip.t -> bool);
+    (** maximum size of the content (after gzip decompression), the request
+        fails beyond it *)
+    req_max_size : int;
   }
 
 type content_handler = 

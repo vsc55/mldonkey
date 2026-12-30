@@ -630,6 +630,8 @@ let current_files = ref []
 module Publish (M : sig
       type t
       val item_name : string
+      (* approximate size of an item, in bytes *)
+      val size : t -> int
     end) = struct
 
     type publish = {
@@ -648,7 +650,13 @@ module Publish (M : sig
     let max_soft_stored_files = 1000
     let max_hard_stored_files = 2000
 
+    (* any peer can publish (and spoof its address): keep items small, so
+       they can't fill the memory, and a search reply can't be much larger
+       than the request (amplification) *)
+    let max_item_size = 1024
+
     let publish md4 r_md4 r_tags =
+      if M.size r_tags <= max_item_size then
       let key = (md4, r_md4) in
       try
         let p = Hashtbl.find keyword_to_files_table key in
@@ -713,11 +721,17 @@ module Publish (M : sig
 module PublishedKeywords = Publish(struct
       type t = Md4.t * tag list
       let item_name = "Keywords"
+      let size (_, tags) =
+        List.fold_left (fun n t ->
+            n + 8 + (match t.tag_value with
+                String s -> String.length s
+              | _ -> 8)) 16 tags
     end)
 
 module PublishedFiles = Publish(struct
       type t = peer
       let item_name = "Files"
+      let size _ = 0
     end)
 
 let remove_current_file file =
@@ -1223,6 +1237,8 @@ let udp_client_handler t p =
       ) files
 
   | OvernetGetSearchResults (md4, kind, min, max) ->
+      (* the sender address can be spoofed: limit the size of the reply *)
+      let max = if max > min + 20 then min + 20 else max in
       begin
         match kind with
           Search_for_file ->

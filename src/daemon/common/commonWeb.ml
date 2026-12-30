@@ -195,8 +195,11 @@ let mldonkey_wget_shell w f =
     (f filename : unit)
       
 let mldonkey_wget w f =
-  if Str.string_match (Str.regexp "shell://") w.url 0 then
+  if Str.string_match (Str.regexp "shell://") w.url 0 then begin
+    if not !!allow_shell_urls then
+      failwith "shell:// URLs are disabled (see allow_shell_urls in downloads.ini)";
     mldonkey_wget_shell w f
+  end
   else
     mldonkey_wget_url w f
       

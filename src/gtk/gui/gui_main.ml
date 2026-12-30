@@ -444,7 +444,7 @@ let value_reader gui t =
            ignore (canon_client gui c) ;
          with _ -> ()
         )
-(* A VOIR : Ca sert à quoi le bouzin ci-dessous ?
+(* A VOIR : Ca sert ï¿½ quoi le bouzin ci-dessous ?
 ben, ca sert a mettre a jour la liste des locations affichees pour un
 fichier selectionne. Si ca marche toujours dans ton interface, pas de
   probleme ...
@@ -505,7 +505,7 @@ fichier selectionne. Si ca marche toujours dans ton interface, pas de
     | Shared_file_upload (num,size,requests) ->
         gui#tab_uploads#h_shared_file_upload num size requests
     | Shared_file_unshared _ ->  ()
-    | BadPassword -> 
+    | BadPassword _ -> 
         GToolbox.message_box ~title: "Bad Password" 
         "Authorization Failed\nPlease, open the File->Settings menu and
           enter a valid password"

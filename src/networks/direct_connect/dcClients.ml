@@ -833,11 +833,14 @@ let rec client_reader c t sock =
             let filelist_name = Filename.concat filelist_directory (
               (match c.client_user with
               | Some u -> 
+                (* the nick comes from the hub: keep the file in filelist_directory *)
+                let nick = String.map (fun c ->
+                    match c with '/' | '\\' | ':' | '\000' -> '_' | c -> c) u.user_nick in
                 (match c.client_supports with
                 | Some c_supports ->
-                    if c_supports.xmlbzlist then u.user_nick ^ mylistxmlbz2_ext
-                    else u.user_nick ^ mylist_ext
-                | None -> u.user_nick ^ mylist_ext )
+                    if c_supports.xmlbzlist then nick ^ mylistxmlbz2_ext
+                    else nick ^ mylist_ext
+                | None -> nick ^ mylist_ext )
               | None -> failwith "No User" )
             ) in
             if !verbose_msg_clients || !verbose_download then 
@@ -1318,6 +1321,9 @@ let client_downloaded c sock nread = (* TODO check tth while loading, abort if e
     (match c.client_state with
     | DcDownload file ->
         let b = TcpBufferedSocket.buf sock in
+        (* bytes left before the end of the file *)
+        let file_left () =
+          Int64.to_int (max Int64.zero (file_size file -- c.client_pos)) in
         let downloaded =
           if c.client_preread_bytes_left > 0 then begin                (* if precheck not yet done *)
             let check_bytes = min nread c.client_preread_bytes_left in (* which is smaller... *) 
@@ -1329,10 +1335,12 @@ let client_downloaded c sock nread = (* TODO check tth while loading, abort if e
               c.client_preread_bytes_left <- c.client_preread_bytes_left - check_bytes;
               if c.client_preread_bytes_left = 0 then begin            (* if checked all preread bytes *)
                 let downloaded = b.len - check_bytes in
+                (* never write past the end of the file *)
+                let downloaded = min downloaded (file_left ()) in
                 if downloaded > 0 then begin                           (* check if buffer has bytes to write to file *) 
                   Unix32.write_bytes (file_fd file) c.client_pos b.buf (b.pos+check_bytes) downloaded
                 end;
-                Int64.of_int downloaded           
+                Int64.of_int (max downloaded 0)
               end else Int64.zero
             end else begin                                             (* if file check failed *)
               if !verbose_download then 
@@ -1342,8 +1350,11 @@ let client_downloaded c sock nread = (* TODO check tth while loading, abort if e
               Int64.zero
             end
           end else begin (* precheck done, normal flow *)
-        Unix32.write_bytes (file_fd file) c.client_pos b.buf b.pos b.len;
-            Int64.of_int b.len
+            (* never write past the end of the file *)
+            let len = min b.len (file_left ()) in
+            if len > 0 then
+              Unix32.write_bytes (file_fd file) c.client_pos b.buf b.pos len;
+            Int64.of_int (max len 0)
           end
           in
         c.client_pos <- c.client_pos ++ downloaded;
@@ -1369,8 +1380,10 @@ let client_downloaded c sock nread = (* TODO check tth while loading, abort if e
           
     | DcDownloadList filelist_fd ->                   (* downloading file list *)
         let b = TcpBufferedSocket.buf sock in        
-        let len = Int64.of_int b.len in
-        Unix32.write_bytes filelist_fd c.client_pos b.buf b.pos b.len;
+        (* no more than the announced length *)
+        let len = min (Int64.of_int b.len) c.client_receiving in
+        if len <= Int64.zero then failwith "Unexpected filelist data";
+        Unix32.write_bytes filelist_fd c.client_pos b.buf b.pos (Int64.to_int len);
         c.client_pos <- c.client_pos ++ len;
         (match c.client_user with
         | Some u -> u.user_downloaded <- u.user_downloaded ++ len

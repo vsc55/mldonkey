@@ -231,7 +231,9 @@ QAnd (QHasMinVal (CommonUploads.filesize_field, n),q)
       let index = t.Push.index in
       let ip = t.Push.ip in
       let port = t.Push.port in
-      GnutellaClients.push_connection uid index ip port
+      (* only pushes for us, and not to local addresses *)
+      if Md4.equal uid !!client_uid && Ip.usable ip then
+        GnutellaClients.push_connection uid index ip port
   
   | QueryReplyReq t ->
 (*      lprintf "REPLY TO QUERY\n";*)

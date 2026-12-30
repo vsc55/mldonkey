@@ -481,7 +481,7 @@ let _ =
           ("", "srb ar", Printf.sprintf "%d" (client_num cc));
           ((string_of_connection_state (client_state cc)), "sr",
             (short_string_of_connection_state (client_state cc)));
-          ("", "sr", cinfo.GuiTypes.client_name);
+          ("", "sr", Http_server.html_text cinfo.GuiTypes.client_name);
           ("", "sr", "gN"); (* cinfo.GuiTypes.client_software *)
           ("", "sr", ""); (* cinfo.GuiTypes.client_release *)
           ] @

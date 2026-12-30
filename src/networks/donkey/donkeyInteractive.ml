@@ -643,6 +643,17 @@ let parse_donkey_url url user group =
 
   | _ -> "", false
 
+let parse_donkey_url url user group =
+  let is_server_link =
+    match String2.split url '|' with
+    | "ed2k://" :: ("server" | "serverlist") :: _
+    | ("server" | "serverlist") :: _ -> true
+    | _ -> false in
+  if is_server_link && not (CommonUserDb.user2_is_admin user) then
+    _s "You are not allowed to add servers", false
+  else
+    parse_donkey_url url user group
+
 let ip_of_server_cid s =
   match s.server_cid with
     None -> Ip.null
@@ -774,7 +785,8 @@ let commands = [
         List.iter (fun arg ->
             let num = int_of_string arg in
             List.iter (fun file ->
-                if file_num file = num then begin
+                if file_num file = num &&
+                  user2_allow_file_admin (as_file file) o.conn_user.ui_user then begin
                     match file.file_swarmer with
                       None -> ()
                     | Some swarmer ->
@@ -1345,7 +1357,9 @@ let _ =
         tr ();
         html_mods_td buf [
           ("Comment", "sr br", Printf.sprintf "Comment %d" !cntr);
-          ("User rating and comment", "sr", Printf.sprintf "Rating(%d): %s (%s/%s)" r (Charset.Locale.to_utf8 c) n (Ip.to_string ip));
+          ("User rating and comment", "sr", Printf.sprintf "Rating(%d): %s (%s/%s)" r
+            (Http_server.html_text (Charset.Locale.to_utf8 c)) (Http_server.html_text n)
+            (Ip.to_string ip));
         ];
       ) file.file_comments;
 
@@ -1366,6 +1380,8 @@ let _ =
       tr ();
       let optionlist = ref "" in
       List.iter (fun name ->
+          (* names proposed by the sources *)
+          let name = Http_server.html_text name in
           optionlist := !optionlist ^ Printf.sprintf "\\<option value=\\\"%s\\\"\\>%s\n" name name;
       ) file.file_file.impl_file_filenames;
 
@@ -1818,7 +1834,7 @@ let _ =
                     html_mods_td buf ([
                       (string_of_connection_state (client_state c), "sr",
                         short_string_of_connection_state (client_state c));
-                      (Md4.to_string c.client_md4, "sr", client_short_name c.client_name);
+                      (Md4.to_string c.client_md4, "sr", Http_server.html_text (client_short_name c.client_name));
                       ("", "sr", brand_to_string_short c.client_brand);
                       ("", "sr", c.client_emule_proto.emule_release);
                       ] @

@@ -52,6 +52,10 @@ module Udp = DonkeyProtoUdp
 (* Lifetime of a socket after sending interesting messages *)
 let active_lifetime = 1200.
 
+(* largest compressed part accepted, before and after decompression (the
+   blocks we request are at most 180 KB) *)
+let max_compressed_part = 1024 * 1024
+
 
 (*************************************************************************)
 (*              adding a source to the source-management                 *)
@@ -1597,6 +1601,12 @@ is checked for the file.
       in
       comp.comp_blocs <- t.Q.bloc :: comp.comp_blocs;
       comp.comp_len <- comp.comp_len + String.length t.Q.bloc;
+      (* blocks requested are at most 180 KB: don't buffer whatever is sent *)
+      if comp.comp_total > max_compressed_part || comp.comp_len > comp.comp_total then begin
+          c.client_comp <- None;
+          disconnect_client c (Closed_for_error "Invalid compressed part");
+          raise Not_found
+        end;
 
 (*            lprintf "Comp bloc: %d/%d\n" comp.comp_len comp.comp_total; *)
       if comp.comp_len = comp.comp_total then begin
@@ -1616,7 +1626,7 @@ is checked for the file.
           let pos = iter comp.comp_blocs in
           assert (pos = comp.comp_len);
           let s = Bytes.unsafe_to_string s in
-            let s = Zlib2.uncompress_string2 s in
+            let s = Zlib2.uncompress_string2 ~max_size:max_compressed_part s in
             if !verbose_download then
         lprintf_nl "Decompressed: %d/%d" (String.length s) comp.comp_len;
             

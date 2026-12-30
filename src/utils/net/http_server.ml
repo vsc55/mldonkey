@@ -41,6 +41,90 @@ let html_escaped s =
       | _ -> Buffer.add_char b c; false
   ) s
 
+(* text from outside (network peers, URLs) to put in a buffer that later goes
+   through html_escaped: double its backslashes, so a "\<" in it can't make
+   html_escaped emit a raw tag *)
+let html_text s =
+  if not (String.contains s '\\') then s else begin
+    let b = Buffer.create (String.length s + 8) in
+    String.iter (fun c ->
+        if c = '\\' then Buffer.add_string b "\\\\"
+        else Buffer.add_char b c) s;
+    Buffer.contents b
+  end
+
+(* same, for text put inside a quoted javascript string in an attribute
+   (tooltips): drop the characters that could end the string or the tag *)
+let html_js_text s =
+  let b = Buffer.create (String.length s) in
+  String.iter (fun c ->
+      match c with
+        '\\' | '\'' | '"' | '<' | '>' | '\r' | '\n' -> ()
+      | c -> Buffer.add_char b c) s;
+  Buffer.contents b
+
+(* "host:port" or "[v6]:port" -> host *)
+let host_of_hostport hostport =
+  let hostport = String.lowercase hostport in
+  if String2.starts_with hostport "[" then
+    (try String.sub hostport 1 (String.index hostport ']' - 1)
+     with Not_found -> hostport)
+  else fst (String2.cut_at hostport ':')
+
+(* the "host:port" part of an Origin or Referer value *)
+let hostport_of_url url =
+  let rest =
+    try
+      let i = Str.search_forward (Str.regexp_string "://") url 0 in
+      String2.after url (i + 3)
+    with Not_found -> url in
+  String.lowercase (fst (String2.cut_at rest '/'))
+
+type request_origin = Same_site | Other_site | Unknown_site
+
+(* Which site sent this request: refusing the other ones protects against
+   CSRF, and refusing foreign Host names against DNS rebinding.
+   Unknown_site is not a proof of anything: a page of another site can make
+   the browser omit Origin and Referer (referrerpolicy="no-referrer"). *)
+let request_origin ?(allowed_hosts = []) host headers =
+  let header name =
+    try Some (snd (List.find (fun (n, _) -> String.lowercase n = name) headers))
+    with Not_found -> None in
+  let host = String.lowercase host in
+  let allowed_name name =
+    List.exists (fun h -> String.lowercase h = name) allowed_hosts in
+  let host_ok =
+    host = "" ||
+    (let name = host_of_hostport host in
+     name = "localhost" ||
+     (* an IP address: all digits and dots, or IPv6 *)
+     String.contains name ':' ||
+     (name <> "" &&
+      (try
+         String.iter (fun c ->
+           if not ((c >= '0' && c <= '9') || c = '.') then raise Exit) name;
+         true
+       with Exit -> false)) ||
+     (try
+        let hn = String.lowercase (Unix.gethostname ()) in
+        name = hn || name = fst (String2.cut_at hn '.')
+      with _ -> false) ||
+     allowed_name name) in
+  (* behind a reverse proxy Host may be rewritten: also accept the names
+     listed in allowed_hosts *)
+  let site_of url =
+    let hostport = hostport_of_url url in
+    if url <> "null" && hostport <> "" &&
+      (hostport = host || allowed_name (host_of_hostport hostport))
+    then Same_site else Other_site in
+  if not host_ok then Other_site else
+  match header "origin", header "referer", header "sec-fetch-site" with
+  | Some origin, _, _ -> site_of origin
+  | None, Some referer, _ when referer <> "" -> site_of referer
+  (* set by the browser, a page can't change it *)
+  | None, _, Some "same-origin" -> Same_site
+  | None, _, _ -> Unknown_site
+
 let html_real_escaped s =
   String2.convert false (fun b escaped c ->
       if escaped then
@@ -754,6 +838,9 @@ let manage config sock head =
   let buf = Buffer.create 1000 in
   Printf.bprintf buf "HTTP/1.1 %s\r\n" request.reply_head;
   List.iter (fun (header, line) ->
+      (* values may hold names from the network: no CR/LF, no extra headers *)
+      let line = String.map (fun c ->
+          if c = '\r' || c = '\n' then ' ' else c) line in
       Printf.bprintf buf "%s: %s\r\n" header line
   ) request.reply_headers;
   let c = request.reply_content in

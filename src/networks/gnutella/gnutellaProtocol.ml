@@ -366,6 +366,8 @@ let parse_headers c first_line headers =
                 try
                   let url = Url.of_string url in
                   let ip = Ip.of_string url.Url.server in
+                  (* any peer can send these: no local addresses *)
+                  if not (Ip.usable ip) then raise Not_found;
                   let port = url.Url.port in
                   let uri = url.Url.full_file in
                   
@@ -408,11 +410,14 @@ let headers_of_shared_file gconn sh =
     
       
 let request_of_download request d =
+  (* names and URLs come from other peers: no CR/LF in the request line *)
+  let clean s = String.map (fun c ->
+      if c = '\r' || c = '\n' then ' ' else c) s in
   let s =   
     (match d.download_uri with
-        FileByUrl url -> Printf.sprintf "%s %s HTTP/1.1" request url
+        FileByUrl url -> Printf.sprintf "%s %s HTTP/1.1" request (clean url)
       | FileByIndex (index, name) -> 
-          Printf.sprintf "%s /get/%d/%s HTTP/1.1" request index name)
+          Printf.sprintf "%s /get/%d/%s HTTP/1.1" request index (clean name))
   in
   s
   

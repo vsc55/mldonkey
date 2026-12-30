@@ -523,6 +523,25 @@ let gui_initialize gui =
           set_handler sock WRITE_DONE (connecting_writer gui);
     end
   
+let not_allowed gui what =
+  gui_send gui (P.Console (Printf.sprintf "\nYou are not allowed to %s\n" what))
+
+let if_admin gui what f =
+  if user2_is_admin gui.gui_conn.conn_user.ui_user then f ()
+  else not_allowed gui what
+
+(* f on download num if the user can change it: its owner, or an admin *)
+let with_own_file gui num f =
+  let file = file_find num in
+  if user2_allow_file_admin file gui.gui_conn.conn_user.ui_user then f file
+  else not_allowed gui (Printf.sprintf "change download %d" num)
+
+(* f on download num if the user can see it: also the group of the file *)
+let with_visible_file gui num f =
+  let file = file_find num in
+  if user2_allow_file_view file gui.gui_conn.conn_user.ui_user then f file
+  else not_allowed gui (Printf.sprintf "see download %d" num)
+
 let gui_reader (gui: gui_record) t _ =
   
   let module P = GuiProto in  
@@ -568,9 +587,17 @@ let gui_reader (gui: gui_record) t _ =
     | P.Password (user, pass) ->
         begin
           if not !verbose_no_login then lprintf_nl "GUI connection from user %s" user;
+          let login = match gui.gui_sock with
+            | Some sock -> check_login (TcpBufferedSocket.peer_ip sock) user pass
+            | None -> Login_accepted in
           match gui.gui_sock with
-            Some sock when not (valid_password user pass) ->
-              gui_send gui BadPassword;                  
+            Some sock when login <> Login_accepted ->
+              let seconds = match login with
+                | Login_blocked seconds -> seconds
+                | Login_accepted | Login_refused -> 0 in
+              if seconds > 0 && gui.gui_proto_to_gui_version.(47) < 42 then
+                gui_send gui (P.Console (login_blocked_message seconds ^ "\n"));
+              gui_send gui (BadPassword seconds);
               set_lifetime sock 5.;
               if not !verbose_no_login then lprintf_nl "GUI connection BAD PASSWORD for user %s" user; 
               TcpBufferedSocket.close sock (Closed_for_error "Bad Password")
@@ -794,7 +821,8 @@ let gui_reader (gui: gui_record) t _ =
                   (Intmap.to_list !CommonUploads.pending_slots_map)))
           
           | P.RemoveServer_query num ->
-              server_remove (server_find num)
+              if_admin gui "remove servers" (fun () ->
+                server_remove (server_find num))
           
           | P.SaveOptions_query list ->
               let o = gui.gui_conn in
@@ -823,24 +851,21 @@ let gui_reader (gui: gui_record) t _ =
               server_query_users s
           
           | P.SetFilePriority (num, prio) ->
-              let file = file_find num in
-              set_file_priority file prio;
-              CommonInteractive.force_download_quotas ()
+              with_own_file gui num (fun file ->
+                set_file_priority file prio;
+                CommonInteractive.force_download_quotas ())
           
           | P.SaveFile (num, name) ->
-              let file = file_find num in
-              set_file_best_name file name 0;
-              (match file_state file with
+              with_own_file gui num (fun file ->
+                set_file_best_name file name 0;
+                match file_state file with
                   FileDownloaded ->
                     file_save_as file name;
                     file_commit file
                 | _ -> ())
           
           | P.Preview num ->
-              begin
-                let file = file_find num in
-                file_preview file
-              end
+              with_visible_file gui num file_preview
           
           | P.AddClientFriend num ->
               let c = client_find num in
@@ -875,19 +900,19 @@ let gui_reader (gui: gui_record) t _ =
               addevent gui.gui_events.gui_servers num true
           
           | P.GetFile_locations num ->
-              let file = file_find num in
-              let clients = file_active_sources file in
-              List.iter (fun c ->
-                  file_add_source file c
-              ) clients
+              with_visible_file gui num (fun file ->
+                let clients = file_active_sources file in
+                List.iter (fun c ->
+                    file_add_source file c
+                ) clients)
           
           | P.GetFile_info num ->
               addevent gui.gui_events.gui_files num true
           
           | P.RenameFile (num, new_name) ->
-              let file = file_find num in
-              set_file_best_name file new_name 0;
-              addevent gui.gui_events.gui_files num true
+              with_own_file gui num (fun file ->
+                set_file_best_name file new_name 0;
+                addevent gui.gui_events.gui_files num true)
           
           | P.ConnectFriend num 
           | P.ConnectClient num
@@ -904,29 +929,29 @@ let gui_reader (gui: gui_record) t _ =
               server_connect (server_find num)
           
           | P.DisconnectServer num -> 
-              server_disconnect (server_find num)
+              if_admin gui "disconnect servers" (fun () ->
+                server_disconnect (server_find num))
           
           | P.ConnectAll num -> 
-              let file = file_find num in
-              file_recover file        
+              with_own_file gui num file_recover
           
           | P.QueryFormat num ->
               begin
                 try
-                  let file = file_find num in
-                  let filename = file_disk_name file in
-                  let format = CommonMultimedia.get_info filename in
-                  set_file_format file format;
-                  file_must_update file;
+                  with_visible_file gui num (fun file ->
+                    let filename = file_disk_name file in
+                    let format = CommonMultimedia.get_info filename in
+                    set_file_format file format;
+                    file_must_update file)
                 with _ -> ()
               end
           
           | P.ModifyMp3Tags (num, tag) ->
               begin
                 try 
-                  let file = file_find num in
-                  let filename = file_disk_name file in
-                  Mp3tag.Id3v1.write tag filename;
+                  with_own_file gui num (fun file ->
+                    let filename = file_disk_name file in
+                    Mp3tag.Id3v1.write tag filename)
                 with 
                   _ -> ()
               end
@@ -953,15 +978,15 @@ let gui_reader (gui: gui_record) t _ =
               ) !!friends
           
           | P.CleanOldServers -> 
-              networks_iter network_clean_servers
+              if_admin gui "remove servers" (fun () ->
+                networks_iter network_clean_servers)
           
           | P.AddUserFriend num ->
               let user = user_find num in
               user_set_friend user
           
           | P.VerifyAllChunks num ->
-              let file = file_find num in
-              file_check file 
+              with_own_file gui num file_check
           
           | P.Password _ | P.GuiProtocol _ | P.GuiExtensions _ 
           | P.InterestedInSources _ -> 
@@ -985,11 +1010,13 @@ let gui_reader (gui: gui_record) t _ =
           
           | P.GetDownloadedFiles ->
               gui_send gui (P.DownloadedFiles
-                  (List2.tail_map file_info !!done_files))
+                  (List2.tail_map file_info
+                    (user2_filter_files !!done_files gui.gui_conn.conn_user.ui_user)))
           
           | P.GetDownloadFiles -> 
               gui_send gui (P.DownloadFiles
-                  (List2.tail_map file_info !!files))              
+                  (List2.tail_map file_info
+                    (user2_filter_files !!files gui.gui_conn.conn_user.ui_user)))
           
           | GetSearches ->
               let user = gui.gui_conn.conn_user in
@@ -1058,12 +1085,12 @@ let gui_reader (gui: gui_record) t _ =
               network_gui_message n s gui.gui_conn.conn_user.ui_user
                 
           | AddServer_query (num, ip, port) ->
-              let n = network_find_by_num num in
+              if_admin gui "add servers" (fun () ->
+                let n = network_find_by_num num in
 (* [CONTRIBUTE:] change the GUI protocol to transfer an address (ip/name)
   instead of just an ip. *)
-              
-              let s = network_add_server n (Ip.addr_of_ip ip) port in
-              server_connect s
+                let s = network_add_server n (Ip.addr_of_ip ip) port in
+                server_connect s)
           | RefreshUploadStats ->
               if user2_can_view_uploads gui.gui_conn.conn_user.ui_user then
               shared_iter (fun s ->
@@ -1086,7 +1113,7 @@ let gui_reader (gui: gui_record) t _ =
                     String.sub profile (index+1) (String.length profile - index - 1)
                 with Not_found -> profile, "" in
                 (match gui.gui_sock with
-                  | Some sock when not (valid_password user pass) ->
+                  | Some sock when check_login (TcpBufferedSocket.peer_ip sock) user pass <> Login_accepted ->
                       set_lifetime sock 5.;
                       if not !verbose_no_login then lprintf_nl "BAD PASSWORD";
                       TcpBufferedSocket.close sock (Closed_for_error "Bad Password")
@@ -1105,8 +1132,8 @@ let gui_reader (gui: gui_record) t _ =
 
           (* introduced with protocol 32 *)
           | P.ServerRename (num, name) ->
-              let s = server_find num in
-              server_rename s name
+              if_admin gui "rename servers" (fun () ->
+                server_rename (server_find num) name)
           | P.ServerSetPreferred (num, preferred) ->
               if user2_is_admin gui.gui_conn.conn_user.ui_user then
                 server_set_preferred (server_find num) preferred

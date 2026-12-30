@@ -438,7 +438,7 @@ let value_reader gui t =
     | Shared_file_unshared num ->
         GuiUploads.h_shared_file_unshared num
 
-    | BadPassword ->
+    | BadPassword _ ->
         GToolbox.message_box 
           ~title:(!M.pW_wt_bad_password)
           (!M.pW_lb_bad_password)

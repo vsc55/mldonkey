@@ -132,6 +132,12 @@ int createSignature(CryptoPP::byte *buf, int maxLen, CryptoPP::byte *key, int ke
 		return result;
 	}
 
+	// the key comes from the remote peer and is copied into bArray below
+	if (keyLen < 0 || keyLen > MAXPUBKEYSIZE) {
+		cc_lprintf_nl("createSignature: Invalid key length", false);
+		return result;
+	}
+
 	try {
 
 		CryptoPP::SecByteBlock sBB(s_signer->SignatureLength());
