@@ -258,6 +258,15 @@ let disconnect_server s reason =
         remove_connecting_server s;
         remove_connected_server s
 
+(* Each connection, with all the messages of the server *)
+let max_server_banner = 65536
+
+(* "| " in all the lines: without it, a line would look like one of ours *)
+let quote_server_message msg =
+  let msg = if String.length msg > max_server_banner then String.sub msg 0 max_server_banner else msg in
+  String.concat "\n" (List.map (fun line -> "| " ^ CommonInteractive.clean_text line)
+    (String2.split (String2.replace msg '\r' "") '\n'))
+
 let server_handler s sock event =
   match event with
       BASIC_EVENT (CLOSED r) ->
@@ -360,14 +369,15 @@ let client_to_server s t sock =
       if msg <> "" then begin
       if !last_message_sender <> server_num s then begin
           let server_header = Printf.sprintf "+-- From server %s [%s] ------"
-              s.server_name (string_of_server s) in
+              (CommonInteractive.clean_text s.server_name) (string_of_server s) in
           CommonEvent.add_event (Console_message_event (Printf.sprintf "\n%s\n" server_header));
           if !CommonOptions.verbose_msg_servers then
             lprintf_nl "%s" server_header;
           last_message_sender := server_num s
         end;
-      s.server_banner <- s.server_banner ^ Printf.sprintf "%s\n" msg;
-      let msg = Printf.sprintf "| %s" msg in
+      if String.length s.server_banner + String.length msg < max_server_banner then
+        s.server_banner <- s.server_banner ^ Printf.sprintf "%s\n" msg;
+      let msg = quote_server_message msg in
       CommonEvent.add_event (Console_message_event (Printf.sprintf "%s\n" msg));
       if !CommonOptions.verbose_msg_servers then
         begin
