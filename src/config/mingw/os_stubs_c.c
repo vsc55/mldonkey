@@ -20,6 +20,36 @@
 
 #include "../../utils/lib/os_stubs.h"
 
+/*******************************************************************
+
+
+                         utf8_to_utf16
+
+
+*******************************************************************/
+
+/* Result allocated with malloc, NULL on error. File names that are not valid
+   UTF-8 are taken as being in the ANSI code page, like OCaml does. */
+unsigned char * utf8_to_utf16(const char * str)
+{
+  UINT cp = CP_UTF8;
+  DWORD flags = MB_ERR_INVALID_CHARS;
+  WCHAR *res;
+  int len = MultiByteToWideChar(cp, flags, str, -1, NULL, 0);
+  if (len == 0) {
+    cp = CP_ACP;
+    flags = 0;
+    len = MultiByteToWideChar(cp, flags, str, -1, NULL, 0);
+  }
+  if (len == 0) return NULL;
+  res = malloc(len * sizeof(WCHAR));
+  if (res != NULL && MultiByteToWideChar(cp, flags, str, -1, res, len) == 0) {
+    free(res);
+    res = NULL;
+  }
+  return (unsigned char *)res;
+}
+
 
 
 /*******************************************************************

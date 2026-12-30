@@ -47,25 +47,25 @@
   /* This is made up from the headers above. */
 
   #define LC_CTYPE 0
-  char *setlocale (int __category, __const char *__locale)
+  static char *setlocale (int __category, __const char *__locale)
   {
     return "EN";
   }
 
   #define CODESET 0
   typedef int nl_item;
-  char *nl_langinfo (nl_item __item)
+  static char *nl_langinfo (nl_item __item)
   {
     return "UTF-8";
   }
 
   typedef void *iconv_t;
-  iconv_t iconv_open (__const char *__tocode, __const char *__fromcode)
+  static iconv_t iconv_open (__const char *__tocode, __const char *__fromcode)
   {
       /* I guess this is not the right thing to do, but it seems to work partly and does not crash *g*. */
       return (iconv_t) -1;
   }
-  size_t iconv (iconv_t __cd, char **__restrict __inbuf,
+  static size_t iconv (iconv_t __cd, char **__restrict __inbuf,
                      size_t *__restrict __inbytesleft,
                      char **__restrict __outbuf,
                      size_t *__restrict __outbytesleft)
@@ -78,7 +78,7 @@
     memcpy(*__outbuf,*__inbuf,count);
     return count;
   }
-  int iconv_close (iconv_t __cd)
+  static int iconv_close (iconv_t __cd)
   {
       return 0;
   }
@@ -1080,7 +1080,10 @@ ml_win32_get_default_language (void)
       switch (sub)
 	{
 	case SUBLANG_SINDHI_PAKISTAN: sl = "PK"; break;
+/* both have the same value in current Windows headers */
+#if SUBLANG_SINDHI_AFGHANISTAN != SUBLANG_SINDHI_PAKISTAN
 	case SUBLANG_SINDHI_AFGHANISTAN: sl = "AF"; break;
+#endif
 	}
       break;
     case LANG_SINHALESE: l = "si"; sl = "LK"; break;

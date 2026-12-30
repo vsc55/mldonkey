@@ -926,8 +926,13 @@ static int statfs (const unsigned char *path, struct statfs *buf)
     FARPROC f;
     int retval = 0;
     WCHAR tmp [MAX_PATH], resolved_path [MAX_PATH];
+    DWORD serial, namelen;
     WCHAR * wpath = (WCHAR *)utf8_to_utf16(path);
-    realpath(wpath, resolved_path);
+    if (!wpath || !realpath(wpath, resolved_path)) {
+      free(wpath);
+      errno = ENOENT;
+      return - 1;
+    }
     free(wpath);
     if (!resolved_path)
       retval = - 1;
@@ -957,10 +962,10 @@ static int statfs (const unsigned char *path, struct statfs *buf)
           }
         else
           {
-            DWORD sectors_per_cluster, bytes_per_sector;
+            DWORD sectors_per_cluster, bytes_per_sector, clusters_free, clusters_total;
             if (h) FreeLibrary (h);
             if (!GetDiskFreeSpaceW (resolved_path, &sectors_per_cluster,
-                   &bytes_per_sector, &buf -> f_bavail, &buf -> f_blocks))
+                   &bytes_per_sector, &clusters_free, &clusters_total))
               {
                 errno = ENOENT;
                 retval = - 1;
@@ -968,6 +973,8 @@ static int statfs (const unsigned char *path, struct statfs *buf)
             else
               {
                 buf -> f_bsize = sectors_per_cluster * bytes_per_sector;
+                buf -> f_blocks = clusters_total;
+                buf -> f_bavail = clusters_free;
                 buf -> f_files = buf -> f_blocks;
                 buf -> f_ffree = buf -> f_bavail;
                 buf -> f_bfree = buf -> f_bavail;
@@ -978,9 +985,11 @@ static int statfs (const unsigned char *path, struct statfs *buf)
 
     /* get the FS volume information */
     if (wcsspn (L":", resolved_path) > 0) resolved_path [3] = '\0'; /* we want only the root */    
-    if (GetVolumeInformationW (resolved_path, NULL, 0, &buf -> f_fsid, &buf -> f_namelen, NULL, tmp, MAX_PATH))
+    if (GetVolumeInformationW (resolved_path, NULL, 0, &serial, &namelen, NULL, tmp, MAX_PATH))
     /* http://msdn.microsoft.com/library/default.asp?url=/library/en-us/fileio/fs/getvolumeinformation.asp */
      {
+       buf -> f_fsid = serial;
+       buf -> f_namelen = namelen;
      	if (_wcsicmp (L"NTFS", tmp) == 0)
      	 {
      	   buf -> f_type = NTFS_SUPER_MAGIC;
@@ -1157,7 +1166,8 @@ external_start (void)
   }
 #endif  /* defined(__MINGW32__) */
 
-#if defined(PTW32_STATIC_LIB)
+/* winpthreads does not need (or have) this */
+#if defined(PTW32_STATIC_LIB) && !defined(WIN_PTHREADS_H)
 	pthread_win32_process_attach_np();
 #endif
 	return Val_unit;
@@ -1181,7 +1191,8 @@ external_exit (void)
   }
 #endif  /* defined(__MINGW32__) */
 
-#if defined(PTW32_STATIC_LIB)
+/* winpthreads does not need (or have) this */
+#if defined(PTW32_STATIC_LIB) && !defined(WIN_PTHREADS_H)
 	pthread_win32_process_detach_np();
 #endif
 

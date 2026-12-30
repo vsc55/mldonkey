@@ -41,6 +41,11 @@ typedef struct {
   unsigned char buffer[64];                         /* input buffer */
 } MD4_CTX;
 
+/* the Windows libraries have functions with these names */
+#define MD4Init ml_MD4Init
+#define MD4Update ml_MD4Update
+#define MD4Final ml_MD4Final
+
 void MD4Init (MD4_CTX *);
 void MD4Update (MD4_CTX *, unsigned char *, unsigned int);
 void MD4Final (unsigned char [16], MD4_CTX *);
