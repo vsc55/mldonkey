@@ -14,7 +14,7 @@ Rules
 - One branch for each item, merged into `release-3.3.0`.
 - No change in the formats of the networks. The GUI protocol stays at 43: 42 and 43 are used
   by published versions of Sancho, and no item here needs a new message.
-- OCaml 4.03 to 4.14, C up to C23, no new dependencies.
+- OCaml 4.03 to 4.14 (CI builds with the last 4.14), C up to C23, no new dependencies.
 - Each item has its tests, a line in `CHANGES.md`, and leaves `TODO.md`.
 
 Size: S is a change in one or two files, M in several files of one part, L in many parts or
@@ -23,11 +23,11 @@ with a new format.
 Phase 1: tests that run by themselves
 -------------------------------------
 
-First, because the other phases rely on it.
+First, because the other phases rely on it. Done on 2026-12-30.
 
 | # | Item | Now | Work | Done when | Size |
 | --- | --- | --- | --- | --- | --- |
-| 1.1 | Tests in CI | `tools/tests.ml` always ends with status 0, and CI doesn't run it | end with an error if a test fails; add `make tests` and `./tests` to the jobs of `workflow.yml` | a broken test makes CI fail | S |
+| 1.1 | Tests in CI | `tools/tests.ml` always ends with status 0, and CI doesn't run it | end with an error if a test fails; add `make check` to the jobs of `workflow.yml` | a broken test makes CI fail | S |
 | 1.2 | End-to-end tests in the repository | the tests with running cores (users, permissions, downloads between two cores) were done for 3.2.2 with scripts that are not in the repository | write them again in `tools/`, for local addresses only, with one command to run them | they pass in CI in a few minutes, without access to other networks | M |
 | 1.3 | Build again after a change | after changing `unix2.ml`, `make` stopped with "inconsistent assumptions over interface Unix2" | find the missing dependencies in `.depend` or in the rules of `Makefile.in` | `make` works after touching any module, without `make clean` | M |
 
@@ -118,14 +118,17 @@ Order
 6. Phase 4, with the rest already in. What it finds goes before the release.
 7. Phase 5, at any time after phase 1.
 
-Decisions to take
------------------
+Decisions
+---------
 
-1. Passwords: is it acceptable that going back to 3.2.x means setting them again? The
-   alternative keeps the MD4, and with it most of the problem.
-2. CSRF: check the token by default, or first only with an option? Proposed: by default.
-3. Windows in 3.3.0 or in 3.3.1? Proposed: 3.3.1 if it is the last thing missing.
-4. Networks without users: keep, turn off by default or remove? After 4.3.
+Taken on 2026-12-30:
+
+1. Passwords: going back to 3.2.x means setting them again. Keeping the MD4 would keep most
+   of the problem.
+2. CSRF: the token is checked by default.
+3. Windows goes to 3.3.1 if it is the last thing missing.
+
+To take, after 4.3: networks without users, keep, turn off by default or remove?
 
 Not in this plan
 ----------------

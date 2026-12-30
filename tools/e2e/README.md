@@ -1,0 +1,24 @@
+End-to-end tests
+================
+
+They start `mlnet` with new directories and use it through telnet, the web interface and the
+GUI protocol, with simulated servers and clients, and with a second `mlnet`.
+
+```sh
+make && make utils
+sudo python3 tools/e2e/run.py          # all of them, at the same time
+sudo python3 tools/e2e/run.py transfers       # one of them
+make e2e                               # the same as the first, without sudo
+```
+
+- Linux only, with `unshare`, `nsenter` and `ip` (packages util-linux and iproute2).
+- Each test runs in its own network namespace, without access to any other network. This
+  needs root, or a system that lets normal users create user namespaces.
+- `--keep` keeps the directories, with the log of each core (`log.txt`).
+
+| Test | What it checks |
+| --- | --- |
+| `permissions` | what an admin, the owner of a download, a member of its group and other users can do in the three interfaces; the refusals of GUI protocol 43; names of torrents and trackers with addresses of this host |
+| `mails_and_peers` | `useradd`, mails when a download ends, peers given by a tracker, names with SMTP commands |
+| `magnet` | the torrent of a magnet link, with a false client and a good one |
+| `transfers` | downloads from one core to another: eDonkey, BitTorrent and HTTP, comparing the files |

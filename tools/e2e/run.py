@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Run the end-to-end tests, each one in its own network namespace: see README.md"""
+import argparse, os, shutil, subprocess, sys, tempfile, time
+
+here = os.path.dirname(os.path.abspath(__file__))
+TESTS = ['permissions', 'mails_and_peers', 'magnet', 'transfers']
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('tests', nargs='*', metavar='test', help=', '.join(TESTS))
+parser.add_argument('--mlnet', default=os.path.join(here, '..', '..', 'mlnet'))
+parser.add_argument('--keep', action='store_true', help='keep the directories of the cores')
+args = parser.parse_args()
+for t in args.tests:
+    if t not in TESTS:
+        parser.error('unknown test %s' % t)
+if not os.access(args.mlnet, os.X_OK):
+    parser.error('%s not found: run make first' % args.mlnet)
+
+namespace = ['unshare', '-n'] if os.geteuid() == 0 else ['unshare', '-r', '-n']
+if subprocess.run(namespace + ['true']).returncode != 0:
+    sys.exit('No network namespaces: run it as root')
+
+top = tempfile.mkdtemp(prefix='mldonkey-e2e-')
+began = time.time()
+running = []
+for t in args.tests or TESTS:
+    d = os.path.join(top, t)
+    os.mkdir(d)
+    env = dict(os.environ, MLNET=os.path.realpath(args.mlnet), E2E_DIR=d)
+    running.append((t, d, time.monotonic(), subprocess.Popen(
+        namespace + [sys.executable, os.path.join(here, t + '.py')], env=env,
+        stdout=open(os.path.join(d, 'output.txt'), 'w'), stderr=subprocess.STDOUT)))
+bad = []
+for t, d, start, p in running:
+    try:
+        status = p.wait(max(1, 240 - (time.monotonic() - start)))
+    except subprocess.TimeoutExpired:
+        p.kill()
+        status = 'timeout'
+    # the time of its last line: the tests run at the same time
+    seconds = os.stat(os.path.join(d, 'output.txt')).st_mtime - began
+    print('=== %s: %s, %d s' % (t, 'ok' if status == 0 else 'FAILED (%s)' % status, seconds))
+    with open(os.path.join(d, 'output.txt'), errors='replace') as f:
+        lines = f.read().splitlines()
+    # everything if it failed, only the total if not
+    print('\n'.join(lines if status != 0 else
+                    ['%d checks' % sum(l.startswith('ok ') for l in lines)] +
+                    [l for l in lines if l.startswith('     ')]))
+    if status != 0:
+        bad.append(t)
+if args.keep:
+    print('directories: %s' % top)
+else:
+    shutil.rmtree(top)
+sys.exit('failed: ' + ', '.join(bad) if bad else 0)

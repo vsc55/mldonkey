@@ -1524,7 +1524,7 @@ maintainerclean: distclean
 	echo rm -f $(GUI_CODE)/gui.ml $(GUI_CODE)/gui_zog.ml
 	rm -f Makefile
 
-.PHONY: TAGS clean tmpclean moreclean releaseclean distclean maintainerclean ocamldoc_html
+.PHONY: check e2e TAGS clean tmpclean moreclean releaseclean distclean maintainerclean ocamldoc_html
 
 LOCAL=patches/build
 
@@ -1592,6 +1592,17 @@ utils.static:
 	else \
 		$(MAKE) utils.opt.static; \
 	fi
+
+# run the tests in an empty directory, not in ~/.mldonkey
+check: tests
+	@dir=`mktemp -d` || exit 1; \
+	MLDONKEY_DIR=$$dir ./tests; status=$$?; \
+	rm -rf $$dir; exit $$status
+
+# see tools/e2e/README.md: Linux only, needs network namespaces, mlnet and mld_hash
+e2e:
+	python3 tools/e2e/run.py
+
 utils: 
 	if test "$(TARGET_TYPE)" = "byte"; then \
 		$(MAKE) utils.byte; \

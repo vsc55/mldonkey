@@ -1,0 +1,70 @@
+"""Downloads from one core to another in a different network namespace"""
+import functools, glob, hashlib, http.server, os, re, shutil, subprocess, threading, time
+from core import *
+
+inside, other_host = two_hosts()
+BLOCK = 9728000
+# files of an exact number of eDonkey blocks have one more hash, of an empty block
+SIZES = {'small': 1000, 'one_block': BLOCK, 'two_blocks': 2 * BLOCK,
+         'two_and_a_part': 2 * BLOCK + 12345, 'torrent': 5000000, 'web': 700000}
+
+def core(name, ip, inside=()):
+    return Core(name, ip, inside, client_ip='"%s"' % ip, force_client_ip='true',
+                allowed_ips='["%s";]' % IP, auto_commit='true',
+                files={'donkey.ini': {'port': '4662', 'update_server_list_server': 'false'},
+                       'bittorrent.ini': {'client_port': '6882', 'tracker_port': '6881',
+                                          'enable_dht': 'false', 'use_trackers': 'true',
+                                          'min_tracker_reask_interval': '30'}})
+seller, buyer = core('from', IP), core('to', OTHER_IP, inside)
+
+web_dir = seller.path('web')
+os.mkdir(web_dir)
+md5 = {}
+for name, size in SIZES.items():
+    data = os.urandom(size)
+    md5[name] = hashlib.md5(data).hexdigest()
+    with open(web_dir + '/web.bin' if name == 'web' else
+              seller.path('incoming/files/%s.bin' % name), 'wb') as f:
+        f.write(data)
+
+class Web(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+threading.Thread(target=http.server.ThreadingHTTPServer(
+    (IP, 8099), functools.partial(Web, directory=web_dir)).serve_forever, daemon=True).start()
+
+seller.start()
+buyer.start()
+seller.admin('compute_torrent incoming/files/torrent.bin')
+torrents = until(lambda: glob.glob(seller.path('torrents/seeded/*.torrent')), 20)
+check('the torrent is made', torrents)
+shutil.copy(torrents[0], web_dir + '/torrent.torrent')
+shared = lambda: seller.log().count('New shared file') >= len(SIZES) - 1
+check('the files are shared', until(shared, 60), seller.log()[-600:])
+
+links = []
+for name in 'small', 'one_block', 'two_blocks', 'two_and_a_part':
+    out = subprocess.run([MLD_HASH, '-hash', 'ed2k', seller.path('incoming/files/%s.bin' % name)],
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout.decode()
+    links.append('dllink ed2k://|file|%s.bin|%d|%s|/|sources,%s:4662|/' % (
+        name, SIZES[name], re.findall('[0-9A-Fa-f]{32}', out)[-1], IP))
+start = time.monotonic()
+buyer.admin(*links, 'startbt http://%s:8099/torrent.torrent' % IP,
+            'http http://%s:8099/web.bin' % IP)
+
+def arrived():
+    result = {}
+    for file in glob.glob(buyer.path('incoming/files/*.bin')):
+        with open(file, 'rb') as f:
+            result[os.path.basename(file)[:-4]] = hashlib.md5(f.read()).hexdigest()
+    return result
+until(lambda: len(arrived()) == len(SIZES), 150, 2)
+result = arrived()
+print('     %d of %d files in %d s' % (len(result), len(SIZES), time.monotonic() - start))
+for name in SIZES:
+    check('%s: the same file arrives' % name, result.get(name) == md5[name],
+          (result.get(name), buyer.admin('vd')[-500:]))
+buyer.stop()
+seller.stop()
+other_host.stdin.close()
+finish()

@@ -3,6 +3,8 @@ open Printf
 
 let pr fmt = ksprintf print_endline fmt
 
+let failures = ref 0
+
 let test ?n ?s f =
   try
     f ()
@@ -14,6 +16,7 @@ let test ?n ?s f =
       | None, Some n -> sprintf " %d" n
       | None, None -> ""
       in
+      incr failures;
       pr "Test%s failed: %s" msg (Printexc2.to_string exn)
 
 let test1 ?n ?s f x = test ?n ?s (fun () -> f x)
@@ -917,5 +920,5 @@ let () =
   test_valid_peer ();
   test_login ();
   test_bad_password_message ();
-  pr "Tests finished";
-  ()
+  pr "Tests finished, failed: %d" !failures;
+  if !failures > 0 then exit 1
