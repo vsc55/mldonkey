@@ -59,6 +59,64 @@ let md4_of_password = function
 let admin_user_name = "admin"
 
 (*************************************************************************)
+(*                         Names                                         *)
+(*************************************************************************)
+
+(* "User" and "user" are the same name: it is shown as it was written when it was
+   created. Lower case of a character of two bytes in UTF-8: Latin, Greek and
+   Cyrillic letters *)
+let lowercase_code c =
+  let between a b = c >= a && c <= b in
+  let next_of parity = if c land 1 = parity then c + 1 else c in
+  if between 0xC0 0xDE && c <> 0xD7 then c + 32
+  else if between 0x100 0x12F || between 0x132 0x137 || between 0x14A 0x177 then next_of 0
+  else if between 0x139 0x148 || between 0x179 0x17E then next_of 1
+  else if c = 0x178 then 0xFF
+  else if c = 0x386 then 0x3AC
+  else if between 0x388 0x38A then c + 37
+  else if c = 0x38C then 0x3CC
+  else if between 0x38E 0x38F then c + 63
+  else if between 0x391 0x3AB then c + 32
+  else if c = 0x3C2 then 0x3C3
+  else if between 0x400 0x40F then c + 80
+  else if between 0x410 0x42F then c + 32
+  else if between 0x460 0x481 || between 0x48A 0x4BF || between 0x4D0 0x52F then next_of 0
+  else c
+
+let lowercase_name name =
+  let s = Bytes.of_string (Charset.Locale.to_utf8 name) in
+  let len = Bytes.length s in
+  let rec iter i =
+    if i < len then
+      let c = Char.code (Bytes.get s i) in
+      if c land 0xE0 = 0xC0 && i + 1 < len then begin
+          let l = lowercase_code
+              (((c land 0x1F) lsl 6) lor (Char.code (Bytes.get s (i+1)) land 0x3F)) in
+          Bytes.set s i (Char.chr (0xC0 lor (l lsr 6)));
+          Bytes.set s (i+1) (Char.chr (0x80 lor (l land 0x3F)));
+          iter (i+2)
+        end
+      else begin
+          if c >= 65 && c <= 90 then Bytes.set s i (Char.chr (c + 32));
+          iter (i+1)
+        end in
+  iter 0;
+  Bytes.to_string s
+
+let same_name a b =
+  a = b || lowercase_name a = lowercase_name b
+
+(* Before version 3.3.0 there could be a User and a user: then the name must be the
+   exact one *)
+let find_by_name name_of name list =
+  try List.find (fun x -> name_of x = name) list
+  with Not_found ->
+      let name = lowercase_name name in
+      match List.filter (fun x -> lowercase_name (name_of x) = name) list with
+      | [x] -> x
+      | _ -> raise Not_found
+
+(*************************************************************************)
 (*                         GroupOption                                   *)
 (*************************************************************************)
 
@@ -131,10 +189,22 @@ let user2_group_remove group =
   update_group group.group_name None
 
 let user2_group_find group =
-  List.find (fun g -> g.group_name = group) !!grouplist
+  find_by_name (fun g -> g.group_name) group !!grouplist
+
+(* in place: users and downloads have the same record *)
+let user2_group_rename group name =
+  group.group_name <- name
 
 let user2_group_exists group =
-  List.exists (fun g -> g.group_name = group) !!grouplist
+  try ignore (user2_group_find group); true with Not_found -> false
+
+(* the name can't be used for another group *)
+let user2_group_name_in_use group =
+  List.exists (fun g -> same_name g.group_name group) !!grouplist
+
+(* as it was written when the group was created, if it exists *)
+let user2_stored_group_name group =
+  try (user2_group_find group).group_name with Not_found -> group
 
 let user2_default_group_matches_group dgroup group =
   match dgroup with
@@ -144,8 +214,9 @@ let user2_default_group_matches_group dgroup group =
 let user2_group_admin group admin =
   group.group_admin <- admin
 
+(* the exact name: another one doesn't have its rights *)
 let admin_group () =
-  user2_group_find admin_group_name
+  List.find (fun g -> g.group_name = admin_group_name) !!grouplist
 
 (*************************************************************************)
 (*                         UserOption                                    *)
@@ -336,11 +407,28 @@ let user2_user_remove user =
   end_user_sessions user;
   update_user user None
 
+(* The name is changed in place: downloads and sessions have the same record. All
+   the sessions of the user end; the numbers are higher than any of both names *)
+let user2_user_rename user name =
+  let old_name = user.user_name in
+  end_user_sessions old_name;
+  Hashtbl.replace ended_sessions name
+    (max (user_session old_name) (user_session name + 1));
+  user.user_name <- name
+
 let user2_user_find user =
-  List.find (fun u -> u.user_name = user) !!userlist
+  find_by_name (fun u -> u.user_name) user !!userlist
 
 let user2_user_exists user =
-  List.exists (fun u -> u.user_name = user) !!userlist
+  try ignore (user2_user_find user); true with Not_found -> false
+
+(* the name can't be used for another user *)
+let user2_user_name_in_use user =
+  List.exists (fun u -> same_name u.user_name user) !!userlist
+
+(* as it was written when the user was created, if it exists *)
+let user2_stored_user_name user =
+  try (user2_user_find user).user_name with Not_found -> user
 
 (*************************************************************************)
 (*               User database functions / passwords                     *)
@@ -362,6 +450,7 @@ let good_passwords = Hashtbl.create 13
 let good_passwords_secret = PasswordHash.random_bytes 20
 
 let valid_password user pass =
+  let user = user2_stored_user_name user in
   try
     let user_pass = user2_user_password user in
     if pass = "" then user_pass = blank_password
@@ -417,6 +506,7 @@ let login_delay failures =
     max 0 (min !!login_max_delay (login_first_delay lsl doublings))
 
 let check_login ?(now = BasicSocket.last_time ()) ip user pass =
+  let user = user2_stored_user_name user in
   let key = login_failures_key ip user in
   let old = try Hashtbl.find login_failures key
     with Not_found -> { failures = 0; blocked_until = now } in
@@ -478,7 +568,7 @@ let user2_user_set_commit_dir user dir =
 
 let admin_user () =
   try
-    user2_user_find admin_user_name
+    List.find (fun u -> u.user_name = admin_user_name) !!userlist
   with Not_found -> default_admin_user
 
 (*************************************************************************)
@@ -546,8 +636,10 @@ let user2_can_view_file user file_owner file_group =
 
 let _ =
   set_after_load_hook users_ini (fun _ ->
+    (* the exact name: old files can have a User and a user *)
+    let user_exists name = List.exists (fun u -> u.user_name = name) !!userlist in
     List.iter (fun (user,pass) ->
-      if not (user2_user_exists user) then begin
+      if not (user_exists user) then begin
         user2_user_add user (Md4_password pass) ();
         lprintf_nl "converted user %s to new format" user
       end) !!users;
@@ -556,7 +648,7 @@ let _ =
 (* Security and default checks 
    - user "admin" must exist, it has hard-coded admin rights independent of group membership
    - group "mldonkey" must exist and must have admin status *)
-    if not (user2_user_exists admin_user_name) then
+    if not (user_exists admin_user_name) then
       begin
         user2_user_add admin_user_name blank_password ();
         lprintf_nl "SECURITY INFO: user 'admin' has to be present, creating with empty password..."

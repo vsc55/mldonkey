@@ -138,4 +138,7 @@ Not in this plan
 ----------------
 
 - `opennap`, `soulseek`, `openFT` and `src/networks/server`, which are not built.
-- OCaml 5, HTTPS in the web interface, a new version of the GUI protocol.
+- OCaml 5, HTTPS in the web interface.
+
+Added later: version 44 of the GUI protocol, to manage users and groups. Its messages are
+described in `src/daemon/common/guiProto.ml`.

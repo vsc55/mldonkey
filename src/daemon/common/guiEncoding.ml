@@ -249,6 +249,13 @@ let buf_client_type buf t =
 let buf_bool buf b =
   buf_int8 buf (if b then 1 else 0)
       
+let buf_account_fields buf f =
+  buf_list buf buf_string f.acc_groups;
+  buf_string buf f.acc_default_group;
+  buf_string buf f.acc_mail;
+  buf_string buf f.acc_commit_dir;
+  buf_int buf f.acc_max_downloads
+
 let buf_bool_option buf b =
   buf_int8 buf
   (match b with
@@ -1064,6 +1071,33 @@ let rec to_gui (proto : int array) buf t =
         buf_string buf r.refused_option;
         buf_string buf r.refused_text
 
+    | Accounts a ->
+        if proto.(61) < 44 then raise UnsupportedGuiMessage;
+        buf_opcode buf 61;
+        buf_bool buf a.accs_can_manage;
+        buf_string buf a.accs_own_name;
+        buf_list buf (fun buf u ->
+            buf_string buf u.acc_name;
+            buf_bool buf u.acc_admin;
+            buf_bool buf u.acc_built_in;
+            buf_account_fields buf u.acc_fields;
+            buf_int buf u.acc_downloads) a.accs_users;
+        buf_list buf (fun buf g ->
+            buf_string buf g.accg_name;
+            buf_bool buf g.accg_admin;
+            buf_bool buf g.accg_built_in;
+            buf_int buf g.accg_members;
+            buf_int buf g.accg_downloads) a.accs_groups
+
+    | Account_answer r ->
+        if proto.(62) < 44 then raise UnsupportedGuiMessage;
+        buf_opcode buf 62;
+        buf_int buf r.accr_request;
+        buf_int16 buf r.accr_opcode;
+        buf_int16 buf (List.assoc r.accr_result account_results);
+        buf_string buf r.accr_name;
+        buf_string buf r.accr_text
+
   with e ->
       lprintf "GuiEncoding.to_gui: Exception %s\n"
         (Printexc2.to_string e)
@@ -1281,6 +1315,32 @@ protocol version. Do not send them ? *)
         buf_opcode buf 68;
         buf_int buf n
 
+    (* introduced with protocol 44 *)
+    | GetAccounts -> buf_opcode buf 69
+    | Account_request (num, request) ->
+        let start opcode name =
+          buf_opcode buf opcode;
+          buf_int buf num;
+          buf_string buf name in
+        match request with
+        | Account_add (name, password, fields) ->
+            start 70 name;
+            buf_string buf password;
+            buf_account_fields buf fields
+        | Account_edit (name, fields) ->
+            start 71 name;
+            buf_account_fields buf fields
+        | Account_password (name, current, password) ->
+            start 72 name;
+            buf_string buf current;
+            buf_string buf password
+        | Account_rename (name, new_name) -> start 73 name; buf_string buf new_name
+        | Account_delete (name, new_owner) -> start 74 name; buf_string buf new_owner
+        | Account_group_add (name, admin) -> start 75 name; buf_bool buf admin
+        | Account_group_edit (name, admin) -> start 76 name; buf_bool buf admin
+        | Account_group_delete name -> start 77 name
+        | Account_group_rename (name, new_name) -> start 78 name; buf_string buf new_name
+
   with e ->
       lprintf "GuiEncoding.from_gui: Exception %s\n"
         (Printexc2.to_string e)
@@ -1338,7 +1398,8 @@ let _ =
   
   for best_gui_version = best_gui_version downto 24 do
 (*     lprintf "best_gui_version: %d\n" best_gui_version; *)
-    let proto = Array.make (to_gui_last_opcode+1) best_gui_version in
+    let proto = Array.make (max to_gui_last_opcode from_gui_last_opcode + 1)
+      best_gui_version in
     let to_gui = to_gui proto in
     let check_to_gui = 
       check to_gui (GuiDecoding.to_gui proto) in
@@ -1355,6 +1416,20 @@ let _ =
           refused_opcode = 28; refused_reason = reason; refused_num = -1;
           refused_option = "option"; refused_text = "text" })))
         [Refused_other; Refused_no_permission; Refused_option_fixed; Refused_option_value];
+    let fields = { acc_groups = ["a"; "b"]; acc_default_group = "a"; acc_mail = "m";
+        acc_commit_dir = "d"; acc_max_downloads = -3 } in
+    if best_gui_version > 43 then begin
+        assert (check_to_gui (Accounts {
+          accs_can_manage = true; accs_own_name = "u";
+          accs_users = [{ acc_name = "u"; acc_admin = true; acc_built_in = false;
+            acc_fields = fields; acc_downloads = 4 }];
+          accs_groups = [{ accg_name = "a"; accg_admin = false; accg_built_in = true;
+            accg_members = -1; accg_downloads = 5 }] }));
+        List.iter (fun (result, _) ->
+          assert (check_to_gui (Account_answer {
+            accr_request = -7; accr_opcode = 70; accr_result = result; accr_name = "u";
+            accr_text = "text" }))) account_results
+      end;
     assert (check_to_gui (Shared_file_upload (1, Int64.zero, 32)));
     assert (check_to_gui (Shared_file_unshared 2));
 (* Shared_file_info ??? *)
@@ -1373,5 +1448,14 @@ let _ =
     assert (check_from_gui RefreshUploadStats) ; 
     assert (check_from_gui (SetFilePriority (5,6)));
     assert (check_from_gui (Password ("mldonkey", "toto")));
+    if best_gui_version > 43 then begin
+        assert (check_from_gui GetAccounts);
+        List.iter (fun request -> assert (check_from_gui (Account_request (-7, request))))
+          [Account_add ("u", "p", fields); Account_edit ("u", fields);
+           Account_password ("u", "p", "q"); Account_rename ("u", "v");
+           Account_delete ("u", ""); Account_group_add ("g", true);
+           Account_group_edit ("g", false); Account_group_delete "g";
+           Account_group_rename ("g", "h")]
+      end;
   done
   

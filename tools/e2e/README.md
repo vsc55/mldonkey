@@ -20,6 +20,7 @@ make e2e                               # the same as the first, without sudo
 | --- | --- |
 | `permissions` | what an admin, the owner of a download, a member of its group and other users can do in the three interfaces; the refusals of GUI protocol 43; names of torrents and trackers with addresses of this host |
 | `sessions` | which open sessions end when a password changes or a user is removed |
+| `accounts` | users and groups in GUI protocol 44: who can change what, the results, the lists sent again, and what is on disk after a crash |
 | `passwords` | the hash of the passwords in `users.ini`, with a file of 3.2.2, and the limit of failed logins |
 | `web` | the token of the links and forms in all the pages, requests of other sites and of scripts |
 | `mails_and_peers` | `useradd`, mails when a download ends, peers given by a tracker, names with SMTP commands |

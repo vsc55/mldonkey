@@ -762,6 +762,14 @@ let test_permissions () =
   t "console without passwords" "passwd (hidden)|useradd (hidden)|auth (hidden)|set (hidden)|rename 1 \"a  b\"|" (fun () ->
     String.concat "|" (List.map DriverCommands.line_for_console
       ["passwd secret"; "useradd a secret"; "auth a secret"; "set smtp_password secret"; "rename 1 \"a  b\""; ""]));
+  t "absolute commit directory" "true incoming/files/tmp/x" (fun () ->
+    sprintf "%b %s" (U.safe_commit_dir "/tmp/x")
+      (Filename2.normalize (Filename.concat "incoming/files" "/tmp/x")));
+  t "names without upper case" "true true true true true false false false false" (fun () ->
+    String.concat " " (List.map (fun (a, b) -> string_of_bool (U.same_name a b))
+      ["User", "uSER"; "\xC3\x89va \xC3\x91", "\xC3\xA9VA \xC3\xB1"; "\xC5\x81", "\xC5\x82";
+       "\xD0\x96\xCE\xA9", "\xD0\xB6\xCF\x89"; "\xC5\xBD", "\xC5\xBE";
+       "user", "user1"; "\xC3\x97", "\xC3\xB7"; "e", "\xC3\xA9"; "\xC3\xA9", "\xC3\xA8"]));
   t "release: no name of the others" "false" (fun () ->
     string_of_bool (String2.contains (run "perm_other" ["release"; num]) "name"));
   t "session of a removed user" "true false" (fun () ->

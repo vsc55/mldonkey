@@ -23,6 +23,11 @@ Security
 * the consoles of telnet and of the GUIs don't repeat the passwords of the commands
 * a new password ends the other telnet and GUI sessions of that user, the one that changed it continues
 
+Interfaces
+
+* the names of users and groups don't depend on upper and lower case: `Ana` and `ana` are the same one, also to log in. If you already have both, they continue, and need the exact name
+* GUI protocol 44: a GUI can show and manage users and groups, also rename them, with a result for each request. These changes are saved at once
+
 Build
 
 * `make check` builds and runs the tests, and fails if one of them does; CI runs it

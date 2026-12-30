@@ -608,6 +608,17 @@ let set_options gui list =
         if List.for_all (fun (_, r, _) -> r = reason) l then reason else P.Refused_other in
       failed gui reason (String.concat "\n" (List.map (fun (_, _, text) -> text) l))
 
+(* The users and groups that this GUI can see: always, or if they changed and it
+   had asked for them *)
+let send_accounts gui always =
+  if gui.gui_auth && (always || gui.gui_accounts <> None) then
+    let user = gui.gui_conn.conn_user.ui_user in
+    let accounts = DriverAccounts.accounts ~downloads:false user in
+    if always || gui.gui_accounts <> Some accounts then begin
+        gui.gui_accounts <- Some accounts;
+        gui_send gui (P.Accounts (DriverAccounts.accounts user))
+      end
+
 let keep_gui_session gui =
   gui.gui_session <- user_session gui.gui_conn.conn_user.ui_user.user_name
 
@@ -1197,6 +1208,19 @@ let gui_reader (gui: gui_record) t _ =
               else
                 not_allowed gui ~num "change preferred status"
 
+          | P.GetAccounts -> send_accounts gui true
+
+          | P.Account_request (num, request) ->
+              let ip = match gui.gui_conn.conn_info with
+                | Some (_, (ip, _)) -> ip | None -> Ip.null in
+              let r = DriverAccounts.answer gui.gui_conn.conn_user.ui_user ip num
+                gui.gui_request request in
+              (* this session continues if it changed its own password or name *)
+              keep_gui_session gui;
+              gui_send gui (P.Account_answer r);
+              if r.P.accr_result = P.Acc_done || r.P.accr_result = P.Acc_not_saved then
+                send_accounts gui (gui.gui_accounts <> None)
+
   with 
     Failure s ->
       (match t with
@@ -1247,6 +1271,7 @@ let new_gui gui_send gui_auth sock gui_type =
       gui_identifiers_rev = Hashtbl.create 1023;
       gui_initialized = false;
       gui_request = 0;
+      gui_accounts = None;
       gui_conn = { 
         conn_output = TEXT; 
         conn_sortvd = BySize;
@@ -1466,6 +1491,7 @@ let next_clean_table = ref (last_time () + 1800)
   
 let update_gui_info () =
   with_guis check_gui_user;
+  with_guis (fun gui -> send_accounts gui false);
   DriverControlers.check_telnet_users ();
   begin
     if !next_clean_table < last_time () then begin

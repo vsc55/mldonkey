@@ -576,6 +576,7 @@ DRIVER_SRCS+= \
   $(DRIVER)/driverInteractive.ml  \
   $(DRIVER)/driverCommands.ml  \
   $(DRIVER)/driverControlers.ml  \
+  $(DRIVER)/driverAccounts.ml \
   $(DRIVER)/driverInterface.ml \
   $(DRIVER)/driverMain.ml 
 
