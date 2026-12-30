@@ -608,10 +608,13 @@ let set_options gui list =
         if List.for_all (fun (_, r, _) -> r = reason) l then reason else P.Refused_other in
       failed gui reason (String.concat "\n" (List.map (fun (_, _, text) -> text) l))
 
-(* The session of a removed user ends *)
+let keep_gui_session gui =
+  gui.gui_session <- user_session gui.gui_conn.conn_user.ui_user.user_name
+
+(* The session of a removed user ends, and the ones opened with an old password *)
 let check_gui_user gui =
   if gui.gui_auth && gui.gui_sock <> None then
-    match refresh_ui_user gui.gui_conn.conn_user with
+    match refresh_ui_user gui.gui_session gui.gui_conn.conn_user with
     | Some user -> gui.gui_conn.conn_user <- user
     | None ->
         gui.gui_auth <- false;
@@ -684,6 +687,7 @@ let gui_reader (gui: gui_record) t _ =
               guis := gui :: !guis;
               gui.gui_auth <- true;
               gui.gui_conn.conn_user <- find_ui_user user;
+              keep_gui_session gui;
               
               if not gui.gui_initialized then 
                 gui_initialize gui;
@@ -709,6 +713,8 @@ let gui_reader (gui: gui_record) t _ =
               Buffer.add_string buf "\n----------------------------------\n";
               Printf.bprintf buf "Eval command: %s\n\n" cmd;
               DriverControlers.eval (ref true) cmd o;
+              (* this session continues if it changed its own password *)
+              keep_gui_session gui;
               Buffer.add_string buf "\n\n";
               gui_send gui (P.Console (
                   DriverControlers.dollar_escape o false
@@ -1170,6 +1176,7 @@ let gui_reader (gui: gui_record) t _ =
                   | _ ->
                       gui.gui_auth <- true;
                       gui.gui_conn.conn_user <- find_ui_user user;
+                      keep_gui_session gui;
                       gui_send gui (P.GiftServerAttach ("mldonkey", "1.1")))
           | P.GiftStats ->
               let list = ref [] in
@@ -1232,6 +1239,7 @@ let new_gui gui_send gui_auth sock gui_type =
       gui_proto_from_gui_version = Array.make (from_gui_last_opcode+1) 0;
       gui_num = !gui_counter;
       gui_auth = gui_auth;
+      gui_session = user_session CommonUserDb.admin_user_name;
       gui_poll = false;
       gui_result_handler = (fun _ _ -> ());
       gui_id_counter = 33000;
@@ -1265,6 +1273,7 @@ let answers ?(version = GuiProto.best_gui_version) user message =
   let l = ref [] in
   let gui = new_gui (fun _ m -> l := m :: !l) true None GUI in
   gui.gui_conn.conn_user <- user;
+  keep_gui_session gui;
 (* without the data sent after the login *)
   gui.gui_initialized <- true;
   gui.gui_proto_to_gui_version <- Array.make (to_gui_last_opcode + 1) version;
@@ -1457,6 +1466,7 @@ let next_clean_table = ref (last_time () + 1800)
   
 let update_gui_info () =
   with_guis check_gui_user;
+  DriverControlers.check_telnet_users ();
   begin
     if !next_clean_table < last_time () then begin
         next_clean_table := last_time () + 1800;

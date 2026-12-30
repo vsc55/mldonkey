@@ -467,6 +467,7 @@ type telnet_conn = {
     mutable telnet_iac : bool;
     mutable telnet_wait : int;
     telnet_auth : bool ref;
+    mutable telnet_session : int; (* user_session at the login *)
   }
 
 let iac_will_8bit = "\255\253\000"
@@ -476,6 +477,25 @@ let max_telnet_line = 65536
 
 (* time to log in *)
 let telnet_login_timeout = 120.
+
+let telnet_sessions = ref []
+
+(* The session of a removed user ends, and the ones opened with an old password *)
+let check_telnet_user o telnet sock =
+  if !(telnet.telnet_auth) then
+    match refresh_ui_user telnet.telnet_session o.conn_user with
+    | Some user -> o.conn_user <- user
+    | None ->
+        telnet.telnet_auth := false;
+        before_telnet_output o sock;
+        TcpBufferedSocket.write_string sock
+          "The user was removed or has a new password, this session ends\n";
+        after_telnet_output o sock;
+        shutdown sock Closed_by_user
+
+let check_telnet_users () =
+  List.iter (fun (o, telnet, sock) -> check_telnet_user o telnet sock)
+    !telnet_sessions
 
 let user_reader o telnet sock nread =
   let b = TcpBufferedSocket.buf sock in
@@ -551,18 +571,16 @@ let user_reader o telnet sock nread =
 (* evaluate the command *)
           let cmd = Buffer.contents telnet.telnet_buffer in
           Buffer.reset telnet.telnet_buffer;
-          if !(telnet.telnet_auth) then begin
-            (* the user can have been removed, or be in other groups *)
-            match refresh_ui_user o.conn_user with
-            | Some user -> o.conn_user <- user
-            | None -> telnet.telnet_auth := false
-          end;
+          check_telnet_user o telnet sock;
+          if closed sock then raise Exit;
           if cmd <> "" then begin
               before_telnet_output o sock;
               let buf = o.conn_buf in
               Buffer.reset buf; 
               if o.conn_output = ANSI then Printf.bprintf buf "> $c%s$n\n" cmd;
               eval telnet.telnet_auth cmd o;
+              (* a login, or this session changed its own password *)
+              telnet.telnet_session <- user_session o.conn_user.ui_user.CommonTypes.user_name;
               Buffer.add_char buf '\n';
               if o.conn_output = ANSI then Buffer.add_string buf "$n";
               TcpBufferedSocket.write_string sock
@@ -590,6 +608,7 @@ let user_reader o telnet sock nread =
 
 let user_closed sock  msg =
   user_socks := List2.removeq sock !user_socks;
+  telnet_sessions := List.filter (fun (_, _, s) -> s != sock) !telnet_sessions;
   ()
 
 let telnet_handler t event =
@@ -603,6 +622,7 @@ let telnet_handler t event =
           s in
         let telnet = {
             telnet_auth = ref (has_empty_password (admin_user ()));
+            telnet_session = user_session CommonUserDb.admin_user_name;
             telnet_iac = false;
             telnet_wait = 0;
             telnet_buffer = Buffer.create 100;
@@ -628,6 +648,7 @@ let telnet_handler t event =
           else close sock Closed_for_lifetime);
         set_lifetime sock telnet_login_timeout;
         user_socks := sock :: !user_socks;
+        telnet_sessions := (o, telnet, sock) :: !telnet_sessions;
 
         TcpBufferedSocket.write_string sock iac_will_8bit;
         TcpBufferedSocket.write_string sock iac_will_naws;

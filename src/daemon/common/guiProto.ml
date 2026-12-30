@@ -437,6 +437,7 @@ type gui_record = {
     mutable gui_proto_to_gui_version : int array;
     mutable gui_proto_from_gui_version : int array;
     mutable gui_auth : bool;
+    mutable gui_session : int; (* CommonUserDb.user_session at the login *)
     mutable gui_poll : bool;
 
     mutable gui_send : (gui_record -> to_gui -> unit);

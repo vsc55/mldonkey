@@ -9,6 +9,10 @@ Changelog
 
 See docs/developers/Plan-3.3.0.md for what is planned.
 
+Security
+
+* a new password ends the other telnet and GUI sessions of that user, the one that changed it continues
+
 Build
 
 * `make check` builds and runs the tests, and fails if one of them does; CI runs it

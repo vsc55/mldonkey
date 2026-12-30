@@ -3,7 +3,7 @@
 import argparse, os, shutil, subprocess, sys, tempfile, time
 
 here = os.path.dirname(os.path.abspath(__file__))
-TESTS = ['permissions', 'mails_and_peers', 'magnet', 'transfers']
+TESTS = ['permissions', 'sessions', 'mails_and_peers', 'magnet', 'transfers']
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('tests', nargs='*', metavar='test', help=', '.join(TESTS))

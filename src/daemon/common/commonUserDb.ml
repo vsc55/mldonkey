@@ -297,7 +297,18 @@ let user2_user_add name pass ?(groups = [admin_group_name])
   } in
   update_user name (Some new_user)
 
+(* How many times the password of a user was changed, or the user removed. A
+   session keeps the number it had at the login, and ends when it is another *)
+let ended_sessions = Hashtbl.create 13
+
+let user_session user_name =
+  try Hashtbl.find ended_sessions user_name with Not_found -> 0
+
+let end_user_sessions user_name =
+  Hashtbl.replace ended_sessions user_name (user_session user_name + 1)
+
 let user2_user_remove user =
+  end_user_sessions user;
   update_user user None
 
 let user2_user_find user =
@@ -314,6 +325,7 @@ let user2_user_password user =
   (user2_user_find user).user_pass
 
 let user2_user_set_password user pass_string =
+  end_user_sessions user.user_name;
   user.user_pass <- Md4.string pass_string
 
 let valid_password user pass =
@@ -556,10 +568,14 @@ let find_ui_user user =
   iter !ui_users
 
 (* A session can last longer than its user. Update the user of a session, whose
-   groups can have changed; None if it was removed *)
-let refresh_ui_user ui_user =
-  try Some (find_ui_user ui_user.ui_user.user_name)
-  with Not_found -> None
+   groups can have changed; None if it was removed, or its password changed in
+   another session. [session] is the user_session of the login *)
+let refresh_ui_user session ui_user =
+  let user_name = ui_user.ui_user.user_name in
+  if session <> user_session user_name then None
+  else
+    try Some (find_ui_user user_name)
+    with Not_found -> None
 
 let _ =
 (* these functions are called before ini files are read
