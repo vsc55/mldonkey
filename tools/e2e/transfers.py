@@ -64,6 +64,20 @@ print('     %d of %d files in %d s' % (len(result), len(SIZES), time.monotonic()
 for name in SIZES:
     check('%s: the same file arrives' % name, result.get(name) == md5[name],
           (result.get(name), buyer.admin('vd')[-500:]))
+
+def number(name):
+    lines = [l for l in buyer.admin('vd').splitlines() if name in l]
+    return lines and re.search(r'\[\w+ *(\d+) *\]', lines[0]).group(1)
+shutil.copy(web_dir + '/web.bin', web_dir + '/cancelled.bin')
+buyer.admin('set auto_commit false', 'http http://%s:8099/cancelled.bin' % IP)
+finished = until(lambda: re.search('Downloaded 1 files', buyer.admin('vd')), 60)
+check('a finished download waits', finished, buyer.admin('vd')[-500:])
+num = number('cancelled.bin')
+answer = buyer.admin('cancel %s' % num, 'confirm yes', 'vd')
+check('it can be cancelled', 'Files to be cancelled' in answer and 'Downloaded 0 files' in answer,
+      answer)
+check('its data is gone', not [f for f in os.listdir(buyer.path('temp')) if f != 'web_infos'],
+      os.listdir(buyer.path('temp')))
 buyer.stop()
 seller.stop()
 other_host.stdin.close()

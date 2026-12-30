@@ -356,6 +356,8 @@ let file_cancel file user =
   if user2_allow_file_admin file user then
   try
     let impl = as_file_impl file in
+    if impl.impl_file_state = FileShared then
+      failwith "it is already in the incoming directory";
     if impl.impl_file_state <> FileCancelled then
       let subfiles = file_files file in
       if file != List.hd subfiles then
@@ -365,6 +367,7 @@ let file_cancel file user =
             update_file_state impl FileCancelled;
             impl.impl_file_ops.op_file_cancel impl.impl_file_val;
             files =:= List2.removeq file !!files;
+            done_files =:= List2.removeq file !!done_files;
           with e ->
               lprintf_nl "Exception %s in file_cancel" (Printexc2.to_string e);
       ) subfiles;
