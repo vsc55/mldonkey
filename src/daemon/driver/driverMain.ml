@@ -91,14 +91,6 @@ let second_timer timer =
 
 let start_interfaces () =
 
-  (* option_hook(s) are not called when ini files are created the first time
-     force re-load of allowed_ips to call option_hook which fills the IP blocklist *)
-  ( 
-  match !created_new_base_directory with
-    None -> ()
-  | Some dir -> allowed_ips =:= !!allowed_ips
-  );
-
   if !!http_port <> 0 then begin 
       try
         ignore (DriverControlers.create_http_handler ());
@@ -235,6 +227,8 @@ let load_config () =
   (try
       Options.load downloads_ini;
       Options.load users_ini;
+(* all of them the first time, the new ones after an update *)
+      List.iter Options.exec_hooks_of_missing [downloads_ini; users_ini];
       DriverInteractive.hdd_check ()
     with e ->
         lprintf_nl "Exception %s during options load" (Printexc2.to_string e);
@@ -254,7 +248,8 @@ let load_config () =
 (*      lprintf "(n) loading network config file\n"; *)
       List.iter (fun opfile ->
           try
-            Options.load opfile
+            Options.load opfile;
+            Options.exec_hooks_of_missing opfile
           with Sys_error _ ->
               Options.save_with_help_private opfile
       )

@@ -447,6 +447,15 @@ let load opfile =
   | Not_found | Sys_error _ -> ());
   opfile.file_after_load_hook ()
       
+(* The hooks of the options that were not in the file: they have their default
+   value, and load only calls the hooks of the ones that it finds *)
+let exec_hooks_of_missing opfile =
+  List.iter (fun s ->
+    List.iter (fun o ->
+      try ignore (find_value o.option_name opfile.file_rc)
+      with OptionNotFound -> exec_chooks o; exec_hooks o) s.section_options)
+    opfile.file_sections
+
 let append opfile filename =
   try
     opfile.file_rc <-

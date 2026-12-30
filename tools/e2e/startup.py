@@ -47,6 +47,21 @@ p = subprocess.run([EXE, '-stdout'], env=dict(os.environ, MLDONKEY_DIR=core.dir)
 check('it does not start with the number of another process', p.returncode == 2,
       (p.returncode, p.stdout[-300:]))
 
+print('--- options that are not in downloads.ini')
+core = Core('defaults', files={'donkey.ini': {'port': '4662'}})
+with open(core.path('downloads.ini'), 'w') as f:
+    f.write('verbosity = "connect"\n')
+core.start()
+answer = core.admin('set verbosity connect')
+check('without allowed_ips, this host can connect', 'elcome' in answer, answer)
+clients = [socket.create_connection(('127.0.0.1', 4662), 5) for _ in range(5)]
+accepted = lambda: core.log().count(' accepted: (')
+check('several eDonkey connections', until(lambda: accepted() == 5, 5),
+      re.findall('incoming connection.*', core.log()))
+for c in clients:
+    c.close()
+core.stop()
+
 print('--- full disk')
 core = Core('full', create_file_sparse='true')
 temp = core.path('temp')
