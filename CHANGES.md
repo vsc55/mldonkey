@@ -54,7 +54,9 @@ Other changes
 * GUI protocol 43: tell the GUI which request was refused, and why
 * tell the users why a request was refused, with the name of the download
 * tell the user why a finished download could not be saved, `commit` says how many were
-* eDonkey: verify and finish the files whose size is a multiple of 9728000 bytes
+* fix lost data in fast downloads (local network, fast lines) by HTTP, eDonkey and the other networks
+* eDonkey: download, verify and finish the files whose size is a multiple of 9728000 bytes
+* BitTorrent: download again from a client after it chokes us; two MLDonkey could not download from each other
 * Direct Connect: fix the hash of shared files whose size is a multiple of 1 MB (remove them from shared_files_dc.ini, while the core is stopped, to compute it again)
 * Gnutella: fix downloads from clients behind a firewall, and clients that never connected again
 * BitTorrent: try again with other peers when the torrent of a magnet link is wrong
