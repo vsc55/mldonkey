@@ -615,7 +615,17 @@ let can_read_handler t sock max_len =
 (*  lprintf "curpos %d/%d\n" curpos b.len; *)
   let buffer, buffer_pos, buffer_len =
     if !copy_read_buffer then
-      big_buffer, 0, big_buffer_len
+      (* only what fits: buf_add closes the socket if there is more *)
+      let room = b.max_buf_size - b.len in
+      if room <= 0 then
+        (
+          t.event_handler t BUFFER_OVERFLOW;
+          lprintf "[OVERFLOW] in %s" (info sock);
+          close t Closed_for_overflow;
+          raise exn_exit
+        )
+      else
+      big_buffer, 0, min big_buffer_len room
     else
     let can_write_in_buffer =
       if Bytes.length b.buf = 0 then
