@@ -175,6 +175,17 @@ let test_other_host () =
 (* private trackers of the local network are allowed *)
   List.iter (t true) ["192.0.2.1"; "126.0.0.1"; "128.0.0.1"; "192.168.1.1"; "10.0.0.1"]
 
+let test_valid_peer () =
+  let t expected ?(id = Md4.Sha1.null) ip port =
+    test ~s:(sprintf "BT peer %s:%d" ip port) (fun () ->
+      assert (BTClients.valid_peer id (Ip.of_string ip) port = expected)) in
+  t true "192.0.2.1" 6881;
+  t true "192.168.1.2" 65535;
+  List.iter (fun ip -> t false ip 4001)
+    ["127.0.0.1"; "127.0.0.2"; "0.0.0.0"; "224.0.0.1"; "255.255.255.255"];
+  List.iter (t false "192.0.2.1") [0; -1; 65536];
+  t false ~id:(Options.(!!) BTOptions.client_uid) "192.0.2.1" 6881
+
 let test_login () =
   let module U = CommonUserDb in
   let ip = Ip.of_string "192.0.2.1" and other_ip = Ip.of_string "192.0.2.2" in
@@ -368,6 +379,7 @@ let () =
   test_permissions ();
   test_torrent_names ();
   test_other_host ();
+  test_valid_peer ();
   test_login ();
   test_bad_password_message ();
   pr "Tests finished";

@@ -69,12 +69,15 @@ let http11_ok = "HTTP/1.1 200 OK"
 let next_uploaders = ref ([] : BTTypes.client list)
 let current_uploaders = ref ([] : BTTypes.client list)
 
+(** Can this peer, received from a tracker or the DHT, be another client?
+  They can send any address: don't connect to the services of this host *)
+let valid_peer id ip port =
+  id <> !!client_uid && Ip.other_host ip && port > 0 && port < 65536
+
 (** Check that client is valid and record it *)
 let maybe_new_client file id ip port =
   let cc = Geoip.get_country_code_option ip in
-  if id <> !!client_uid
-     && ip != Ip.null
-     && port <> 0
+  if valid_peer id ip port
      && (match !Ip.banned (ip, cc) with
          | None -> true
          | Some reason ->
