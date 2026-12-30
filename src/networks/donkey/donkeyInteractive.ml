@@ -643,6 +643,17 @@ let parse_donkey_url url user group =
 
   | _ -> "", false
 
+let parse_donkey_url url user group =
+  let is_server_link =
+    match String2.split url '|' with
+    | "ed2k://" :: ("server" | "serverlist") :: _
+    | ("server" | "serverlist") :: _ -> true
+    | _ -> false in
+  if is_server_link && not (CommonUserDb.user2_is_admin user) then
+    _s "You are not allowed to add servers", false
+  else
+    parse_donkey_url url user group
+
 let ip_of_server_cid s =
   match s.server_cid with
     None -> Ip.null
@@ -774,7 +785,8 @@ let commands = [
         List.iter (fun arg ->
             let num = int_of_string arg in
             List.iter (fun file ->
-                if file_num file = num then begin
+                if file_num file = num &&
+                  user2_allow_file_admin (as_file file) o.conn_user.ui_user then begin
                     match file.file_swarmer with
                       None -> ()
                     | Some swarmer ->

@@ -598,7 +598,8 @@ MLNET_SRCS+= $(MAIN_SRCS)
 MLNET_CMXA=extlib.cmxa $(CDK_CMXA) $(BITSTRING_CMXA) magic.cmxa common.cmxa client.cmxa core.cmxa driver.cmxa
 
 TESTS_CMXA=extlib.cmxa $(CDK_CMXA) $(BITSTRING_CMXA) magic.cmxa common.cmxa client.cmxa core.cmxa
-TESTS_SRCS=tools/tests.ml
+# without driverMain, that starts the core as soon as it is linked
+TESTS_SRCS=$(filter-out $(DRIVER)/driverMain.ml, $(DRIVER_SRCS)) tools/tests.ml
 
 ifeq ("$(GUI)", "newgui2")
 mlnet+gui_CMXA= \

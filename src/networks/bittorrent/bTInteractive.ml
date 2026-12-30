@@ -1051,6 +1051,8 @@ let op_network_parse_url url user group =
       if (valid_torrent_extension url) then
         try
           if !verbose then lprintf_nl "Not_found and trying to load %s" url;
+          if not (CommonUserDb.user2_is_admin user) then
+            failwith "You are not allowed to load torrents from local files";
           try
             load_torrent_file url user group;
             "", true
@@ -1345,7 +1347,8 @@ let commands =
 
     "startbt", "Network/Bittorrent", Arg_one (fun url o ->
       let buf = o.conn_buf in
-      if Sys.file_exists url then
+      if CommonUserDb.user2_is_admin o.conn_user.ui_user
+        && Sys.file_exists url then
         begin
           load_torrent_file url o.conn_user.ui_user o.conn_user.ui_user.user_default_group;
           Printf.bprintf buf "loaded file %s\n" url
@@ -1381,7 +1384,8 @@ let commands =
 
           let num = int_of_string !num in
           Hashtbl.iter (fun _ file ->
-              if file_num file = num then begin
+              if file_num file = num &&
+                user2_allow_file_admin (as_file file) o.conn_user.ui_user then begin
                   if !verbose then
                     lprintf_file_nl (as_file file) "adding trackers for file %i" num;
                   set_trackers file !urls;
@@ -1441,6 +1445,8 @@ let op_gui_message s user =
         | _ -> ());
         raise e)
   | 1 -> (* 34+ *)
+      if not (CommonUserDb.user2_is_admin user) then
+        failwith "You are not allowed to create torrents";
       let n = get_int s 2 in
       let a, pos = get_string s 6 in
       let c, pos = get_string s pos in

@@ -151,6 +151,7 @@ val user2_filter_files : CommonTypes.file list -> CommonTypes.userdb -> CommonTy
 val user2_num_user_dls : CommonTypes.userdb -> int
 val user2_num_group_dls : CommonTypes.groupdb -> int
 val user2_allow_file_admin : CommonTypes.file -> CommonTypes.userdb -> bool
+val user2_allow_file_view : CommonTypes.file -> CommonTypes.userdb -> bool
 val set_file_owner : CommonTypes.file -> CommonTypes.userdb -> unit
 val file_owner : CommonTypes.file -> CommonTypes.userdb
 val set_file_group : CommonTypes.file -> CommonTypes.groupdb option -> unit

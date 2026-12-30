@@ -237,6 +237,9 @@ let file_group file =
 let user2_allow_file_admin file user =
   user2_is_admin user || file_owner file = user
 
+let user2_allow_file_view file user =
+  user2_can_view_file user (file_owner file) (file_group file)
+
 let file_pause (file : file) user =
   if user2_allow_file_admin file user then
   let file = as_file_impl file in
@@ -280,7 +283,7 @@ let set_file_group file group =
 
 let user2_filter_files files gui_user =
   let newlist = List.filter
-    (fun file -> user2_can_view_file gui_user (file_owner file) (file_group file)) files in
+    (fun file -> user2_allow_file_view file gui_user) files in
   newlist
 
 let file_state file =

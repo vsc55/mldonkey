@@ -20,6 +20,7 @@
 open CommonTypes
 
 (* val commands : (string * arg_kind * string) list *)
+val admin_only_commands : string list
 val execute_command :
     (string * 'a * arg_kind * string) list ->
   CommonTypes.ui_conn -> string -> 

@@ -1556,6 +1556,9 @@ let http_handler o t r =
               match r.get_url.Url.args with
                 ["q", file_num] ->
                   let file_num = int_of_string file_num in
+                  (* the same users that can list the shared files *)
+                  if not (user2_can_view_uploads o.conn_user.ui_user) then
+                    raise Not_found;
                   let file = shared_find file_num in
                   let impl = as_shared_impl file in
                   let info = shared_info file in
