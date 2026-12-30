@@ -322,6 +322,26 @@ let test_ip_of_string () =
       ["0.0.0.0"; "128.0.0.0"; "255.0.0.0"; "255.255.255.0"; "255.255.255.255";
        "255.255.255.255"; "255.255.255.255"; "255.255.255.255"; "0.0.0.0"]))
 
+let test_announced_ip () =
+  let t s expected peer args =
+    test ~s:("address given to the tracker: " ^ s) (fun () ->
+      let r = Ip.to_string (BTTracker.announced_ip (Ip.of_string peer) args) in
+      if r <> expected then failwith r) in
+  let internet = "192.0.2.1" and local = "192.168.1.5" in
+  t "nothing" internet internet ["port", "1"];
+  t "nothing, local network" local local [];
+  t "another one" internet internet ["ip", "198.51.100.7"];
+  t "another one in localip" internet internet ["localip", "198.51.100.7"; "natmapped", "1"];
+  t "not an address" internet internet ["ip", "example.com"];
+  t "local network" "198.51.100.7" local ["ip", "198.51.100.7"];
+  t "local network, IP and localip" "198.51.100.7" local
+    ["localip", "192.168.1.6"; "natmapped", "1"; "ip", "198.51.100.7"];
+  t "local network, localip" "192.168.1.6" local ["localip", "192.168.1.6"; "natmapped", "1"];
+  t "local network, localip not mapped" local local ["localip", "192.168.1.6"];
+  t "local network, not an address" local local ["ip", "example.com"];
+  t "local network, null" local local ["ip", "0.0.0.0"];
+  t "local network, multicast" local local ["ip", "239.1.1.1"]
+
 let test_mail () =
   let t s expected r =
     test ~s:("mail: " ^ s) (fun () ->
@@ -1057,6 +1077,7 @@ let () =
   test_tigertree ();
   test_fasttrack_cipher ();
   test_other_host ();
+  test_announced_ip ();
   test_ip_of_string ();
   test_archives ();
   test_xml ();
