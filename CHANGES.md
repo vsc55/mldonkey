@@ -40,6 +40,7 @@ Core
 * NAT-PMP: open the UDP ports too, as soon as the core starts instead of after some minutes, and renew them in the time that the router says
 * UPnP and NAT-PMP: close the ports of the router when the core ends (`clear_upnp_port_at_exit`), it only did it if some network needed more time to stop
 * BitTorrent: give the torrent to the clients that have a magnet link (not the private ones), and keep the trackers of the link when the torrent arrives
+* eDonkey: SecureUserIdent works again with eMule. The cores built since the copy of Crypto++ was removed (August 2024) signed the bytes in another order, so they only understood each other
 
 Build
 

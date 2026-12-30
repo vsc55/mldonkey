@@ -294,6 +294,34 @@ let test_donkey () =
     G.remove_connected_client c;
     r ^ " " ^ there (md4 "b"))
 
+(* the signatures were calculated without Crypto++: they have to be the same ones
+   in all the programs *)
+let test_secure_identity () =
+  if Autoconf.donkey_sui_works () then begin
+    let module S = DonkeySui.SUI in
+    let hex s = String.concat "" (List.map (fun c -> sprintf "%02x" (int_of_char c))
+      (Array.to_list (Array.init (String.length s) (String.get s)))) in
+    let public = S.load_key "MIIBCQIBADANBgkqhkiG9w0BAQEFAASB9DCB8QIBAAIxAOmgwdF+\
+      wxosn53O+9ZRGjHVjr5kyNq096Dkz7JlPMrWp9TtEtfjwYuuKqt91SypHQIBEQIwUnT5HMNT6x7O\
+      7GcrtQ2Qxktfjn3siW0Lbgnk5xijfME85P+QarWm3tGKOUrXdpZxAhkA9RBPXIsEhP3ALctHGpp3\
+      UUYMGQ4lllktAhkA9A3NHGm+ZGAQc6MH5EacGGvBmsZNG6WxAhhWfjogqYkf4RamwDc2kN7RZARF\
+      FA1EH3kCGQDlsqLtkLMxS1rHMAdtb6H43eNkfmawm/ECGQCOT9Qt1QbX1rW1/ZZ2Fu7nzgnyQw9B\
+      Zv8=" in
+    let sign key ip_type ip = S.create_signature key (String.length key) 0x01020304L ip_type ip in
+    let ip = 0x010200c0L (* 192.0.2.1 *) in
+    test ~s:"signature" (fun () ->
+      assert (hex (sign "key" 0 0L) = "1da5188c89cf2d8870d99d7e02feaede6443652421e9711b\
+        fe4a8175abaea87d91da603c2f3ee8f2be78771dd94de4f4"));
+    test ~s:"signature with the address" (fun () ->
+      assert (hex (sign "key" 10 ip) = "2304d8b69105835c330a9e6c42c6ca90a92e8fd0e69ea885\
+        3c05ab145f065bdae9dcfed2bbc1dfe4317657abe6eb4520"));
+    test ~s:"check of a signature" (fun () ->
+      let s = sign public 10 ip in
+      let right challenge = S.verify_signature public (String.length public) s
+        (String.length s) challenge 10 ip in
+      assert (right 0x01020304L && not (right 0x04030201L)))
+  end
+
 let test_other_host () =
   let t expected ip =
     test ~s:("other host: " ^ ip) (fun () ->
@@ -1176,6 +1204,7 @@ let () =
   test_torrent_names ();
   test_dht ();
   test_donkey ();
+  test_secure_identity ();
   test_give_root_file ();
   test_web_kinds ();
   test_ftruncate ();

@@ -9,23 +9,6 @@
 
 // Standard stuff from other gpl clients, external for mldonkey. 
 
-typedef unsigned int wxUint32;
-
-#define wxUINT32_SWAP_ALWAYS(val) \
-   ((wxUint32) ( \
-    (((wxUint32) (val) & (wxUint32) 0x000000ffU) << 24) | \
-    (((wxUint32) (val) & (wxUint32) 0x0000ff00U) <<  8) | \
-    (((wxUint32) (val) & (wxUint32) 0x00ff0000U) >>  8) | \
-    (((wxUint32) (val) & (wxUint32) 0xff000000U) >> 24)))
-
-#ifndef IS_LITTLE_ENDIAN
-	#define wxUINT32_SWAP_ON_BE(val)  wxUINT32_SWAP_ALWAYS(val)
-#else
-	#define wxUINT32_SWAP_ON_BE(val)  (val)
-#endif
-
-#define ENDIAN_SWAP_32(x) (wxUINT32_SWAP_ON_BE(x))
-
 extern "C" { 
 
 typedef CryptoPP::RSASSA_PKCS1v15_SHA_Signer   Signer;
@@ -37,15 +20,11 @@ inline void PokeUInt8(void* p, uint8_t nVal)
   *((uint8_t*)p) = nVal;
 }
 
-inline void RawPokeUInt32(void* p, uint32_t nVal) 
-{
-  memcpy( p, &nVal, sizeof(uint32_t) );
-}
-
-
+// little endian on every machine: the other clients sign the same bytes
 inline void PokeUInt32(void* p, uint32_t nVal)
 {
-  RawPokeUInt32( p, ENDIAN_SWAP_32( nVal ) );
+  for (int i = 0; i < 4; i++)
+    PokeUInt8((uint8_t*)p + i, nVal >> (8 * i));
 }
 
 
