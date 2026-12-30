@@ -274,8 +274,8 @@ let test_permissions () =
   add "perm_owner" (Some "perm_g");
   add "perm_member" (Some "perm_g");
   U.user2_user_add "perm_other" (Md4.Md4.string "x") ~groups:[] ~default_group:None ();
-  let run_as ui_user args =
-    let o = { conn_output = TEXT; conn_sortvd = NotSorted; conn_filter = (fun _ -> ());
+  let run_as ?(output = TEXT) ui_user args =
+    let o = { conn_output = output; conn_sortvd = NotSorted; conn_filter = (fun _ -> ());
       conn_buf = Buffer.create 100; conn_user = ui_user;
       conn_width = 80; conn_height = 0; conn_info = None } in
     (try
@@ -351,6 +351,23 @@ let test_permissions () =
     string_of_bool paused));
   t "all is only for own downloads" "false false false false" (fun () ->
     all_users (fun user -> string_of_bool (refused (run user ["priority"; "0"; "all"]))));
+(* only for the users that can see the download *)
+  impl.impl_file_best_name <- "name";
+  t "name of the download" "false true" (fun () -> String.concat " " (List.map (fun user ->
+    string_of_bool (String2.contains (run user ["pause"; num]) (sprintf "download %s (name)" num)))
+    ["perm_other"; "perm_member"]));
+  t "name with control characters" (sprintf "You are not allowed to change download %s (a__b_[1mc__d\195\169)\n" num)
+    (fun () ->
+      impl.impl_file_best_name <- "a\r\nb\027[1mc\194\155d\195\169";
+      let r = run "perm_member" ["pause"; num] in
+      impl.impl_file_best_name <- "name";
+      r);
+  t "name with HTML" "true false" (fun () ->
+    impl.impl_file_best_name <- "<b>\\<script\\>";
+    let r = Http_server.html_escaped
+      (run_as ~output:HTML (U.find_ui_user "perm_member") ["pause"; num]) in
+    impl.impl_file_best_name <- "name";
+    sprintf "%b %b" (String2.contains r "script") (String2.contains r "<script" || String2.contains r "<b>"));
 (* GUIs recognize the refusals by the start of the text, or by the message of
    protocol 43: they can't change *)
   let n = impl.impl_file_num in
@@ -373,6 +390,8 @@ let test_permissions () =
     t (name ^ " (42)") console (fun () -> answers ~version:42 user message);
     t name (sprintf "%s|%d %s %d [%s] %S" console opcode reason num option text)
       (fun () -> answers user message) in
+  gui "perm_member" (P.SwitchDownload (n, false)) 23 "permission" n "" "\n"
+    (sprintf "You are not allowed to change download %d (name)" n);
   let not_allowed (opcode, message, num, option, what) =
     gui "perm_other" message opcode "permission" num option "\n"
       ("You are not allowed to " ^ what) in

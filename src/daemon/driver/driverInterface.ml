@@ -556,7 +556,10 @@ let with_file gui num what allowed f =
   | Some file when allowed file user -> f file
   | None when user2_is_admin user ->
       failed gui ~num P.Refused_other (Printf.sprintf "There is no download %d" num)
-  | _ -> not_allowed gui ~num (Printf.sprintf "%s download %d" what num)
+  | file ->
+      not_allowed gui ~num (Printf.sprintf "%s download %s" what (match file with
+        | Some file -> file_num_and_name file user
+        | None -> string_of_int num))
 
 (* if the user can change it: its owner, or an admin *)
 let with_own_file gui num f =
