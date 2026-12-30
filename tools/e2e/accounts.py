@@ -125,6 +125,17 @@ check('nothing for protocol 43', not any(op in (61, 62) for op, d in r)
 r = Gui(core, '', 44, login=False).send(gui_message(69), gui_message(GROUP_ADD, int32(1), string('old'), b'\0'))
 check('nothing before the login', [op for op, d in r if op != 0] == [], r)
 
+# a GUI can send it with the login, before it knows if the password is good
+def with_login(password):
+    s = Gui(core, '', 44, login=False)
+    r = s.send(gui_message(52, string(password), string('bob')), gui_message(64, b'\0'),
+               gui_message(65), gui_message(69), expect=61 if password == 'pw2' else 47)
+    return [op for op, d in r if op != 0]
+r = with_login('bad')
+check('only message 47 with a bad password', r == [47], r)
+r = with_login('pw2')
+check('one list with a good one', r.count(61) == 1 and 47 not in r, r)
+
 print('-- add')
 admin.request(ADD, 'eve', string('pw "x" 5'), fields('g h', 'h', 'e@x', 'dir', 3))
 check('new user', admin.last[2].get('eve') == (False, False, ['g', 'h'], 'h', 'e@x', 'dir', 3, 0), admin.last)
