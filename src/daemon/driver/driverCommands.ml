@@ -1787,6 +1787,7 @@ let _ =
               ~ip:ip ~port:port ~gui_type:gui_type ();
             Printf.sprintf "option %s value changed" name
           with _ ->
+              check_option_can_be_set name;
               Options.set_simple_option downloads_ini name value;
               Printf.sprintf "option %s value changed" name
         with

@@ -95,6 +95,33 @@ let test_http_origin () =
   t "allowed host" H.Same_site ~allowed_hosts:["nas.example"] "nas.example"
     ["Origin", "https://NAS.example"]
 
+let test_shell_urls () =
+  test ~s:"shell:// URLs disabled" begin fun () ->
+    let file = Filename.temp_file "mldonkey_test" "" in
+    Sys.remove file;
+    let kind = "test" in
+    CommonWeb.add_web_kind kind "test" (fun _ _ -> ());
+    let refused =
+      try
+        CommonWeb.load_url true { CommonTypes.kind = kind; period = 0; state = None;
+          url = "shell://" ^ Url.encode ("echo > " ^ Filename.quote file) };
+        false
+      with Failure _ -> true in
+    let created = Sys.file_exists file in
+    if created then Sys.remove file;
+    assert (refused && not created)
+  end;
+  test ~s:"allow_shell_urls can't be set" begin fun () ->
+    let set v =
+      try
+        CommonInteractive.set_fully_qualified_options "allow_shell_urls" v ();
+        true
+      with Failure _ -> false in
+    assert (not (set "true"));
+    assert (set "false");
+    assert (not (Options.(!!) CommonOptions.allow_shell_urls))
+  end
+
 let () =
 (*   let _ = Ip.addr_of_string "dchub://83.102.255.226" in *)
 (*   let _ = Url.of_string "/submit?q=dcn+dchub://example.com+411" in *)
@@ -103,5 +130,6 @@ let () =
   test_dc_parse ();
   test_hmac_md5 ();
   test_http_origin ();
+  test_shell_urls ();
   pr "Tests finished";
   ()

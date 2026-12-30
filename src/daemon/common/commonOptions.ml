@@ -1434,6 +1434,19 @@ let allow_any_command = define_option current_section ["allow_any_command"]
   ones in allowed_commands"
     bool_option false
 
+let allow_shell_urls = define_expert_option current_section ["allow_shell_urls"]
+  "Allow shell://<command> URLs in web_infos and RSS feeds: the command is run
+  by the core. This option can only be changed in downloads.ini, while the
+  core is not running"
+    bool_option false
+
+(* options that can't be changed from the interfaces: with them, access to an
+   interface would be enough to run commands *)
+let check_option_can_be_set name =
+  if name = "allow_shell_urls" then
+    failwith (Printf.sprintf
+      "option %s can only be changed in downloads.ini, while the core is not running" name)
+
 let allow_browse_share = define_option current_section ["allow_browse_share"]
   "Allow others to browse our share list (0: none, 1: friends only, 2: everyone"
     allow_browse_share_option 1
