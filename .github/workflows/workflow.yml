@@ -10,43 +10,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # only the last supported version, in its last release. The C code is
+        # compiled as C23 by the gentoo job
         ocaml-version:
-          - 4.03.0
-          - 4.04.2
-          - 4.05.0
-          - 4.06.1
-          - 4.07.1
-          - 4.08.1
-          - 4.09.1
-          - 4.10.0
-          - 4.11.1
-          - 4.12.1
-          - 4.13.1
-          - 4.14.1
+          - "4.14"
         required:
           - true
-        # not 26.04: its GCC defaults to C23, which the older OCaml
-        # compilers built by setup-ocaml don't compile with
         os:
           - ubuntu-24.04
+          - macos-latest
         include:
-          - ocaml-version: 4.14.1
-            required: true
-            os: macos-latest
-          - ocaml-version: 4.14.1
+          - ocaml-version: "4.14"
             required: false
             os: windows-latest
-          - ocaml-version: 5.2.0
-            required: false
-            os: ubuntu-24.04
-          # C23 is the default in GCC >= 15: build in that mode explicitly,
-          # whatever the GCC version of the runner ("4.14" and not 4.14.1
-          # so this is a new job and not merged into the existing one).
-          # gnu2x and not gnu23: GCC < 14 only knows the former name
-          - ocaml-version: "4.14"
-            required: true
-            os: ubuntu-24.04
-            cflags: -O2 -std=gnu2x
 
     runs-on: ${{ matrix.os }}
 
@@ -58,10 +34,6 @@ jobs:
         uses: ocaml/setup-ocaml@v3
         with:
           ocaml-compiler: ${{ matrix.ocaml-version }}
-          # compilers < 4.11 were moved out of the main opam repository
-          opam-repositories: |
-            default: https://github.com/ocaml/opam-repository.git
-            archive: https://github.com/ocaml/opam-repository-archive.git
 
       # refresh the package index first: a stale one gives 404s
       - run: |
@@ -108,18 +80,12 @@ jobs:
       # SHELLOPTS workaround for windows
       # setting SHELLOPTS via GITHUB_ENV didn't work for some reason
       - run: opam exec -- env SHELLOPTS=igncr sh ./configure --enable-debug --enable-upnp-natpmp
-        if: ${{ ! matrix.cflags }}
-
-      # CFLAGS only where set: an empty CFLAGS would drop configure's defaults
-      - run: opam exec -- sh ./configure --enable-debug --enable-upnp-natpmp CFLAGS="${{ matrix.cflags }}"
-        if: ${{ matrix.cflags }}
 
       - run: opam exec -- make
 
       - run: opam exec -- make utils
 
       - name: Upload the build artifact
-        if: ${{ matrix.ocaml-version == '4.14.1' && ! matrix.cflags }}
         uses: actions/upload-artifact@v5
         with:
           name: mlnet-${{ matrix.os }}.exe
