@@ -51,6 +51,9 @@ type ping = {
   }
 
 let latencies = Hashtbl.create 2131
+
+(* one entry per address: without a limit it would grow for ever *)
+let max_latencies = 10000
 let pings_fifo = Fifo.create ()
 let pings_hashtbl = Hashtbl.create 2131
   
@@ -85,7 +88,8 @@ let declare_pong ip =
           incr samples;
           if !latency > delay then latency := delay
         with _ -> 
-            Hashtbl.add latencies ip (ref delay, ref 1)            
+            if Hashtbl.length latencies >= max_latencies then Hashtbl.reset latencies;
+            Hashtbl.add latencies ip (ref delay, ref 1)
       end
 
 let declare_pong = exn_log "declare_pong" declare_pong
