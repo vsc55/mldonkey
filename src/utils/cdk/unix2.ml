@@ -106,6 +106,9 @@ let directory_error ?(log = true) fmt =
     if log || !exit_on_directory_error then lprintf_nl "%s" s;
     if !exit_on_directory_error then exit 73 else failwith s) fmt
 
+(* made by safe_mkdir in this run *)
+let created_directories = ref []
+
 let rec safe_mkdir ?(mode = 0o775) ?(log = true) dir =  
   if Sys.file_exists dir then begin
     if not (is_directory dir) then 
@@ -126,10 +129,26 @@ let rec safe_mkdir ?(mode = 0o775) ?(log = true) dir =
       let predir = Filename.dirname dir in
       if predir <> dir then safe_mkdir ~log predir;
       try
-        Unix.mkdir dir mode
+        Unix.mkdir dir mode;
+        created_directories := dir :: !created_directories
       with
         Unix.Unix_error (EEXIST, _, _) -> ()
       | e -> directory_error ~log "error %s for directory %s" (Printexc2.to_string e) dir
+
+(* Give a file or directory of root to another user. Only what the name is
+   itself: with a link, the user could get any file of the system. *)
+let give_root_file name uid gid =
+  let kind s = s.LargeFile.st_kind = S_DIR
+    || s.LargeFile.st_kind = S_REG && s.LargeFile.st_nlink = 1 in
+  let stats = Unix.LargeFile.lstat name in
+  if stats.LargeFile.st_uid = 0 && kind stats then begin
+    let fd = Unix.openfile name [O_RDONLY; O_NONBLOCK] 0 in
+    tryopen (fun () -> fd) Unix.close () (fun fd ->
+      let opened = Unix.LargeFile.fstat fd in
+      if opened.LargeFile.st_dev = stats.LargeFile.st_dev
+        && opened.LargeFile.st_ino = stats.LargeFile.st_ino && kind opened then
+        Unix.fchown fd uid gid)
+  end
 
 (* same as in downloadClient.ml *)
 let rec really_write fd s pos len =

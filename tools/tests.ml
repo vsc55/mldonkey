@@ -970,6 +970,41 @@ let test_directory_error () =
     Sys.remove name;
     if r <> "exception" then failwith r)
 
+let test_give_root_file () =
+  if not Autoconf.windows && Unix.geteuid () = 0 then begin
+    let module L = Unix.LargeFile in
+    let dir = Filename.temp_file "mldonkey_test" "" in
+    Sys.remove dir;
+    Unix2.safe_mkdir dir;
+    let path = Filename.concat dir in
+    let t s expected name = test ~s:("give a file of root: " ^ s) (fun () ->
+      Unix2.give_root_file (path name) 12345 12346;
+      let r = L.stat (path name) in
+      let r = sprintf "%d:%d" r.L.st_uid r.L.st_gid in
+      if r <> expected then failwith r) in
+    let file name =
+      let fd = Unix.openfile (path name) [Unix.O_WRONLY; Unix.O_CREAT] 0o600 in
+      Unix.close fd in
+    file "file"; file "secret"; file "secret2"; file "other";
+    Unix.mkdir (path "dir") 0o755;
+    Unix.mkdir (path "secret_dir") 0o755;
+    Unix.symlink "secret" (path "link");
+    Unix.symlink "secret_dir" (path "link_dir");
+    Unix.link (path "secret2") (path "hard_link");
+    Unix.chown (path "other") 12347 0;
+    t "file" "12345:12346" "file";
+    t "directory" "12345:12346" "dir";
+    t "link" "0:0" "link";
+    t "link to a directory" "0:0" "link_dir";
+    t "hard link" "0:0" "hard_link";
+    t "file of another user" "12347:0" "other";
+    test ~s:"directories made in this run" (fun () -> assert (List.mem dir !Unix2.created_directories));
+    List.iter (fun f -> Sys.remove (path f))
+      ["file"; "secret"; "secret2"; "other"; "link"; "link_dir"; "hard_link"];
+    List.iter (fun f -> Unix.rmdir (path f)) ["dir"; "secret_dir"];
+    Unix.rmdir dir
+  end
+
 let test_tigertree () =
   let module C = CommonUploads in
   let t s expected f = test ~s:("tigertree: " ^ s) (fun () ->
@@ -1074,6 +1109,7 @@ let () =
   test_torrent_names ();
   test_dht ();
   test_donkey ();
+  test_give_root_file ();
   test_tigertree ();
   test_fasttrack_cipher ();
   test_other_host ();

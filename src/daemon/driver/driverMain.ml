@@ -623,10 +623,28 @@ or getting a binary compiled with glibc %s.\n\n")
       MlUnix.initgroups pw.Unix.pw_name (Unix.getegid ())
     end in
 
+(* What root made until now: the new user could not write there *)
+  let give_files uid =
+    if Unix.geteuid () = 0 && uid <> 0 then begin
+      let give name =
+        try Unix2.give_root_file name uid (Unix.getegid ()) with
+        | Unix.Unix_error (Unix.ENOENT, _, _) -> ()
+        | e -> lprintf_nl (_b "Exception %s trying to change the owner of %s")
+            (Printexc2.to_string e) name in
+      give ".";
+      List.iter (fun name ->
+        if Unix2.is_directory name || name = !!log_file
+          || Filename2.last_extension name = ".ini"
+          || String2.starts_with name "mlnet_strings" then give name)
+        (Unix2.list_directory ".");
+      List.iter give !Unix2.created_directories
+    end in
+
   if !!run_as_user <> "" then begin
       try
         let new_pw = Unix.getpwnam !!run_as_user in
         drop_groups new_pw;
+        give_files new_pw.Unix.pw_uid;
         MlUnix.setuid new_pw.Unix.pw_uid;
         let pw = Unix.getpwuid (Unix.getuid()) in
         lprintf_nl (_b "mldonkey is now running as user %s") pw.Unix.pw_name;
@@ -641,6 +659,7 @@ or getting a binary compiled with glibc %s.\n\n")
         (match (try Some (Unix.getpwuid !!run_as_useruid) with Not_found -> None) with
         | Some pw -> drop_groups pw
         | None -> ());
+        give_files !!run_as_useruid;
         MlUnix.setuid !!run_as_useruid;
         lprintf_nl (_b "mldonkey is now running as uid %d")  !!run_as_useruid;
       with e ->
