@@ -828,8 +828,10 @@ let save opfile =
 
   try
     Unix2.with_remove (filename ^ ".tmp") begin fun temp_file ->
-    Unix2.tryopen_write temp_file (fun oc ->
-      (* race! *)
+    (* private from the start: another user could open it before the chmod *)
+    Unix2.tryopen_write_gen temp_file
+      [Open_wronly; Open_creat; Open_trunc; Open_text]
+      (if !save_private then 0o600 else 0o666) (fun oc ->
       if !save_private then (try Unix.chmod temp_file 0o600 with _ -> ());
       once_values_counter := 0;
       title_opfile := true;

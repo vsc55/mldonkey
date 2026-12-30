@@ -4089,7 +4089,7 @@ let _ =
             close_log ();
             if !!log_file <> "" then
               begin
-                let oc = open_out_gen [Open_creat; Open_wronly; Open_append] 0o644 !!log_file in
+                let oc = open_out_gen [Open_creat; Open_wronly; Open_append] 0o640 !!log_file in
                   log_to_file oc;
                   lprintf_nl "Reopened %s" !!log_file
               end
@@ -4154,7 +4154,7 @@ let _ =
         if !!log_file <> "" then
           begin
             close_log ();
-            let oc = open_out_gen [Open_creat; Open_wronly; Open_trunc] 0o644 !!log_file in
+            let oc = open_out_gen [Open_creat; Open_wronly; Open_trunc] 0o640 !!log_file in
               log_to_file oc;
               lprintf_nl "Cleared %s" !!log_file;
               Printf.sprintf "Logfile %s cleared" !!log_file

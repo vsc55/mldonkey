@@ -256,7 +256,7 @@ let load_config () =
           try
             Options.load opfile
           with Sys_error _ ->
-              Options.save_with_help opfile
+              Options.save_with_help_private opfile
       )
       r.network_config_file
   );

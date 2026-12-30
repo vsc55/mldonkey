@@ -306,14 +306,15 @@ let save_config () =
   );
   if !initialization_completed then (
     if !allow_saving_ini_files then begin
-      Options.save_with_help downloads_ini;
+      (* these files can have passwords, also in the URLs of the downloads *)
+      Options.save_with_help_private downloads_ini;
       Options.save_with_help_private users_ini;
       CommonComplexOptions.save ();
       CommonUploads.save ();
       CommonStats.save ();
       networks_iter_all (fun r ->
           List.iter (fun opfile ->
-              Options.save_with_help opfile
+              Options.save_with_help_private opfile
           ) r.network_config_file);
     end
     ) else (

@@ -1082,7 +1082,7 @@ let save () =
   if !allow_saving_ini_files then begin
   networks_iter (fun n -> network_save_complex_options n);
 
-  Options.save_with_help files_ini;
+  Options.save_with_help_private files_ini;
   Options.save_with_help searches_ini;
   Options.save_with_help friends_ini;
   Options.save_with_help servers_ini;
