@@ -448,7 +448,7 @@ or getting a binary compiled with glibc %s.\n\n")
    to avoid security holes, especially for IP blocking *)
   Hashtbl.iter (fun key w ->
     let file = Filename.concat "web_infos" (Filename.basename w.url) in
-    if Sys.file_exists file then
+    if Sys.file_exists file && CommonWeb.kind_not_used w.kind = None then
       try
         lprintf_nl "loading %s from %s" w.kind file;
         ((List.assoc w.kind !CommonWeb.file_kinds).f w.url) file;

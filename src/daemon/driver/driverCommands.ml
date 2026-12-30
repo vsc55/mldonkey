@@ -458,7 +458,9 @@ let _ =
         (match web_infos_find url with
         | None -> ()
         | Some w -> CommonWeb.load_url true w);
-        "url added to web_infos. downloading now"
+        (match CommonWeb.kind_not_used kind with
+        | Some reason -> "url added to web_infos. Not downloaded now: " ^ reason
+        | None -> "url added to web_infos. downloading now")
     ), "<kind> <url> [<period>] :\tload this file from the web\n"
        ^"\t\t\t\t\tkind is either server.met (if the downloaded file is a server.met)\n"
        ^"\t\t\t\t\tperiod is the period between updates (in hours, default 0 = only loaded at startup)";
@@ -479,7 +481,9 @@ let _ =
                     Hashtbl.iter (fun key w ->
                       if w.kind = arg || w.url = arg then begin
                         CommonWeb.load_url false w;
-                        list := arg :: !list
+                        list := (match CommonWeb.kind_not_used w.kind with
+                          | Some reason -> Printf.sprintf "%s (no: %s)" arg reason
+                          | None -> arg) :: !list
                       end
                   ) web_infos_table) args;
                   if !list = [] then

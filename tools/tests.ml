@@ -1033,6 +1033,27 @@ let test_give_root_file () =
     Unix.rmdir dir
   end
 
+let test_web_kinds () =
+  let (!!) = Options.(!!) and (=:=) = Options.(=:=) in
+  let module W = CommonWeb in
+  let t s expected f = test ~s:("lists of the web: " ^ s) (fun () ->
+    let r = f () in if r <> expected then failwith r) in
+  let url = "http://192.0.2.1/hublist.xml.bz2" in
+  let lines f = count_log_lines (fun lines -> f (); lines ()) in
+  let old = !!CommonOptions.enable_directconnect in
+  let reason () = match W.kind_not_used "hublist" with Some s -> s | None -> "used" in
+  CommonOptions.enable_directconnect =:= true;
+  t "network on" "used" reason;
+  CommonOptions.enable_directconnect =:= false;
+  t "network off" "Direct Connect is off" reason;
+  CommonOptions.web_infos_add "hublist" 0 url;
+  t "not downloaded nor in the log" "0" (fun () ->
+    string_of_int (lines (fun () -> W.load_web_infos true false)));
+  t "asked for: says why" "1" (fun () ->
+    string_of_int (lines (fun () -> W.load_web_infos false true)));
+  CommonOptions.web_infos_remove url;
+  CommonOptions.enable_directconnect =:= old
+
 let test_tigertree () =
   let module C = CommonUploads in
   let t s expected f = test ~s:("tigertree: " ^ s) (fun () ->
@@ -1138,6 +1159,7 @@ let () =
   test_dht ();
   test_donkey ();
   test_give_root_file ();
+  test_web_kinds ();
   test_tigertree ();
   test_fasttrack_cipher ();
   test_other_host ();

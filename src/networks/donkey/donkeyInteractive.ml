@@ -1911,9 +1911,12 @@ let _ =
 
 let _ =
   CommonWeb.add_web_kind "server.met" "List of donkey servers" 
+    ~not_used:(fun () ->
+      if not !!enable_donkey then Some "eDonkey is off"
+      else if not !!update_server_list_server_met then
+        Some "the option ED2K-update_server_list_server_met is off"
+      else None)
     (fun url filename ->
-    if !!enable_donkey && !!update_server_list_server_met then
-      begin
         lprintf_nl "server.met loaded from %s" url;
         let s = unpack_server_met filename url in
         let nservers = List.length (Hashtbl2.to_list servers_by_key) in
@@ -1921,12 +1924,6 @@ let _ =
         if s <> filename then Sys.remove s;
         lprintf_nl "%d servers found, %d new ones inserted"
           n ((List.length (Hashtbl2.to_list servers_by_key)) - nservers)
-      end
-    else
-      if not !!enable_donkey then
-        lprintf_nl "eDonkey module is disabled, ignoring..."
-      else
-        lprintf_nl "ED2K-update_server_list_server_met is disabled, ignoring..."
   );
 
   file_ops.op_file_proposed_filenames <- op_file_proposed_filenames;

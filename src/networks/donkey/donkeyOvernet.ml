@@ -2129,16 +2129,14 @@ let _ =
   (* Add this kind of web_info only for overnet *)
   if Proto.redirector_section = "DKKO" then
     CommonWeb.add_web_kind "contact.dat" "List of Overnet boot peers" 
+      ~not_used:(fun () ->
+        if not !!enable_overnet then Some "Overnet is off"
+        else if not !!overnet_update_nodes then
+          Some "the option overnet_update_nodes is off"
+        else None)
       (fun url filename ->
-        if !!enable_overnet && !!overnet_update_nodes then
           let n = load_contact_dat filename in
-            lprintf_nl "contact.dat loaded from %s, added %d peers" url n;
-        else
-          if not !!enable_overnet then
-            lprintf_nl "Overnet module is disabled, ignoring..."
-          else
-            lprintf_nl "Overnet_update_nodes is disabled, ignoring..."
-      );
+          lprintf_nl "contact.dat loaded from %s, added %d peers" url n);
 
 (*************************************************************
 

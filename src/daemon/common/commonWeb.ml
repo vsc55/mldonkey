@@ -48,9 +48,13 @@ let hours = ref 0
 
 let file_kinds = ref []
 
-let add_web_kind kind descr f =
-  let kind_record = { f = f; description = descr } in
+let add_web_kind ?(not_used = fun () -> None) kind descr f =
+  let kind_record = { f = f; description = descr; not_used = not_used } in
   file_kinds := (kind, kind_record) :: !file_kinds
+
+(* why a file of this kind is not downloaded nor loaded: its network is off *)
+let kind_not_used kind =
+  try (List.assoc kind !file_kinds).not_used () with Not_found -> None
 
   
 let mldonkey_wget_url w f =
@@ -203,7 +207,12 @@ let mldonkey_wget w f =
   else
     mldonkey_wget_url w f
       
-let load_url can_fail w =
+let rec load_url can_fail w =
+  match kind_not_used w.kind with
+  | Some reason -> lprintf_nl (_b "%s (%s) not downloaded: %s") w.kind w.url reason
+  | None -> load_used_url can_fail w
+
+and load_used_url can_fail w =
   let f =
     try
       (List.assoc w.kind !file_kinds).f w.url
@@ -228,7 +237,8 @@ let load_url can_fail w =
 
 let load_web_infos core_start force =
   Hashtbl.iter (fun key w ->
-    if (core_start && w.period = 0) || (w.period <> 0 && !hours mod w.period = 0) || force then
+    if ((core_start && w.period = 0) || (w.period <> 0 && !hours mod w.period = 0) || force)
+      && (force || kind_not_used w.kind = None) then
       begin
         try
           load_url false w
