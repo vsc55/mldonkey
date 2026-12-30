@@ -293,6 +293,24 @@ let file_commit file =
         | e -> lprintf_nl "Exception in file_commit: %s" (Printexc2.to_string e))
     | _ -> assert false
 
+(* "2 (name)", to tell this user about a download. Only the number if they can't
+   see it: the name would tell what the other users download. Names come from
+   the network: without control characters (also the ones of UTF-8, C2 80-9F),
+   that could write another line or change the terminal. *)
+let file_num_and_name file user =
+  let num = string_of_int (file_num file) in
+  if not (user2_allow_file_view file user) then num
+  else begin
+    let name = Bytes.of_string (Charset.Locale.to_utf8 (file_best_name file)) in
+    Bytes.iteri (fun i c ->
+      if c < ' ' || c = '\127' then Bytes.set name i '_'
+      else if c >= '\128' && c <= '\159' && i > 0 && Bytes.get name (i-1) = '\194' then begin
+        Bytes.set name (i-1) '_';
+        Bytes.set name i '_'
+      end) name;
+    Printf.sprintf "%s (%s)" num (Bytes.to_string name)
+  end
+
 let file_cancel file user =
   if user2_allow_file_admin file user then
   try

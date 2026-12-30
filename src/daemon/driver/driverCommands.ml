@@ -113,8 +113,9 @@ let with_own_file o num f =
   let file = file_find num in
   if user2_allow_file_admin file o.conn_user.ui_user then f file
   else begin
-      print_command_result o
-        (Printf.sprintf "You are not allowed to change download %d" num);
+      let name = file_num_and_name file o.conn_user.ui_user in
+      print_command_result o (Printf.sprintf "You are not allowed to change download %s"
+        (if o.conn_output = HTML then Http_server.html_text name else name));
       ""
     end
 
