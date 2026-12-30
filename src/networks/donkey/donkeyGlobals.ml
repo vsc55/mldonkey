@@ -662,6 +662,7 @@ let dummy_client =
       client_sent_challenge = Int64.zero;
       client_public_key = None;
       client_sui_verified = None;
+      client_unproved = None;
       client_last_file_req_md4 = None;
       client_osinfo_sent = false;
       } and
@@ -718,6 +719,7 @@ let create_client key cc =
       client_sent_challenge = Int64.zero;
       client_public_key = None;
       client_sui_verified = None;
+      client_unproved = None;
       client_last_file_req_md4 = None;
       client_osinfo_sent = false;
       } and    client_impl = {
@@ -797,15 +799,55 @@ let remove_connected_client c =
       Hashtbl.remove connected_clients c.client_md4
   with Not_found -> ()
 
+(* the key is of the client that had the other MD4 *)
+let set_client_md4 c md4 =
+  if c.client_md4 <> md4 then begin
+    c.client_public_key <- None;
+    c.client_md4 <- md4
+  end
+
 let add_connected_client c md4 =
   remove_connected_client c;
-  c.client_md4 <- md4;
+  set_client_md4 c md4;
   Hashtbl.replace connected_clients md4 c
+
+(* The key of the first client that proved its identity with each MD4. Anybody
+   can make a key, and use it with the MD4 of somebody else. *)
+let max_md4_keys = 10000
+let md4_keys = Hashtbl.create 100
+let md4_keys_fifo = Fifo.create ()
+
+let remember_md4_key c =
+  match c.client_public_key with
+  | Some key when c.client_sui_verified = Some true
+      && not (Hashtbl.mem md4_keys c.client_md4) ->
+      if Fifo.length md4_keys_fifo >= max_md4_keys then
+        Hashtbl.remove md4_keys (Fifo.take md4_keys_fifo);
+      Hashtbl.add md4_keys c.client_md4 key;
+      Fifo.put md4_keys_fifo c.client_md4
+  | _ -> ()
+
+(* time to prove its identity, for a client that has just connected *)
+let identity_delay = 30
+
+(* [c] has proved its identity, with the MD4 of [old] that is connected: is it
+   for [c]? *)
+let takes_md4 c old =
+  let key = c.client_public_key in
+  let proved = old.client_sui_verified = Some true in
+  if proved && old.client_public_key = key then
+    true (* the same client: the old connection is dead *)
+  else
+    match (try Some (Hashtbl.find md4_keys c.client_md4) with Not_found -> None) with
+    | Some owner -> key = Some owner
+    | None ->
+        not proved && (old.client_sui_verified = Some false
+          || last_time () - old.client_connect_time >= identity_delay)
 
 let set_client_name c name md4 =
   if name <> c.client_name || c.client_md4 <> md4 then begin
       c.client_name <- name;
-      c.client_md4 <- md4;
+      set_client_md4 c md4;
     end
 
 let find_client_by_name name =

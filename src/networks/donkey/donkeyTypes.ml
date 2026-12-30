@@ -590,7 +590,10 @@ and client = {
     mutable client_sent_challenge : Int64.t;
     mutable client_req_challenge : Int64.t;
     mutable client_public_key : string option;
-    mutable client_sui_verified : bool option;
+    mutable client_sui_verified : bool option; (* in this connection *)
+    (* it has the MD4 of another client that is connected: what to do when it
+       proves that the MD4 is its own, the last first. See claim_md4 *)
+    mutable client_unproved : (unit -> unit) list option;
     mutable client_last_file_req_md4 : Md4.t option;
   }
 

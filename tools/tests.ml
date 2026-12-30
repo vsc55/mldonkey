@@ -292,7 +292,36 @@ let test_donkey () =
     G.add_connected_client c (md4 "b");
     let r = there (md4 "a") ^ " " ^ there (md4 "b") in
     G.remove_connected_client c;
-    r ^ " " ^ there (md4 "b"))
+    r ^ " " ^ there (md4 "b"));
+(* the old client: seconds connected, result of its identity check, its key *)
+  let takes name expected ?owner (seconds, verified, old_key) =
+    t ("same MD4, " ^ name) (string_of_bool expected) (fun () ->
+      let client n =
+        let c = G.new_client (DonkeyTypes.Direct_address (Ip.of_string "192.0.2.1", n)) None in
+        c.DonkeyTypes.client_md4 <- Md4.Md4.string name;
+        c in
+      let prove c key =
+        c.DonkeyTypes.client_public_key <- Some key;
+        c.DonkeyTypes.client_sui_verified <- Some true in
+      (match owner with
+      | Some key ->
+          let c = client 2 in
+          prove c key;
+          G.remember_md4_key c
+      | None -> ());
+      let old = client 3 and c = client 4 in
+      old.DonkeyTypes.client_connect_time <- BasicSocket.last_time () - seconds;
+      old.DonkeyTypes.client_public_key <- old_key;
+      old.DonkeyTypes.client_sui_verified <- verified;
+      prove c "mine";
+      string_of_bool (G.takes_md4 c old)) in
+  takes "the same client" true (5, Some true, Some "mine");
+  takes "both prove it" false (500, Some true, Some "other");
+  takes "both prove it, the first owner comes back" true ~owner:"mine" (500, Some true, Some "other");
+  takes "another one was the owner" false ~owner:"other" (500, None, None);
+  takes "the old one is being checked" false (5, None, Some "other");
+  takes "the old one doesn't prove it" true (500, None, None);
+  takes "the old one failed" true (5, Some false, Some "other")
 
 (* the signatures were calculated without Crypto++: they have to be the same ones
    in all the programs *)
