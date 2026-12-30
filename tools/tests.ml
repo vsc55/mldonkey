@@ -166,6 +166,14 @@ let test_torrent_names () =
   t "files, charset" "a/b last" (fun () -> files ~encoding:"UTF-8" [["a"; "b"]]);
   t "files, .. after the conversion" (if has_utf7 then "refused" else utf7 ^ " last")
     (fun () -> files ~encoding:"UTF-7" [[utf7]])
+let test_other_host () =
+  let t expected ip =
+    test ~s:("other host: " ^ ip) (fun () ->
+      assert (Ip.other_host (Ip.of_string ip) = expected)) in
+  List.iter (t false) ["127.0.0.1"; "127.0.0.2"; "127.1.2.3"; "127.255.255.255";
+    "0.0.0.0"; "0.1.2.3"; "224.0.0.1"; "239.255.255.250"; "255.255.255.255"];
+(* private trackers of the local network are allowed *)
+  List.iter (t true) ["192.0.2.1"; "126.0.0.1"; "128.0.0.1"; "192.168.1.1"; "10.0.0.1"]
 
 let test_login () =
   let module U = CommonUserDb in
@@ -359,6 +367,7 @@ let () =
   test_shell_urls ();
   test_permissions ();
   test_torrent_names ();
+  test_other_host ();
   test_login ();
   test_bad_password_message ();
   pr "Tests finished";
