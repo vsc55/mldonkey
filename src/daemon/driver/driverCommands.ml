@@ -145,6 +145,12 @@ let line_for_log line =
   | cmd :: args -> String.concat " " (cmd :: args_for_log cmd args)
   | [] -> ""
 
+(* what the consoles repeat: as it was written, if it has no password *)
+let line_for_console line =
+  match String2.tokens line with
+  | cmd :: args when args_for_log cmd args <> args -> line_for_log line
+  | _ -> line
+
 (* search num, if the user can see it *)
 let find_search o num =
   if user2_is_admin o.conn_user.ui_user then search_find num

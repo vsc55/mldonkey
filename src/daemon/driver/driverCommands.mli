@@ -29,5 +29,8 @@ val execute_command :
 (* a command line for the log, without its passwords *)
 val line_for_log : string -> string
 
+(* what the consoles repeat, without its passwords *)
+val line_for_console : string -> string
+
 (* the search with this number, if the user can see it *)
 val find_search : CommonTypes.ui_conn -> int -> search

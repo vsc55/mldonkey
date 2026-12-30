@@ -711,7 +711,7 @@ let gui_reader (gui: gui_record) t _ =
               let buf = o.conn_buf in
               Buffer.reset buf; 
               Buffer.add_string buf "\n----------------------------------\n";
-              Printf.bprintf buf "Eval command: %s\n\n" cmd;
+              Printf.bprintf buf "Eval command: %s\n\n" (DriverCommands.line_for_console cmd);
               DriverControlers.eval (ref true) cmd o;
               (* this session continues if it changed its own password *)
               keep_gui_session gui;
