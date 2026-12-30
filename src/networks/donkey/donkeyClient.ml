@@ -253,7 +253,7 @@ let disconnect_client c reason =
           (try if !!log_clients_on_console && c.client_name <> "" then 
                 log_client_info c sock with _ -> ());
           c.client_connect_time <- 0;
-          (try Hashtbl.remove connected_clients c.client_md4 with _ -> ());
+          remove_connected_client c;
           (try CommonUploads.remove_pending_slot (as_client c) with _ -> ());
           (try TcpBufferedSocket.close sock reason with _ -> ());
 
@@ -337,6 +337,13 @@ let client_udp_send ip port t =
       t
     end
 
+(* Each new member is sent to all the others: with more, a few packets would
+   send thousands *)
+let max_group_members = 500
+
+(* eMule sends 500 at most *)
+let max_sources_sent = 500
+
 let find_sources_in_groups c md4 =
   if !!propagate_sources &&
     (match c.client_brand with
@@ -380,6 +387,7 @@ let find_sources_in_groups c md4 =
           | Direct_address (ip, port) ->
 (* send this client as a source for the file to all mldonkey clients in the group. add client to group *)
               
+              if UdpClientMap.cardinal group.group < max_group_members then begin
               UdpClientMap.iter (fun _ uc ->
                   if uc.udp_client_can_receive then begin
                       if !verbose_sources > 2 then
@@ -394,6 +402,7 @@ let find_sources_in_groups c md4 =
                     end
               ) group.group;
               new_udp_client c group
+              end
     with _ ->
         if Fifo.length DonkeyGlobals.file_groups_fifo >= max_file_groups then 
           Hashtbl.remove file_groups (Fifo.take file_groups_fifo);
@@ -419,6 +428,9 @@ let client_wants_file c md4 =
     end
         
   
+(* eMule asks for 3 blocks each time *)
+let max_waiting_chunks = 32
+
 let new_chunk up begin_pos end_pos =
   let req_size = end_pos -- begin_pos in
   let req_location = (begin_pos ++ end_pos) // (2L ** block_size) in
@@ -436,7 +448,8 @@ let new_chunk up begin_pos end_pos =
           up.up_end_chunk <- end_pos;
           up.up_chunks <- [chunk];
       | up_chunks ->
-          if not (List.mem chunk up_chunks) then
+          if not (List.mem chunk up_chunks)
+            && List.length up_chunks < max_waiting_chunks then
             up.up_chunks <- up_chunks @ [chunk]
   
 let identify_client_brand c =
@@ -826,6 +839,7 @@ let query_view_files c =
       let module M = DonkeyProtoClient in
       let module C = M.ViewFiles in
       M.ViewFilesReq C.t);
+    c.client_files_asked <- true
   end
 
 (* client is valid if it's not us or if it's not yet connected *)
@@ -929,6 +943,14 @@ different instances of the file for each proposed size ?
       
             end else chunks 
     in
+
+    (* files of an exact number of blocks have one more part, that is empty: the
+       swarmer doesn't have it *)
+    let chunks =
+      match file.file_swarmer with
+      | Some swarmer when Bitv.length chunks > CommonSwarming.partition_size swarmer ->
+          Bitv.sub chunks 0 (CommonSwarming.partition_size swarmer)
+      | _ -> chunks in
 
     if is_useful_client file chunks then client_is_useful c file chunks
 
@@ -1117,8 +1139,12 @@ let incr_activity_connections c =
     !activity.activity_client_edonkey_connections <-
       !activity.activity_client_edonkey_connections +1
 
+(* Messages of the other clients: eMule cuts them at 450 *)
+let max_say_length = 2000
+let max_captcha_length = 16384 (* images of about 1 KB *)
+
 let check_stolen_hash c sock md4 =
-  if not (register_client_hash (peer_ip sock) md4) then
+  if not (DonkeyThieves.register_client_hash (peer_ip sock) md4) then
     if !!ban_identity_thieves then
       ban_client c sock "is probably using stolen client hashes"
 
@@ -1166,6 +1192,7 @@ let client_to_client for_files c t sock =
       
       check_stolen_hash c sock t.CR.md4; 
 
+      add_connected_client c t.CR.md4;
       c.client_tags <- t.CR.tags;
 
       List.iter (fun tag ->
@@ -1179,7 +1206,6 @@ let client_to_client for_files c t sock =
       update_client_from_tags c t.CR.tags;
       fight_disguised_mods c;
       update_emule_release c;
-      Hashtbl.add connected_clients t.CR.md4 c;
 
 (*      connection_ok c.client_connection_control; *)
 
@@ -1257,18 +1283,20 @@ let client_to_client for_files c t sock =
 (*       lprintf "Emule requested sources\n";  *)
       let file = find_file t in
       let sources = ref [] in
+      let nsources = ref 0 in
       DonkeySources.iter_qualified_sources (fun s ->
           match s.DonkeySources.source_uid with
             Indirect_address _ | Invalid_address _ -> () (* not yet supported *)
           | Direct_address (ip, port) ->
-              if s.DonkeySources.source_age > last_time () - 600 &&
+              if !nsources < max_sources_sent &&
+                s.DonkeySources.source_age > last_time () - 600 &&
                 (match ip_reliability ip with
                     Reliability_reliable | Reliability_neutral -> true
                   | Reliability_suspicious _ -> false) &&
                 List.exists (fun r ->
                     r.DonkeySources.request_score >= CommonSources.possible_score
                 ) s.DonkeySources.source_files then
-                sources := {
+                (incr nsources; sources := {
                   E.src_ip = ip;
                   E.src_port = port;
                   E.src_cc = None;
@@ -1276,7 +1304,7 @@ let client_to_client for_files c t sock =
                   E.src_server_port = 0;
 (* this is not very good, but what can we do ? we don't keep sources UIDs *)
                   E.src_md4 = Md4.null;
-                } :: !sources
+                } :: !sources)
       ) file.file_sources;
       if !sources <> [] then
         begin
@@ -1290,7 +1318,8 @@ let client_to_client for_files c t sock =
             })
         end
 
-  | M.ViewFilesReplyReq t ->
+  | M.ViewFilesReplyReq t when c.client_files_asked ->
+      c.client_files_asked <- false;
 (*
       lprintf "****************************************\n";
       lprintf "       VIEW FILES REPLY         \n";
@@ -1455,17 +1484,11 @@ other one for unlimited sockets.  *)
           add_file_filenames (as_file file) t.Q.name;
 
           update_best_name file;
-          if file_size file <= block_size then begin
-              client_is_useful c file (Bitv.create 1 true)
-            end else begin
-              
-              if file.file_computed_md4s = [||] then begin
-                  client_send c (
-                    let module M = DonkeyProtoClient in
-                    let module C = M.QueryChunkMd4 in
-                    M.QueryChunkMd4Req file.file_md4);
-                end
-            end
+          (* a file of exactly one block also needs the MD4 of its block *)
+          if file.file_computed_md4s = [||] then
+            client_send c (M.QueryChunkMd4Req file.file_md4);
+          if file_size file <= block_size then
+            client_is_useful c file (Bitv.create 1 true)
         with _ -> ()
       end  
   
@@ -1565,8 +1588,8 @@ is checked for the file.
                 match file.file_swarmer with
                   None -> ()
                 | Some swarmer ->
-                    CommonSwarming.set_verifier swarmer 
-                      (Verification (Array.map (fun m -> Ed2k m) md4s))
+                    CommonSwarming.set_verifier swarmer
+                      (verification_of_md4s (file_size file) md4s)
 
               end
             end
@@ -1602,7 +1625,7 @@ is checked for the file.
       comp.comp_blocs <- t.Q.bloc :: comp.comp_blocs;
       comp.comp_len <- comp.comp_len + String.length t.Q.bloc;
       (* blocks requested are at most 180 KB: don't buffer whatever is sent *)
-      if comp.comp_total > max_compressed_part || comp.comp_len > comp.comp_total then begin
+      if t.Q.bloc = "" || comp.comp_total > max_compressed_part || comp.comp_len > comp.comp_total then begin
           c.client_comp <- None;
           disconnect_client c (Closed_for_error "Invalid compressed part");
           raise Not_found
@@ -1935,13 +1958,15 @@ end else *)
       end
   
   | M.SayReq s when (!is_not_spam) s ->
+      let s = CommonInteractive.clean_text
+        (if String.length s > max_say_length then String.sub s 0 max_say_length else s) in
 (* FIXME: add logging *)
 (*      !say_hook c s *)
       private_message_from (as_client c)  s;
       let cip = string_of_client_addr c in
       log_chat_message cip (client_num c) c.client_name s;
 
-  | M.EmuleCaptchaReq t ->
+  | M.EmuleCaptchaReq t when String.length t <= max_captcha_length ->
       let b64data = Base64.encode t in
       let cip = string_of_client_addr c in
       log_chat_message cip (client_num c) c.client_name ("data:image/bmp;base64," ^ b64data)
@@ -1993,8 +2018,9 @@ end else *)
                     Bitv.create file.file_nchunks true
               | Some swarmer ->
                   let bitmap = CommonSwarming.chunks_verified_bitmap swarmer in
-                  Bitv.init (VB.length bitmap) 
-                    (fun i -> VB.get bitmap i = VB.State_verified)
+                  (* the empty part at the end of some files is never complete *)
+                  Bitv.init (max file.file_nchunks (VB.length bitmap))
+                    (fun i -> i < VB.length bitmap && VB.get bitmap i = VB.State_verified)
                   (* This is not very smart, as we might get banned for this request.
                      TODO We should probably check if we don't know already this source...
 
@@ -2026,20 +2052,20 @@ end else *)
       let module Q = M.QueryBloc in
       let file = find_file t.Q.md4 in
 
-      let check_file_size size =
-        if size > file_size file && size <> 0L then
+      let check_file_size start_pos end_pos =
+        if start_pos < 0L || end_pos < start_pos || end_pos > file_size file then
           begin
-            lprintf_nl "client requested filesize %Ld > real filesize %Ld, %s %s, upload slot revoked"
-              size (file_size file) (file_best_name file) (full_client_identifier c);
+            lprintf_nl "client requested %Ld-%Ld, real filesize %Ld, %s %s, upload slot revoked"
+              start_pos end_pos (file_size file) (file_best_name file) (full_client_identifier c);
             DonkeyOneFile.remove_client_slot c;
             raise Not_found
           end
       in
 
 (* ignore block requests outside file boundaries *)
-      check_file_size t.Q.start_pos1;
-      check_file_size t.Q.start_pos2;
-      check_file_size t.Q.start_pos3;
+      check_file_size t.Q.start_pos1 t.Q.end_pos1;
+      check_file_size t.Q.start_pos2 t.Q.end_pos2;
+      check_file_size t.Q.start_pos3 t.Q.end_pos3;
 
       if !verbose_upload then lprintf_nl "donkeyClient: uploader %s asks for %s"
             (full_client_identifier c) (file_best_name file);
@@ -2275,6 +2301,11 @@ let read_first_message overnet server cc m sock =
                 else
                     Invalid_address (!name, Md4.to_string t.CR.md4)
         else
+        (* like eMule, the address of the connection: the one in the message can
+           be of somebody else, who would get our connections *)
+        if Ip.usable real_ip then
+            Direct_address (real_ip, t.CR.port)
+        else
         if Ip.usable t.CR.ip then
             Direct_address (t.CR.ip, t.CR.port)
         else
@@ -2286,7 +2317,14 @@ let read_first_message overnet server cc m sock =
         M.print m;
       end;
       
-      Hashtbl.add connected_clients t.CR.md4 c;
+      (* first of all: this message can't change a client that is connected *)
+      (match c.client_source.DonkeySources.source_sock with
+      | NoConnection | ConnectionWaiting _ -> ()
+      | Connection _ ->
+          close sock (Closed_for_error "already connected");
+          raise Not_found);
+
+      add_connected_client c t.CR.md4;
 
       set_client_name c !name t.CR.md4;
       c.client_tags <- t.CR.tags;
@@ -2309,10 +2347,7 @@ let read_first_message overnet server cc m sock =
             init_client sock c;
             init_client_after_first_message sock c
         
-        | _ -> 
-            close sock (Closed_for_error "already connected");
-            c.client_connected <- false;
-            raise Not_found
+        | Connection _ -> ()
       end;
 
       check_stolen_hash c sock t.CR.md4;
@@ -2596,12 +2631,14 @@ let client_connection_handler overnet t event =
         begin
           (try
               let c = ref None in
-              incr DonkeySources.indirect_connections;
               let token = create_token connection_manager in
               let sock = 
-                TcpBufferedSocket.create token "donkey client connection" s 
-                  (client_handler2 c) 
+                try
+                  TcpBufferedSocket.create token "donkey client connection" s
+                    (client_handler2 c)
+                with exn -> Unix.close s; raise exn
               in
+              incr DonkeySources.indirect_connections;
               init_connection sock from_ip;
               accept_connection_bandwidth sock;
               
@@ -2622,8 +2659,7 @@ let client_connection_handler overnet t event =
                 with exn -> lprintf_nl ~exn "init_connection"
                     );
             with exn ->
-                lprintf_nl ~exn "client_connection_handler";
-                Unix.close s)
+                lprintf_nl ~exn "client_connection_handler")
         end     
       else
           Unix.close s
@@ -2654,8 +2690,9 @@ let _ =
             | Some swarmer ->
                 let bitmap = CommonSwarming.chunks_verified_bitmap swarmer in
                 let chunks = 
-                  Bitv.init (VB.length bitmap) 
-                    (fun i -> VB.get bitmap i = VB.State_verified)
+                  (* the empty part at the end of some files is never complete *)
+                  Bitv.init (max file.file_nchunks (VB.length bitmap))
+                    (fun i -> i < VB.length bitmap && VB.get bitmap i = VB.State_verified)
                 in
                 let ncompletesources = if extendedrequest > 1 then
                     0 else -1 in

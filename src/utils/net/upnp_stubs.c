@@ -162,226 +162,137 @@ typedef struct ml_upnpmp_t
 static ml_upnpmp_t g_maps[MAX_MAPS];
 static ml_upnpmp_t g_unmaps[MAX_MAPS];
 static int g_inited = 0;
-static int g_running = 0;
-static int g_stop = 0;
-static pthread_t g_pthread;
-//static pthread_cond_t cond;
-static pthread_mutex_t g_mutex;
-static pthread_mutex_t g_delay_mutex;
+static int g_running = 0;	/* the thread must go on */
+static int g_stopped = 1;	/* there is no thread */
+static int g_busy = -1;		/* the item of g_maps that the thread is working with */
+
+/* g_mutex protects all the variables above. The thread does not keep it while
+   it talks to the router, that can take many seconds: it works with a copy of
+   the item. g_cond wakes up the thread when there is something to do, and
+   who waits for the thread when it has done something. */
+static pthread_mutex_t g_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_cond = PTHREAD_COND_INITIALIZER;
 
 
 /** @brief init memset 0 g_maps g_unmaps */
 static void init_maps()
 {
+	pthread_mutex_lock(&g_mutex);
 	if ( ! g_inited ){
 		memset( g_maps, 0, sizeof(g_maps) );
 		memset( g_unmaps, 0, sizeof(g_unmaps) );
 		g_inited = 1;
 	}
+	pthread_mutex_unlock(&g_mutex);
 }
 
-/** @brief add a ml_upnpmp_t item to g_maps */
+/** @brief wait for a signal, at most until the given time; g_mutex must be locked */
+static void wait_until( time_t limit )
+{
+	struct timespec ts;
+	ts.tv_sec = limit;
+	ts.tv_nsec = 0;
+	pthread_cond_timedwait(&g_cond, &g_mutex, &ts);
+}
+
+static int same_map( const ml_upnpmp_t * a, const ml_upnpmp_t * b )
+{
+	return a->intPort == b->intPort && a->extPort == b->extPort && a->isTcp == b->isTcp;
+}
+
+/** @brief add a ml_upnpmp_t item to g_maps; g_mutex must be locked */
 static int maps_add_item( ml_upnpmp_t * map )
 {
 	int i;
-	int found;
+	int free_item = -1;
 
 	if ( ! g_inited ){
 		dbg_printf("g_maps not initialize!\n");
 		return -1;
 	}
 
-	found = 0;
 	for (i = 0; i < MAX_MAPS; i++){
 		if ( ! g_maps[i].enabled ){
-			continue;
-		}
-		if (g_maps[i].intPort == map->intPort && \
-			g_maps[i].extPort == map->extPort && \
-			g_maps[i].isTcp == map->isTcp){
-			found = 1;
+			if ( free_item < 0 ) free_item = i;
+		} else if ( same_map(&g_maps[i], map) ){
 			dbg_printf("intPort %d, extPort %d, isTcp %d existed\n", map->intPort, map->extPort, map->isTcp);
-			break;
+			return 1;
 		}
 	}
+	if ( free_item < 0 ) return 1;
 
-	if ( ! found ){
-		for(i = 0; i < MAX_MAPS; i++){
-			if ( ! g_maps[i].enabled ){
-				pthread_mutex_lock(&g_mutex);
-				memcpy(&g_maps[i], map, sizeof(ml_upnpmp_t));
-				g_maps[i].enabled = 1;
-				g_maps[i].upnpState   = ML_UPNP_DISCOVER;
-				g_maps[i].natpmpState = ML_NATPMP_DISCOVER;
-				g_maps[i].natpmp.s = -1; /* socket */
-				g_maps[i].upnpStatus   = ML_PORT_UNMAPPED;
-				g_maps[i].natpmpStatus = ML_PORT_UNMAPPED;
-				g_maps[i].overTime = 0;
-				pthread_mutex_unlock(&g_mutex);
-				dbg_printf("intPort %d, extPort %d, isTcp %d added\n", map->intPort, map->extPort, map->isTcp);
-				return 0;
-				break;
-			}
-		}
-	}
-
-	return 1;
+	i = free_item;
+	memcpy(&g_maps[i], map, sizeof(ml_upnpmp_t));
+	g_maps[i].enabled = 1;
+	g_maps[i].upnpState   = ML_UPNP_DISCOVER;
+	g_maps[i].natpmpState = ML_NATPMP_DISCOVER;
+	g_maps[i].natpmp.s = -1; /* socket */
+	g_maps[i].upnpStatus   = ML_PORT_UNMAPPED;
+	g_maps[i].natpmpStatus = ML_PORT_UNMAPPED;
+	g_maps[i].overTime = 0;
+	dbg_printf("intPort %d, extPort %d, isTcp %d added\n", map->intPort, map->extPort, map->isTcp);
+	return 0;
 }
 
-/** @brief remove a ml_upnpmp_t item form g_maps, and add to g_unmaps */
-static int maps_remove_item( ml_upnpmp_t * map )
+/** @brief free what the libraries allocated for this item */
+static void
+release_map( ml_upnpmp_t * map )
 {
-	int i,j;
-	int found;
+	if ( map->upnpDiscovered )
+		FreeUPNPUrls( &map->upnpUrls );
+	if ( map->natpmpDiscovered && map->natpmp.s >= 0 )
+		closenatpmp( &map->natpmp );
+	memset(map, 0, sizeof(ml_upnpmp_t));
+}
 
-	if ( ! g_inited ){
-		dbg_printf("g_maps not initialize!\n");
-		return -1;
-	}
+/** @brief this port is not needed any more: put it in g_unmaps for the thread
+    to remove it from the router, if it is there; g_mutex must be locked */
+static void unmap_later( ml_upnpmp_t * map )
+{
+	int j;
 
-	found = 0;
-	for (i = 0; i < MAX_MAPS; i++){
-		if ( ! g_maps[i].enabled ){
-			continue;
-		}
-		if (g_maps[i].intPort == map->intPort && \
-			g_maps[i].extPort == map->extPort && \
-			g_maps[i].isTcp == map->isTcp){
-			found = 1;
-			for(j = 0; j < MAX_MAPS; j++){
-				if ( !g_unmaps[j].extPort ){
-					pthread_mutex_lock(&g_mutex);
-					memcpy(&g_unmaps[j], &g_maps[i], sizeof(ml_upnpmp_t));
-					g_unmaps[j].enabled = 0;
-					g_unmaps[j].overTime = 0;
-					memset(&g_maps[i], 0, sizeof(ml_upnpmp_t));
-					pthread_mutex_unlock(&g_mutex);
-					dbg_printf("intPort %d, extPort %d, isTcp %d moved from maps to unmaps\n", map->intPort, map->extPort, map->isTcp);
-					return 0;
-					break;
-				}
-			}
-			break;
-		}
-	}
-
-	if ( ! found ){
-		for (i = 0; i < MAX_MAPS; i++){
-			if (g_unmaps[i].intPort == map->intPort && \
-				g_unmaps[i].extPort == map->extPort && \
-				g_unmaps[i].isTcp == map->isTcp){
-				dbg_printf("intPort %d, extPort %d, isTcp %d existed in unmaps\n", map->intPort, map->extPort, map->isTcp);
-				return 0;
-				break;
-			}
-		}
+	if ( map->upnpMapped || map->natpmpMapped ){
 		for(j = 0; j < MAX_MAPS; j++){
 			if ( !g_unmaps[j].extPort ){
-				pthread_mutex_lock(&g_mutex);
 				memcpy(&g_unmaps[j], map, sizeof(ml_upnpmp_t));
 				g_unmaps[j].enabled = 0;
 				g_unmaps[j].overTime = 0;
-				pthread_mutex_unlock(&g_mutex);
-				dbg_printf("intPort %d, extPort %d, isTcp %d add to unmaps\n", map->intPort, map->extPort, map->isTcp);
-				return 0;
-				break;
+				memset(map, 0, sizeof(ml_upnpmp_t));
+				return;
 			}
 		}
 	}
-
-	return 1;
+	release_map(map);
 }
 
-#if 0
-/** @brief new ml_upnpmp_t struct from int_port, ext_port, type, notes */
-value
-ml_upnpSetMaps(value map_list_v) {
-	ml_upnpmp_t map;
-	int i,j;
-	int found;
-	char *s = NULL;
-	value map_v;
+/** @brief remove g_maps[i]; g_mutex must be locked */
+static void maps_remove( int i )
+{
+	/* the thread calls unmap_later when it finishes with its copy */
+	if ( i == g_busy ) memset(&g_maps[i], 0, sizeof(ml_upnpmp_t));
+	else unmap_later(&g_maps[i]);
+}
+
+/** @brief remove a ml_upnpmp_t item from g_maps, and add to g_unmaps;
+    g_mutex must be locked */
+static int maps_remove_item( ml_upnpmp_t * map )
+{
+	int i;
 
 	if ( ! g_inited ){
 		dbg_printf("g_maps not initialize!\n");
-		return Val_unit;
+		return -1;
 	}
-	const int len = Wosize_val(map_list_v);
-	//move the map from g_maps to g_unmaps that noexist in new map_list_v
+
 	for (i = 0; i < MAX_MAPS; i++){
-		if ( ! g_maps[i].enabled ){
-			continue;
-		}
-		found = 0;
-		for(j = 0; j<len && j < MAX_MAPS; j++){
-			//memset((void*) &map, 0, sizeof(map));
-			map_v = Field(map_list_v, j);
-			map.enabled  = Int_val(Field(map_v, 0));
-			if ( ! map.enabled ){
-				continue;
-			}
-			map.intPort = Int_val(Field(map_v, 1));
-			map.extPort = Int_val(Field(map_v, 2));
-			map.isTcp   = Int_val(Field(map_v, 3));
-			//strncpy(map.notes, String_val(Field(map_v, 4)), 32-1);
-
-			if (g_maps[i].intPort == map.intPort && \
-				g_maps[i].extPort == map.extPort && \
-				g_maps[i].isTcp   == map.isTcp){
-				found = 1;
-				break;
-			}
-		}
-
-		if ( ! found ){
-			for(j = 0; j < MAX_MAPS; j++){
-				if ( ! g_unmaps[j].enabled && ! g_unmaps[j].extPort ){
-					pthread_mutex_lock(&g_mutex);
-					memcpy(&g_unmaps[j], &g_maps[i], sizeof(ml_upnpmp_t));
-					g_unmaps[j].enabled = 0;
-					memset(&g_maps[i], 0, sizeof(ml_upnpmp_t));
-					pthread_mutex_unlock(&g_mutex);
-					break;
-				}
-			}
+		if ( g_maps[i].enabled && same_map(&g_maps[i], map) ){
+			maps_remove(i);
+			return 0;
 		}
 	}
-
-	//add the new map from map_list_v to g_maps that noexist in g_maps
-	for (i = 0; i < len && i<MAX_MAPS; i++){
-		memset((void*) &map, 0, sizeof(map));
-		map_v = Field(map_list_v, i);
-		map.enabled  = Int_val(Field(map_v, 0));
-		if ( ! map.enabled ){
-			continue;
-		}
-		map.intPort = Int_val(Field(map_v, 1));
-		map.extPort = Int_val(Field(map_v, 2));
-		map.isTcp   = Int_val(Field(map_v, 3));
-		s = String_val(Field(map_v, 4));
-		if (s && *s){
-			strncpy(map.notes, s, 32-1);
-		}else{
-			strncpy(map.notes, "mldonkey", 32-1);
-		}
-
-		found = 0;
-		for(j = 0; j < MAX_MAPS; j++){
-			if (g_maps[j].intPort == map.intPort && \
-				g_maps[j].extPort == map.extPort && \
-				g_maps[j].isTcp   == map.isTcp){
-				found = 1;
-				break;
-			}
-		}
-		if ( ! found  ){
-			maps_add_item( &map );
-		}
-	}
-
-	return Val_unit;
+	/* never added: there is nothing to remove from the router */
+	return 0;
 }
-#endif
 
 /** @brief dump ml_upnpmp_t struct */
 static void
@@ -434,6 +345,7 @@ ml_upnpDumpMaps(value unused)
 	int i;
 	ml_upnpmp_t * map;
 
+	pthread_mutex_lock(&g_mutex);
 	printf("=============== g_unmaps ===============\n");
 	printf("enabled intPort extPort isTcp notes lanaddr upnpDscv upnpMapped upnpState natpmpDscv natpmpMapped natpmpState overTime natpmpStatus upnpStatus\n");
 	for(i = 0; i < MAX_MAPS; i++ ){
@@ -446,6 +358,7 @@ ml_upnpDumpMaps(value unused)
 		map = &g_maps[i];
 		dumpMap( map, 0 );
 	}
+	pthread_mutex_unlock(&g_mutex);
 
 	return Val_unit;
 }
@@ -792,127 +705,95 @@ upnpPulse( ml_upnpmp_t * map )
 }
 
 
+/** @brief is there something to do now for this item of the given table? */
+static int
+must_pulse( const ml_upnpmp_t * table, int i, time_t now )
+{
+	if ( ! table[i].extPort || table[i].overTime >= now ) return 0;
+	return table == g_maps ? table[i].enabled : ! table[i].enabled;
+}
+
+/** @brief one step for table[i]; g_mutex must be locked, and it is unlocked
+    while talking to the router */
+static void
+pulse_item( ml_upnpmp_t * table, int i, time_t now )
+{
+	ml_upnpmp_t map, before;
+	int oldStatus;
+
+	before = table[i];
+	map = before;
+	if ( table == g_maps ) g_busy = i;
+	pthread_mutex_unlock(&g_mutex);
+
+	oldStatus = getStatus( &map );
+	switch (oldStatus){
+	case ML_PORT_MAPPED:
+		map.overTime = now + 60 * 20;
+		break;
+	case ML_PORT_ERROR:
+		map.overTime = now + 60;
+		break;
+	default:
+		/* in progress.  pulse frequently. */
+		map.overTime = now + 333;
+		break;
+	}
+	map.natpmpStatus = natpmpPulse( &map );
+	map.doPortCheck = table == g_maps;
+	map.upnpStatus = upnpPulse( &map );
+#ifdef DEBUG_PRINTF_UPNP
+	dumpMap(&map, 1);
+	dbg_printf( "port forwarding state \"%s\" -> \"%s\"\n", getNatStateStr( oldStatus ), getNatStateStr( getStatus( &map ) ) );
+#endif
+
+	pthread_mutex_lock(&g_mutex);
+	g_busy = -1;
+	if ( table == g_unmaps ){
+		/* nobody else changes the items of g_unmaps that are in use */
+		if ( getStatus( &map ) == ML_PORT_UNMAPPED || ! map.extPort )
+			release_map( &map );
+		table[i] = map;
+	} else if ( table[i].enabled && same_map(&table[i], &before) ){
+		table[i] = map;
+	} else {
+		/* removed in the meantime */
+		unmap_later( &map );
+	}
+	pthread_cond_broadcast(&g_cond);
+}
+
 static void *
 upnpNatpmpThread(void * arg)
 {
-	int oldStatus, newStatus;
-	int i, err;
+	int i;
 	time_t now;
-	struct timespec deltatime;
+#if !defined(PTW32_STATIC_LIB) && !defined(WIN32)
+	sigset_t mask;
+
+	/* Block all signals so that we don't try to execute a Caml signal handler */
+	sigfillset(&mask);
+	pthread_sigmask(SIG_BLOCK, &mask, NULL);
+#endif
 
 	pthread_mutex_lock(&g_mutex);
-	g_stop = 0;
-	pthread_mutex_unlock(&g_mutex);
-
 	while( g_running ){
-		//clear in g_unmaps
+		int again = 0;
+
 		now = time(NULL);
-		for(i = 0; i < MAX_MAPS; i++){
-			if ( ! g_running )	break;
-
-			if ( ! g_unmaps[i].enabled && g_unmaps[i].extPort > 0 ){
-				if ( g_unmaps[i].overTime < now ){
-					oldStatus = getStatus( &g_unmaps[i] );
-
-					pthread_mutex_lock(&g_mutex);
-
-					switch (oldStatus){
-			        case ML_PORT_MAPPED:
-			        	g_unmaps[i].overTime = now + 60 * 20;
-			        	break;
-			        case ML_PORT_ERROR:
-			        	g_unmaps[i].overTime = now + 60;
-			        	break;
-			        default:
-			            /* in progress.  pulse frequently. */
-			        	g_unmaps[i].overTime = now + 333;
-			            break;
-					}
-					g_unmaps[i].natpmpStatus = natpmpPulse( &g_unmaps[i] );
-					g_unmaps[i].doPortCheck = 0;
-					g_unmaps[i].upnpStatus  = upnpPulse( &g_unmaps[i]);
-					dbg_printf( "upnpNatpmpThread g_unmaps[%d]\n", i);
-
-#ifdef DEBUG_PRINTF_UPNP
-					dumpMap(&g_unmaps[i], 1);
-#endif
-					newStatus    = getStatus( &g_unmaps[i] );
-
-					if( newStatus != oldStatus )
-						dbg_printf( "port forwarding state changed from \"%s\" to \"%s\"\n", getNatStateStr( oldStatus ),	getNatStateStr( newStatus ) );
-					if( newStatus == ML_PORT_UNMAPPED ){
-						memset(&g_unmaps[i], 0, sizeof(ml_upnpmp_t));
-					}
-					pthread_mutex_unlock(&g_mutex);
-				}
-			}
-		}
-		//create,check in g_maps
+		for(i = 0; i < MAX_MAPS && g_running; i++)
+			if ( must_pulse(g_unmaps, i, now) ) pulse_item( g_unmaps, i, now );
 		now = time(NULL);
-		for(i = 0; i < MAX_MAPS; i++){
-			if ( ! g_running )	break;
+		for(i = 0; i < MAX_MAPS && g_running; i++)
+			if ( must_pulse(g_maps, i, now) ) pulse_item( g_maps, i, now );
 
-			if ( g_maps[i].enabled && g_maps[i].extPort ){
-				if ( g_maps[i].overTime < now ){
-					oldStatus = getStatus( &g_maps[i] );
-
-					pthread_mutex_lock(&g_mutex);
-
-					switch (oldStatus){
-			        case ML_PORT_MAPPED:
-			        	g_maps[i].overTime = now + 60 * 20;
-			        	break;
-			        case ML_PORT_ERROR:
-			        	g_maps[i].overTime = now + 60;
-			        	break;
-			        default:
-			            /* in progress.  pulse frequently. */
-			        	g_maps[i].overTime = now + 333;
-			            break;
-					}
-					g_maps[i].natpmpStatus = natpmpPulse( &g_maps[i] );
-					g_maps[i].doPortCheck = 1;
-					g_maps[i].upnpStatus   = upnpPulse( &g_maps[i] );
-
-					pthread_mutex_unlock(&g_mutex);
-
-					dbg_printf( "upnpNatpmpThread g_maps[%d]\n", i);
-#ifdef DEBUG_PRINTF_UPNP
-					dumpMap(&g_maps[i], 1);
-#endif
-
-					newStatus = getStatus( &g_maps[i] );
-
-					if( newStatus != oldStatus )
-						dbg_printf( "port forwarding state changed from \"%s\" to \"%s\"\n", getNatStateStr( oldStatus ), getNatStateStr( newStatus ) );
-				}
-			}
-		}
-		if ( g_running ){
-			deltatime.tv_sec = time(NULL) + 30;
-			deltatime.tv_nsec = 0;
-#if defined(_POSIX_TIMEOUTS) && (_POSIX_TIMEOUTS - 200112L) >= 0L
-			err = pthread_mutex_timedlock(&g_delay_mutex, &deltatime);
-			dbg_printf("%d seconds timedlock err=%d, running...\n", deltatime.tv_sec, err);
-#else
-			do {
-				err = pthread_mutex_trylock(&g_delay_mutex);
-				if(err == EBUSY){
-					struct timespec ts;
-					ts.tv_sec = 0;
-					ts.tv_nsec = 100000000;
-					int status = -1;
-					while (status == -1) status = nanosleep(&ts, &ts);
-				} else break;
-				//dbg_printf("trylock err=%d, running...\n", err);
-			} while (err != 0 && (time(NULL) < deltatime.tv_sec));
-#endif
-		}else{
-			break;
-		}
+		/* something could be added while the mutex was unlocked */
+		for(i = 0; i < MAX_MAPS; i++)
+			if ( must_pulse(g_unmaps, i, now) || must_pulse(g_maps, i, now) ) again = 1;
+		if ( g_running && ! again ) wait_until( time(NULL) + 30 );
 	}
-	pthread_mutex_lock(&g_mutex);
-	g_stop = 1;
+	g_stopped = 1;
+	pthread_cond_broadcast(&g_cond);
 	pthread_mutex_unlock(&g_mutex);
 	dbg_printf("upnp thread stopped!\n");
 
@@ -922,68 +803,45 @@ upnpNatpmpThread(void * arg)
 static void
 upnp_thread_start( )
 {
-	int err;
-	if ( ! g_inited ){
-		init_maps();
-	}
+	init_maps();
 
+	pthread_mutex_lock(&g_mutex);
 	if ( ! g_running ){
-	    pthread_attr_t attr;
-	    pthread_attr_init(&attr);
-	    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-
-	    //pthread_cond_init(&cond, NULL);
-	    pthread_mutex_init(&g_mutex, NULL);
-	    pthread_mutex_init(&g_delay_mutex, NULL);
-
-	    err = pthread_create(&g_pthread, &attr, upnpNatpmpThread, NULL);
-
-	    if(err){
-	    	perror("Error while starting upnp thread\n");
-	    	exit(2);
-	    }
-		g_inited  = 1;
-	    pthread_mutex_lock(&g_mutex);
 		g_running = 1;
-		g_stop = 0;
-	    pthread_mutex_unlock(&g_mutex);
+		/* a thread that was told to stop and is still busy goes on */
+		if ( g_stopped ){
+			int err;
+			pthread_t thread;
+			pthread_attr_t attr;
+			pthread_attr_init(&attr);
+			pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+			g_stopped = 0;
+			err = pthread_create(&thread, &attr, upnpNatpmpThread, NULL);
+			pthread_attr_destroy(&attr);
+			if(err){
+				fprintf(stderr, "Error while starting upnp thread: %s\n", strerror(err));
+				g_running = 0;
+				g_stopped = 1;
+			}
+		}
 	}else{
 		dbg_printf("threading had started\n");
 	}
-	return;
+	pthread_mutex_unlock(&g_mutex);
 }
 
+/** @brief tell the thread to stop, and wait for it some seconds. If it is
+    still busy with the router, it ends by itself */
 static void
-upnp_thread_stop( int wait_seconds )
+upnp_thread_stop( int wait )
 {
-	int i = 0;
-	int wait = wait_seconds;
-
-	if (wait < 1) wait = MAX_THREAD_WAIT;
+	time_t limit = time(NULL) + wait;
 
 	pthread_mutex_lock(&g_mutex);
-	g_stop = 0;
 	g_running = 0;
+	pthread_cond_broadcast(&g_cond);
+	while ( ! g_stopped && time(NULL) < limit ) wait_until( limit );
 	pthread_mutex_unlock(&g_mutex);
-	pthread_mutex_unlock(&g_delay_mutex);
-
-	for (i=0; i<wait; i++){
-		if (g_stop){
-			pthread_mutex_lock(&g_mutex);
-			g_stop = 0;
-			pthread_mutex_unlock(&g_mutex);
-			break;
-		}else{
-			sleep(1);
-		}
-	}
-
-	if (i >= wait){
-		pthread_cancel(g_pthread);
-	}
-	pthread_mutex_destroy(&g_mutex);
-	pthread_mutex_destroy(&g_delay_mutex);
-	return;
 }
 
 /** @brief ocaml api, init memset g_maps g_unmaps to 0 */
@@ -1008,10 +866,12 @@ ml_upnp_job_start( value unused )
 value
 ml_upnp_job_stop( value wait_v )
 {
-	int wait;
-	wait = Val_int( wait_v );
+	int wait = Int_val( wait_v );
+	if (wait < 1) wait = MAX_THREAD_WAIT;
 
+	enter_blocking_section();
 	upnp_thread_stop( wait );
+	leave_blocking_section();
 	return Val_unit;
 }
 
@@ -1035,7 +895,10 @@ ml_upnpAddMap(value m_enabled, value m_intPort, value m_extPort, value m_type, v
 		strncpy(map.notes, "mldonkey", 32-1);
 	}
 
+	pthread_mutex_lock(&g_mutex);
 	maps_add_item( &map );
+	pthread_cond_broadcast(&g_cond);
+	pthread_mutex_unlock(&g_mutex);
 
 	return Val_unit;
 }
@@ -1059,69 +922,45 @@ ml_upnpRemoveMap(value m_enabled, value m_intPort, value m_extPort, value m_type
 	}else{
 		strncpy(map.notes, "mldonkey", 32-1);
 	}
+	pthread_mutex_lock(&g_mutex);
 	maps_remove_item( &map );
+	pthread_cond_broadcast(&g_cond);
+	pthread_mutex_unlock(&g_mutex);
 
 	return Val_unit;
+}
+
+/** @brief are there items to remove from the router? g_mutex must be locked */
+static int
+pending_unmaps( void )
+{
+	int i;
+	if ( g_busy >= 0 ) return 1;
+	for (i = 0; i < MAX_MAPS; i++)
+		if ( g_unmaps[i].extPort ) return 1;
+	return 0;
 }
 
 /** @brief caml api, stop all maps in g_maps, call before mldonkey exit to clear router */
 value
 ml_upnpRemoveAllMaps(value wait_v)
 {
-	int i,j;
-	int found;
-	int wait;
-	wait = Val_int( wait_v );
+	int i;
+	int wait = Int_val( wait_v );
+	time_t limit;
+
 	if (wait < 1) wait = MAX_THREAD_WAIT;
 
-	if ( ! g_inited ){
-		dbg_printf("g_maps not initialize!\n");
-		return Val_unit;
-	}
-
-	for (i = 0; i < MAX_MAPS; i++){
-		if ( ! g_maps[i].enabled ){
-			continue;
-		}
-		found = 0;
-		for(j = 0; j < MAX_MAPS; j++){
-			if (g_maps[i].intPort == g_unmaps[j].intPort && \
-				g_maps[i].extPort == g_unmaps[j].extPort && \
-				g_maps[i].isTcp   == g_unmaps[j].isTcp){
-				found = 1;
-				break;
-			}
-		}
-
-		if ( ! found ){
-			for(j = 0; j < MAX_MAPS; j++){
-				if ( ! g_unmaps[j].enabled && ! g_unmaps[j].extPort ){
-					pthread_mutex_lock(&g_mutex);
-					memcpy(&g_unmaps[j], &g_maps[i], sizeof(ml_upnpmp_t));
-					g_unmaps[j].enabled = 0;
-					g_unmaps[j].overTime = 0;
-					memset(&g_maps[i], 0, sizeof(ml_upnpmp_t));
-					pthread_mutex_unlock(&g_mutex);
-					break;
-				}
-			}
-		}
-	}
-	pthread_mutex_unlock( &g_delay_mutex );
-
-	for (i=0; i<wait; i++){
-		sleep(1);
-		found = 0;
-		for(j = 0; j < MAX_MAPS; j++){
-			if (g_unmaps[j].extPort){
-				found = 1;
-				break;
-			}
-		}
-		if ( ! found ){
-			break;
-		}
-	}
+	enter_blocking_section();
+	limit = time(NULL) + wait;
+	pthread_mutex_lock(&g_mutex);
+	for (i = 0; i < MAX_MAPS; i++)
+		if ( g_maps[i].enabled ) maps_remove(i);
+	pthread_cond_broadcast(&g_cond);
+	/* without a thread nobody would remove them */
+	while ( g_running && pending_unmaps() && time(NULL) < limit ) wait_until( limit );
+	pthread_mutex_unlock(&g_mutex);
+	leave_blocking_section();
 	return Val_unit;
 }
 
@@ -1133,26 +972,27 @@ ml_upnpGetMaps(value unused)
 	int i;
 
 	CAMLlocal3( maps, map, cons );
+	ml_upnpmp_t copy[MAX_MAPS];
 	maps = Val_emptylist;
 
-	if ( ! g_inited ){
-		dbg_printf("g_maps not initialize!\n");
-		CAMLreturn( Val_unit );
-	}
+	/* the allocations can run OCaml code: not with the mutex locked */
+	pthread_mutex_lock(&g_mutex);
+	memcpy( copy, g_maps, sizeof(copy) );
+	pthread_mutex_unlock(&g_mutex);
 
-	for (i = MAX_MAPS - 1; i > 0; i--){
-		if ( ! g_maps[i].enabled ){
+	for (i = MAX_MAPS - 1; i >= 0; i--){
+		if ( ! copy[i].enabled ){
 			continue;
 		}
 
 		map = caml_alloc_tuple( 7 );
-		Store_field( map, 0, Val_int(g_maps[i].enabled) );
-		Store_field( map, 1, Val_int(g_maps[i].intPort) );
-		Store_field( map, 2, Val_int(g_maps[i].extPort) );
-		Store_field( map, 3, Val_int(g_maps[i].isTcp) );
-		Store_field( map, 4, Val_int(g_maps[i].natpmpStatus) );
-		Store_field( map, 5, Val_int(g_maps[i].upnpStatus) );
-		Store_field( map, 6, caml_copy_string(g_maps[i].notes) );
+		Store_field( map, 0, Val_int(copy[i].enabled) );
+		Store_field( map, 1, Val_int(copy[i].intPort) );
+		Store_field( map, 2, Val_int(copy[i].extPort) );
+		Store_field( map, 3, Val_int(copy[i].isTcp) );
+		Store_field( map, 4, Val_int(copy[i].natpmpStatus) );
+		Store_field( map, 5, Val_int(copy[i].upnpStatus) );
+		Store_field( map, 6, caml_copy_string(copy[i].notes) );
 
 		cons = caml_alloc( 2, 0 );
 		Store_field( cons, 0, map ); // head

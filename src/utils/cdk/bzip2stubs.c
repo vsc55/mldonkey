@@ -254,7 +254,7 @@ value camlzip_bzDecompressEnd(value stream) {
   return Val_unit;
 }
 
-int camlzip_bzlibversion(void)
+value camlzip_bzlibversion(value unit)
 {
   CAMLparam0 ();
   CAMLlocal1 (v);

@@ -11,6 +11,10 @@ let dht_query_timeout = 20
 let store_peer_timeout = minutes 30
 let secret_timeout = minutes 10
 let alpha = 3
+(* what the others can make us store or send *)
+let max_stored_torrents = 5000
+let max_stored_peers = 500 (* for each torrent *)
+let max_lookup_queries = 200
 
 let log_prefix = "[dht]"
 let lprintf_nl ?exn fmt = Printf2.lprintf_nl2 ?exn log_prefix fmt
@@ -264,14 +268,21 @@ let show_response = function
 | Nodes l -> sprintf "nodes %s" (strl show_node l)
 | Peers (token,peers,nodes) -> sprintf "peers token=%S %s %s" token (strl show_addr peers) (strl show_node nodes)
 
+let parse_id s =
+  if String.length s <> H.length then failwith "parse_id";
+  H.direct_of_string s
+
 let parse_query_exn name args =
   let get k = List.assoc k args in
-  let sha1 k = H.direct_of_string & KRPC.str & get k in
+  let sha1 k = parse_id & KRPC.str & get k in
   let p = match name with
   | "ping" -> Ping
   | "find_node" -> FindNode (sha1 "target")
   | "get_peers" -> GetPeers (sha1 "info_hash")
-  | "announce_peer" -> Announce (sha1 "info_hash", Int64.to_int & KRPC.int & get "port", KRPC.str & get "token")
+  | "announce_peer" ->
+    let port = KRPC.int & get "port" in
+    if port <= 0L || port > 0xffffL then failwith "parse_query port";
+    Announce (sha1 "info_hash", Int64.to_int port, KRPC.str & get "token")
   | s -> failwith (sprintf "parse_query name=%s" name)
   in
   sha1 "id", p
@@ -294,15 +305,25 @@ let parse_peer s =
   let c i = int_of_char & s.[i] in
   Ip.of_ints (c 0,c 1,c 2,c 3), (c 4 lsl 8 + c 5)
 
+(* can be the address of another node: the replies can have any address *)
+let valid_addr (ip,port) = Ip.other_host ip && port > 0 && port <= 0xffff
+
 let parse_nodes s =
-  assert (String.length s mod 26 = 0);
+  if String.length s mod 26 <> 0 then failwith "parse_nodes";
   let i = ref 0 in
   let nodes = ref [] in
   while !i < String.length s do
     nodes := (H.direct_of_string (String.sub s !i 20), parse_peer (String.sub s (!i+20) 6)) :: !nodes;
     i := !i + 26;
   done;
-  !nodes
+  List.filter (fun (_,addr) -> valid_addr addr) !nodes
+
+(* "values" of a reply; the ones that are not 6 bytes, like the IPv6 ones, are ignored *)
+let parse_peers l =
+  List.filter valid_addr & List.fold_left (fun acc x ->
+    match x with
+    | Bencode.String s when String.length s = 6 -> parse_peer s :: acc
+    | _ -> acc) [] l
 
 let make_peer (ip,port) =
   assert (port <= 0xffff);
@@ -325,7 +346,7 @@ let make_nodes nodes =
 
 let parse_response_exn q dict =
   let get k = List.assoc k dict in
-  let sha1 k = H.direct_of_string & KRPC.str & get k in
+  let sha1 k = parse_id & KRPC.str & get k in
   let p = match q with
   | Ping -> Ack
   | FindNode _ -> 
@@ -334,7 +355,7 @@ let parse_response_exn q dict =
   | GetPeers _ ->
     let token = KRPC.str & get "token" in
     let nodes = try parse_nodes (KRPC.str & get "nodes") with Not_found -> [] in
-    let peers = try List.map (fun x -> parse_peer & KRPC.str x) & (KRPC.list & get "values") with Not_found -> [] in
+    let peers = try parse_peers & KRPC.list & get "values" with Not_found -> [] in
     Peers (token, peers, nodes)
   | Announce _ -> Ack
   in
@@ -418,9 +439,17 @@ let announce t addr port token h k ~kerr = dht_query t addr (Announce (h,port,to
   match r with Ack -> k node
   | _ -> kerr (); failwith "dht_query announce" end ~kerr
 
-let store t info_hash addr =
-  let peers = try Hashtbl.find t.torrents info_hash with Not_found -> Peers.empty in
-  Hashtbl.replace t.torrents info_hash (Peers.add addr (BasicSocket.last_time () + store_peer_timeout) peers)
+(* the entries expire after store_peer_timeout: when it is full, the new ones are
+   not stored *)
+let store_peer torrents info_hash addr =
+  let peers = try Hashtbl.find torrents info_hash with Not_found -> Peers.empty in
+  let room =
+    if Peers.is_empty peers then Hashtbl.length torrents < max_stored_torrents
+    else Peers.mem addr peers || Peers.cardinal peers < max_stored_peers in
+  if room then
+    Hashtbl.replace torrents info_hash (Peers.add addr (BasicSocket.last_time () + store_peer_timeout) peers)
+
+let store t info_hash addr = store_peer t.torrents info_hash addr
 
 let manage_timeouts enabler h =
   BasicSocket.add_session_timer enabler 60. begin fun () ->
@@ -475,7 +504,7 @@ val get_prev : t -> string
 end = struct
 
 type t = { mutable cur : string; mutable prev : string; timeout : time; mutable next : time; }
-let make () = string_of_int (Random.int 1_000_000)
+let make () = H.direct_to_string (H.random ())
 let create tm =
   assert (tm > 0);
   let s = make () in 
@@ -498,7 +527,8 @@ let valid t s =
 end
 
 (* do not hash port cause some broken implementations change it all the time *)
-let make_token (ip,_) h secret = string_of_int (Hashtbl.hash (Ip.to_string ip, H.direct_to_string h, secret))
+let make_token (ip,_) h secret = 
+  H.direct_to_string (H.string (String.concat "" [secret; H.direct_to_string h; Ip.to_string ip]))
 
 let valid_token addr h secret token =
   let cur = Secret.get secret in
@@ -557,7 +587,7 @@ end (* Make *)
 
 end (* LimitedSet *)
 
-let update dht st id addr = update (M.ping dht) dht.M.rt st id addr
+let update ?replace dht st id addr = update ?replace (M.ping dht) dht.M.rt st id addr
 
 exception Break
 
@@ -586,7 +616,8 @@ let lookup_node dht ?nodes target k =
     begin try
       let n = ref 0 in
       S.iter found (fun node ->
-        if alpha = !n then raise Break;
+        (* the replies can always have nodes that are nearer: stop at some point *)
+        if alpha = !n || Hashtbl.length queried >= max_lookup_queries then raise Break;
         if not (Hashtbl.mem queried node) then begin incr n; query true node end)
     with Break -> () end;
     inserted
@@ -595,8 +626,8 @@ let lookup_node dht ?nodes target k =
     Hashtbl.add queried node true;
     if !debug then lprintf_nl "will query node %s" (show_node node);
     M.find_node dht addr target begin fun (id,addr as node) nodes ->
+      decr active; (* first: nothing after it can leave the search waiting *)
       if store then update dht Good id addr;
-      decr active;
       let inserted = round nodes in
       let s = try sprintf ", best %s" (show_id (fst (S.min_elt found))) with _ -> "" in
       if !debug then lprintf_nl "got %d nodes from %s, useful %d%s" (List.length nodes) (show_node node) inserted s;
@@ -685,7 +716,7 @@ let start rt port bw_control =
     let (id,q) = parse_query_exn name args in
     let node = (id,addr) in
     if !debug then lprintf_nl "DHT query from %s : %s" (show_node node) (show_query q);
-    update !!dht Good id addr;
+    update ~replace:false !!dht Good id addr;
     stats_add (!!dht).M.stats (M.query_type_of_query q, `In) 1;
     let response =
       match q with
@@ -713,10 +744,10 @@ let start rt port bw_control =
       if prev_id <> id then
       begin
         if !debug then lprintf_nl "refresh: node %s changed id (was %s)" (show_node node) (show_id prev_id);
-        update !!dht Bad prev_id addr;
+        update ~replace:false !!dht Bad prev_id addr;
       end;
       if !debug then lprintf_nl "refresh: got %d nodes from %s" (List.length l) (show_node node);
-      List.iter (fun (id,addr) -> update !!dht Unknown id addr) l
+      List.iter (fun (id,addr) -> update ~replace:false !!dht Unknown id addr) l
     in
     List.iter (fun (target, nodes) ->
       List.iter (fun (id,addr) -> M.find_node !!dht addr target (cb id) ~kerr:(fun () -> ())) nodes)

@@ -161,23 +161,10 @@ let unpack_server_met filename url =
     match real_ext with
       | ".zip" ->
           (try
-            let result =
-              Unix2.tryopen_read_zip filename (fun ic ->
-                try
-                  let file = Zip.find_entry ic "server.met" in
-                    lprintf_nl (_b "server.met found in %s") url;
-                  file.Zip.filename
-                with e ->
-                    lprintf_nl (_b "Exception %s while extracting server.met from %s")
-                    (Printexc2.to_string e) url;
-                  raise e) in
-            (try
-              ignore(Misc.archive_extract filename "zip")
-            with e ->
-                lprintf_nl (_b "Exception %s while extracting server.met from %s")
-                (Printexc2.to_string e) url;
-              raise e);
-            result
+            Unix2.tryopen_read_zip filename (fun ic ->
+              let file = Zip.find_entry ic "server.met" in
+              lprintf_nl (_b "server.met found in %s") url;
+              Misc.zip_extract_entry ic file)
           with
           | Zip.Error _ -> filename
           | e ->

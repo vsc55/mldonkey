@@ -853,7 +853,11 @@ let discover_ip force =
             while true do
               let line = input_line cin in
                 try
-                  let ip = Ip.of_string line in
+                  (* the page may have something else after the address *)
+                  let ip =
+                    if Str.string_match (Str.regexp "[ \t]*\\([0-9.]+\\)") line 0 then
+                      Ip.of_string (Str.matched_group 1 line)
+                    else raise Not_found in
                   begin
                     set_client_ip =:= ip;
                     last_high_id := !!set_client_ip;

@@ -186,7 +186,10 @@ let rec delete table id =
       if cmp n.id id = EQ then
 *)
 
-let rec update ping table st id data =
+(** @param replace false if this is only what the packet says, and nobody at that
+  address replied to us: a node that works keeps its place, or anyone could
+  replace the table with a few packets *)
+let rec update ?(replace=true) ping table st id data =
 (*  if !debug then lprintf_nl "insert %s" (show_id node.id); *)
   let rec loop = function
   | N (l,mid,r) -> (match cmp id mid with LT | EQ -> N (loop l, mid, r) | GT -> N (l, mid, loop r))
@@ -194,7 +197,10 @@ let rec update ping table st id data =
     Array.iteri begin fun i n ->
       match cmp n.id id = EQ, n.addr = data with
       | true, true -> mark n st; touch b; raise Nothing
-      | true, false | false, true -> 
+      | true, false | false, true when not replace
+          && n.status = Good && now () - n.last <= node_period ->
+          raise Nothing
+      | true, false | false, true ->
           if !verb then
             lprintf_nl "conflict [%s] with %s %s, replacing" (show_node n) (show_id id) (show_addr data);
           b.nodes.(i) <- make_node id data st; (* replace *)
@@ -252,7 +258,7 @@ let rec update ping table st id data =
           if !debug then
             lprintf_nl "all %d pinged, retry %s" (List.length unk) (show_id id); 
           touch b; 
-          update ping table st id data 
+          update ~replace ping table st id data
         end
       in
       List.iter (fun n -> mark n Pinged; ping n.addr (cb n)) unk;
@@ -391,8 +397,10 @@ let status_to_value = function
 let value_to_node = function
   | Module props ->
     let get cls s = from_value cls (List.assoc s props) in
+    let id = get string_option "id" in
+    if String.length id <> 2 * H.length then failwith "RoutingTableOption: node id";
     {
-      id = H.of_hexa (get string_option "id");
+      id = H.of_hexa id;
       addr = (get Ip.option "ip", get port_option "port");
       last = get int_option "last";
       status = value_to_status (List.assoc "status" props);
@@ -411,12 +419,13 @@ let node_to_value n =
 let value_to_table v =
   match v with
   | Module props ->
-    let nodes = value_to_list value_to_node (List.assoc "nodes" props) in
+    let nodes = value_to_list (fun v -> try Some (value_to_node v) with _ -> None)
+      (List.assoc "nodes" props) in
     let self = H.of_hexa (value_to_string (List.assoc "self" props)) in
     let t = { root = L { lo = H.null; hi = last; last_change = 0; nodes = [||]; };
               self = self; }
     in
-    List.iter (insert_node t) nodes;
+    List.iter (function Some node -> insert_node t node | None -> ()) nodes;
     if !debug then show_table t;
     t
   | _ -> failwith "RoutingTableOption.value_to_table"

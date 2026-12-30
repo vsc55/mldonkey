@@ -1043,7 +1043,8 @@ let from_gui (proto : int array) opcode s =
 
     let proto = if opcode > from_gui_last_opcode then 0 else proto.(opcode) in
     if !verbose_gui_decoding then
-      lprintf_nl "[gDe] FROM_GUI: Opcode %d %s" opcode (String.escaped s);
+      lprintf_nl "[gDe] FROM_GUI: Opcode %d %s" opcode
+        (if opcode = 5 || opcode = 52 then "(password)" else String.escaped s);
     match opcode with
       0 -> GuiProtocol (get_int s 2)
 
@@ -1330,11 +1331,19 @@ let from_gui (proto : int array) opcode s =
         lprintf_nl "FROM GUI:Unknown message %d" opcode; 
         raise FromGuiMessageNotImplemented
 
-  with e ->
-      lprintf_nl "Decoding gui proto[%d]: exception %s, opcode %d" proto.(opcode)
+  with
+  | FromGuiMessageNotImplemented as e -> raise e
+  | e ->
+      lprintf_nl "Decoding gui proto[%d]: exception %s, opcode %d"
+        (if opcode < Array.length proto then proto.(opcode) else 0)
         (Printexc2.to_string e) opcode;
-      dump s;
+      (* 5 and 52 have a password *)
+      if opcode <> 5 && opcode <> 52 then dump s;
       raise e
+
+(* GuiProtocol, Password, GuiExtensions, Password, InterestedInSources: the
+   only messages that are used before the login *)
+let before_login opcode = List.mem opcode [0; 5; 47; 52; 64]
 
 (***************
 

@@ -1236,6 +1236,8 @@ ml_convert_with_iconv (const char *str,
   
   outbytes_remaining = outbuf_size - 1; /* -1 for nul */
   outp = dest = malloc (outbuf_size);
+  if (dest == NULL)
+    return NULL;
 
  again:
   
@@ -1252,8 +1254,16 @@ ml_convert_with_iconv (const char *str,
 	  {
 	    size_t used = outp - dest;
 
+	    char *new_dest;
+
 	    outbuf_size *= 2;
-	    dest = realloc (dest, outbuf_size);
+	    new_dest = realloc (dest, outbuf_size);
+	    if (new_dest == NULL)
+	      {
+		free (dest);
+		return NULL;
+	      }
+	    dest = new_dest;
 		
 	    outp = dest + used;
 	    outbytes_remaining = outbuf_size - used - 1; /* -1 for nul */

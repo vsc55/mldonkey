@@ -50,11 +50,11 @@
            ;
            "name" = "mandrake9.1";
            "piece length" =  262144;
-           "pieces" =  "[EAd\155ã´gÛ ÓþËf\134Ê«\025\016ôÍµ,1U\150À
-\132\147îª\n%ù\\é,\012ÿC\008GÈÓd!æ¾öuL!\134Ô\016\152&\017¾\008³¢d\029Ë3\031Ï\134
-#»×\025\137¡=¢.®\019§´\138î.ñ\151O\137Ùÿ,£ç&\019ÀÛ¢Ã§\156.ù\150<Eªª\153\018\145\
-149d\147[+J=º\155l\139Î\028¡dVÉ\000-\017°Å¤\013\154¼>A¹Ã5ïIt\007\020©ãÚÀÈÈ\014O®
-ô1\152UÄ\026K\021^ãúì5Í¿ü \026\149\131q\024\015¸]Òþ£\027&\148\\ã-©\028WMÂ5...";
+           "pieces" =  "[EAd\155ï¿½gÛ ï¿½ï¿½ï¿½f\134Ê«\025\016ï¿½Íµ,1U\150ï¿½
+\132\147ï¿½\n%ï¿½\\ï¿½,\012ï¿½C\008Gï¿½ï¿½d!ï¿½ï¿½uL!\134ï¿½\016\152&\017ï¿½\008ï¿½ï¿½d\029ï¿½3\031ï¿½\134
+#ï¿½ï¿½\025\137ï¿½=ï¿½.ï¿½\019ï¿½ï¿½\138ï¿½.ï¿½\151O\137ï¿½ï¿½,ï¿½ï¿½&\019ï¿½Û¢Ã§\156.ï¿½\150<Eï¿½ï¿½\153\018\145\
+149d\147[+J=ï¿½\155l\139ï¿½\028ï¿½dVï¿½\000-\017ï¿½Å¤\013\154ï¿½>Aï¿½ï¿½5ï¿½It\007\020ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½\014Oï¿½
+ï¿½1\152Uï¿½\026K\021^ï¿½ï¿½ï¿½5Í¿ï¿½ï¿½\026\149\131q\024\015ï¿½]ï¿½ï¿½ï¿½\027&\148\\ï¿½-ï¿½\028WMï¿½5...";
  }
  ;
   }
@@ -448,6 +448,7 @@ exception Wait_for_more of string
 let bt_handler parse_fun handler c sock =
   try
     let b = TcpBufferedSocket.buf sock in
+    if closed sock then raise (Wait_for_more "after_peer_id");
     if not c.client_received_peer_id then
       begin
         (* we get and parse the peer_id here because it may
@@ -476,7 +477,8 @@ let bt_handler parse_fun handler c sock =
            tcpBufferedSocket i think) *)
         raise (Wait_for_more "after_peer_id");
       end;
-    while b.len >= 4 do
+    (* a message can close the socket, and then the buffer is empty *)
+    while b.len >= 4 && not (closed sock) do
         let msg_len = get_int (Bytes.unsafe_to_string b.buf) b.pos in
         if msg_len < 0 then
           begin
@@ -526,7 +528,7 @@ let bt_handler parse_fun handler c sock =
           end
         else raise (Wait_for_more "message")
     done;
-    if b.len != 0 then raise (Wait_for_more "loop")
+    if b.len != 0 && not (closed sock) then raise (Wait_for_more "loop")
   with
     | Wait_for_more s ->
         if closed sock && s <> "after_peer_id" then

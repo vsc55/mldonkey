@@ -154,6 +154,10 @@ let files_by_uid = Hashtbl.create 13
 
 let max_range_len = Int64.of_int (1 lsl 14)
 let max_request_len = Int64.of_int (1 lsl 16)
+(* Requests waiting for each client. BEP 10: 250 is the usual limit. *)
+let max_upload_requests = 500
+(* Known clients of each torrent: trackers and the DHT can send any number *)
+let max_file_clients = 2000
 
 let bt_download_counter = ref Int64.zero
 let bt_upload_counter = ref Int64.zero
@@ -300,7 +304,7 @@ let new_file ?(metadata=false) file_id t torrent_diskname file_temp file_state u
           file_metadata_size = 0L;
           file_metadata_piece = 0L;
           file_metadata_downloading = metadata;
-          file_metadata_chunks = Array.make 20 "";
+          file_metadata_chunks = [||];
           file_private = t.torrent_private;
         } and file_impl =  {
           (dummy_file_impl ()) with

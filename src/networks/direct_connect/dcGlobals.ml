@@ -87,7 +87,7 @@ let current_files = ref ([]: file list)
 let dc_files_by_unchecked_hash : (string , file) Hashtbl.t = Hashtbl.create 47
 let dc_files_by_key = Hashtbl.create 47
 let dc_tiger_computing = ref (None : dc_shared_file option)
-let dc_get_nchunks size = Int64.to_int (size // CommonUploads.tiger_block_size) + 1
+let dc_get_nchunks size = CommonUploads.tiger_blocks size
 let dc_shared_files_by_fullname : (string , dc_shared_file) Hashtbl.t = Hashtbl.create 30
 let dc_shared_files_by_codedname : (string , dc_shared_file) Hashtbl.t = Hashtbl.create 30
 let dc_shared_files_by_hash : (string , dc_shared_file) Hashtbl.t = Hashtbl.create 30
@@ -459,6 +459,27 @@ let filelist_already_downloading u =
   with _ -> true )
 
 (* true if user has new messages *)
+(* Messages kept for each hub and user: they can send any number *)
+let max_messages = 1000
+
+let add_server_message s msg =
+  if List.length s.server_messages >= max_messages then begin
+    s.server_messages <- List.tl s.server_messages;
+    s.server_read_messages <- max 0 (s.server_read_messages - 1)
+  end;
+  s.server_messages <- s.server_messages @ [msg]
+
+let add_user_message u msg =
+  if List.length u.user_messages >= max_messages then begin
+    u.user_messages <- List.tl u.user_messages;
+    u.user_read_messages <- max 0 (u.user_read_messages - 1)
+  end;
+  u.user_messages <- u.user_messages @ [msg]
+
+(* An address that a hub gives, to connect to it or to send a packet *)
+let valid_client_addr ip port =
+  Ip.other_host ip && port > 0 && port < 65536
+
 let user_has_new_messages user = (List.length user.user_messages) > user.user_read_messages
 
 (* file impl for uploading clients *)

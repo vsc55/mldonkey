@@ -235,6 +235,11 @@ let send_event gui ev =
   | Console_message_event msg ->
       gui_send gui (P.Console msg)
 
+  | File_commit_error_event (file, reason) ->
+      let user = gui.gui_conn.conn_user.ui_user in
+      if user2_allow_file_view file user then
+        gui_send gui (P.Console ("Failure: " ^ commit_error_text file user reason ^ "\n"))
+
   | Root_console_message_event msg ->
       if user2_is_admin gui.gui_conn.conn_user.ui_user then gui_send gui (P.Console msg)
 
@@ -302,6 +307,7 @@ let send_update_result gui result_num update =
   gui_send gui result_info  
   
   let send_update_shared gui shfile_num update =
+    if user2_can_view_uploads gui.gui_conn.conn_user.ui_user then
     let shared = CommonShared.shared_find shfile_num in
     let impl = as_shared_impl shared in
     let msg = if update then
@@ -602,8 +608,19 @@ let set_options gui list =
         if List.for_all (fun (_, r, _) -> r = reason) l then reason else P.Refused_other in
       failed gui reason (String.concat "\n" (List.map (fun (_, _, text) -> text) l))
 
+(* The session of a removed user ends *)
+let check_gui_user gui =
+  if gui.gui_auth && gui.gui_sock <> None then
+    match refresh_ui_user gui.gui_conn.conn_user with
+    | Some user -> gui.gui_conn.conn_user <- user
+    | None ->
+        gui.gui_auth <- false;
+        match gui.gui_sock with
+        | None -> ()
+        | Some sock -> TcpBufferedSocket.close sock Closed_by_user
+
 let gui_reader (gui: gui_record) t _ =
-  
+  check_gui_user gui;  
   let module P = GuiProto in  
   try
     match t with    
@@ -629,7 +646,8 @@ let gui_reader (gui: gui_record) t _ =
 (*        lprintf "InterestedInSources %b\n" interested; *)
         let ev = gui.gui_events in
         ev.gui_interested_in_sources <- interested;
-        if interested then begin
+(* before the login the user is not known: the sources are sent after it *)
+        if interested && gui.gui_auth then begin
             
 (*            lprintf "--------- send sources to GUI --------\n"; *)
             List.iter (fun file ->
@@ -888,15 +906,19 @@ let gui_reader (gui: gui_record) t _ =
                 match file_state file with
                   FileDownloaded ->
                     file_save_as file name;
-                    file_commit file
+                    (match file_try_commit file with
+                    | None -> ()
+                    | Some reason ->
+                        gui_send gui (P.Console ("Failure: " ^
+                          commit_error_text file gui.gui_conn.conn_user.ui_user reason ^ "\n")))
                 | _ -> ())
           
           | P.Preview num ->
               with_visible_file gui num file_preview
           
           | P.AddClientFriend num ->
-              let c = client_find num in
-              friend_add c
+              if_admin gui ~num "add friends" (fun () ->
+                friend_add (client_find num))
           
           | P.BrowseUser num ->
               let user = user_find num in
@@ -998,21 +1020,20 @@ let gui_reader (gui: gui_record) t _ =
                   (network_connected_servers n))
           
           | P.RemoveFriend num -> 
-              let c = client_find num in
-              friend_remove c 
+              if_admin gui ~num "remove friends" (fun () ->
+                friend_remove (client_find num))
           
           | P.RemoveAllFriends ->
-              List.iter (fun c ->
-                  friend_remove c
-              ) !!friends
+              if_admin gui "remove friends" (fun () ->
+                List.iter friend_remove !!friends)
           
           | P.CleanOldServers -> 
               if_admin gui "remove servers" (fun () ->
                 networks_iter network_clean_servers)
           
           | P.AddUserFriend num ->
-              let user = user_find num in
-              user_set_friend user
+              if_admin gui ~num "add friends" (fun () ->
+                user_set_friend (user_find num))
           
           | P.VerifyAllChunks num ->
               with_own_file gui num file_check
@@ -1276,6 +1297,7 @@ let gui_handler t event =
         TcpBufferedSocket.set_lifetime sock 30.;
         TcpBufferedSocket.set_reader sock (GuiDecoding.gui_cut_messages
             (fun opcode s ->
+              if gui.gui_auth || GuiDecoding.before_login opcode then
               try
                 let m = GuiDecoding.from_gui gui.gui_proto_from_gui_version opcode s in
                 gui.gui_request <- opcode;
@@ -1418,7 +1440,8 @@ let rec update_events list =
               update_result_info r;
               gui.gui_new_events <- event :: gui.gui_new_events
               
-          | Console_message_event msg | Root_console_message_event msg ->
+          | Console_message_event _ | Root_console_message_event _
+          | File_commit_error_event _ ->
               Fifo.put console_messages event;
               if Fifo.length console_messages > !!gui_log_size then
                   ignore (Fifo.take console_messages);
@@ -1433,6 +1456,7 @@ the info already sent to *)
 let next_clean_table = ref (last_time () + 1800)
   
 let update_gui_info () =
+  with_guis check_gui_user;
   begin
     if !next_clean_table < last_time () then begin
         next_clean_table := last_time () + 1800;
@@ -1473,13 +1497,19 @@ let update_gui_info () =
       connecting_writer gui gui.gui_sock
   )
   
+(* The values of the options can have passwords: like in gui_initialize, only
+   admins see them *)
+let send_option gui oo =
+  if oo.option_public || user2_is_admin gui.gui_conn.conn_user.ui_user then
+    gui_send gui (P.Options_info [oo])
+
 let install_hooks () = 
   iter_file (fun o ->
       option_hook o (fun _ ->
           with_guis (fun gui ->
               try
                 let oo = strings_of_option o in
-                gui_send gui (P.Options_info [oo])
+                send_option gui oo
               with _ -> ())
       ) 
   ) downloads_ini;
@@ -1488,7 +1518,7 @@ let install_hooks () =
           with_guis (fun gui ->
               try
                 let oo = strings_of_option o in
-                gui_send gui (P.Options_info [oo])
+                send_option gui oo
               with _ -> ())
       ) 
   ) users_ini;
@@ -1503,7 +1533,7 @@ let install_hooks () =
                 let oo = { oo with
                     option_name = Printf.sprintf "%s%s" prefix oo.option_name
                   } in
-                      gui_send gui (P.Options_info [oo])
+                      send_option gui oo
                     with _ -> ())
                 )
           ) opfile)

@@ -334,6 +334,26 @@ let rec tiger_pos nblocks =
   let half = half + acc in
   half + tiger_pos half
 
+let tiger_blocks size =
+  Int64.to_int ((size -- Int64.one) // tiger_block_size) + 1
+
+(* The hashes of the blocks in a tigertree sent by a client. If we know the
+   root, it must be the one of these hashes *)
+let tiger_of_ttr nblocks uids ttr =
+  let pos = tiger_pos nblocks in
+  if String.length ttr < (pos + nblocks) * Tiger.length then
+    failwith "Tigertree too short";
+  let array = Array.init nblocks (fun i ->
+        TigerTree.direct_of_string
+          (String.sub ttr ((pos + i) * Tiger.length) Tiger.length)) in
+  let root = tiger_of_array array in
+  List.iter (fun uid ->
+      match Uid.to_uid uid with
+      | TigerTree t | Bitprint (_, t) when t <> root ->
+          failwith "Tigertree of another file"
+      | _ -> ()) uids;
+  array
+
 let rec tiger_pos2 nblocks =
   if nblocks < 2 then 0, [] else
   let half = nblocks / 2 in

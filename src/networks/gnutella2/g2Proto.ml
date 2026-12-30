@@ -772,6 +772,9 @@ let g2_decode_payload names be s =
         end;
       Unknown (names, be, s)
   
+(* The packets of the specification have 4 levels at most *)
+let max_nested_packets = 10
+
 let rec g2_parse name has_children bigendian s = 
   
   let len = String.length s in
@@ -818,6 +821,8 @@ else List.map (fun  c ->
   }
 
 and g2_extract_packet root_name cb s be pos len =
+  if List.length root_name >= max_nested_packets then
+    failwith "Too many nested packets";
   let len_len = (cb lsr 6) land 3 in    
 
   let pkt_len, pkt_pos = 
@@ -899,6 +904,8 @@ let resend_udp_packets () =
       with _ -> ()
 
 let max_uncompress_packet = 1200
+(* size of a packet received over UDP, when it is not compressed any more *)
+let max_udp_packet = 256 * 1024
           
 let udp_send ip port msg =
   match !udp_sock with
@@ -1121,7 +1128,7 @@ let parse_udp_packet ip port buf =
     let trailer = String.sub buf 8 (len - 8) in
     let buf = 
       if nFlags land 1 <> 0 then 
-        Zlib2.uncompress_string2 trailer
+        Zlib2.uncompress_string2 ~max_size:max_udp_packet trailer
       else trailer
     in
     

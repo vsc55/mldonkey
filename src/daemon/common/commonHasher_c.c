@@ -98,7 +98,7 @@ static void HASH_NAME##_unsafe64_fd_direct (OS_FD fd, OFF_T pos, OFF_T len, \
   HASH_INIT (&context); \
   if (hasher_lseek(fd, pos) < 0) len = 0; \
  \
-  while (len!=0){ \
+  while (len>0){ \
     size_t max_nread = HASH_BUFFER_LEN > len ? len : HASH_BUFFER_LEN; \
  \
     nread = hasher_read (fd, (char *) local_hash_buffer, max_nread); \
@@ -120,8 +120,8 @@ COMPLETE_HASH(sha1,SHA1_CTX,sha1_begin,sha1_hash, sha1_end)
 COMPLETE_HASH(md5,md5_state_t,md5_init,md5_append,md5_finish)
 COMPLETE_HASH(md4,MD4_CTX,MD4Init,MD4Update,md4_finish)
 
-static void tiger_tree_fd(OS_FD fd, size_t len, OFF_T pos, 
-  size_t block_size, char *digest)
+static void tiger_tree_fd(OS_FD fd, OFF_T len, OFF_T pos, 
+  OFF_T block_size, char *digest)
 {
   static char tiger_buffer[BLOCK_SIZE+1];
 
@@ -160,31 +160,40 @@ static void tiger_tree_fd(OS_FD fd, size_t len, OFF_T pos,
   }
 }
 
-/* We use this shared variable for thread synchronization... yes, mutexes
-and conditions would be better... wait for the patch */
+/* Written with the mutex locked */
 static int volatile  job_done = 1;
 
 /* We use these variables for thread communication */
 static char volatile job_result[64];
 static OS_FD volatile  job_fd = 0;
 static OFF_T volatile job_begin_pos = 0;
-static long volatile job_len = 0;
+static OFF_T volatile job_len = 0; /* a long has only 32 bits on some systems */
 static int volatile job_method = 0;
 
 static int thread_started = 0;
 
 static pthread_t pthread;
-static pthread_cond_t cond;
-static pthread_mutex_t mutex;
+static pthread_cond_t cond = PTHREAD_COND_INITIALIZER;
+static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 
 static char *p_job_result = (char *)job_result;
 
 value ml_job_done(value job_v)
 {
-  if(job_done){
+  int done;
+
+  /* The thread keeps the mutex while it works: don't wait for it. Taking the
+     mutex makes sure that the result written before job_done is seen. */
+  if(pthread_mutex_trylock(&mutex)) return Val_false;
+  done = job_done;
+  pthread_mutex_unlock(&mutex);
+
+  if(done){
     value result_v = Field(job_v, JOB_RESULT);
     char *result = String_val(result_v);
-    int result_len = string_length(result_v);
+    size_t result_len = string_length(result_v);
+
+    if (result_len > sizeof(job_result)) result_len = sizeof(job_result);
 
 /*    printf("job len done: %d\n", result_len);     */
     memcpy(result, p_job_result, result_len);
@@ -223,7 +232,7 @@ static void * hasher_thread(void * arg)
 
 /*      fprintf(stderr,"job started\n");   */
       
-      long bsize;
+      OFF_T bsize;
       switch(job_method) {
       case METHOD_MD4:
         md4_unsafe64_fd_direct(job_fd, job_begin_pos, job_len, p_job_result);
@@ -261,6 +270,7 @@ value ml_job_start(value job_v, value fd_v)
 	job_fd = Fd_val(fd_v);
   job_begin_pos = Int64_val(Field(job_v, JOB_BEGIN_POS));
   job_len = Int64_val(Field(job_v, JOB_LEN));
+  if (job_len < 0) job_len = 0; /* the hash will be wrong */
   job_method = Field(job_v, JOB_METHOD);
 
 /*  fprintf(stderr,"ml_job_start\n"); */
@@ -271,9 +281,6 @@ value ml_job_start(value job_v, value fd_v)
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-
-    pthread_cond_init(&cond, NULL);
-    pthread_mutex_init(&mutex, NULL);
 
     thread_started = 1;
     retcode = pthread_create(&pthread, &attr, hasher_thread, NULL);

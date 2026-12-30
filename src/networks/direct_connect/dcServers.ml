@@ -169,6 +169,8 @@ let client_to_server s m sock =
 
   | ConnectToMeReq t ->  (* client is unknown at this moment until $MyNick is received *)
       (try
+        if not (valid_client_addr t.ConnectToMe.ip t.ConnectToMe.port) then
+          failwith "Invalid address";
         if !verbose_msg_clients then
           lprintf_nl "$ConnectToMe (%s:%d) (%s) (%s:%d)" 
             (server_addr s) s.server_port t.ConnectToMe.nick (Ip.to_string t.ConnectToMe.ip)
@@ -257,8 +259,8 @@ let client_to_server s m sock =
       end
           
   | MessageReq t ->
-      s.server_messages <- s.server_messages @ [
-        (int_of_float (current_time ()), t.Message.from, PublicMessage (0,t.Message.message))];
+      add_server_message s
+        (int_of_float (current_time ()), t.Message.from, PublicMessage (0,t.Message.message));
   
   | MyInfoReq t ->
       let u = new_user (Some s) t.nick in
@@ -419,6 +421,8 @@ let client_to_server s m sock =
             end
           end                                                   (* passive search to passive user, do nothing *)
         end else begin                                          (* active search received ... *)
+          if not (valid_client_addr (Ip.of_string t.Search.ip) (int_of_string t.Search.port)) then
+            failwith "Invalid address";
           if (t.Search.ip <> Ip.to_string (CommonOptions.client_ip (Some sock))) ||
              (t.Search.port <> string_of_int(!!dc_port)) then begin (* check that ip & port is not ours *)
                 let files = find () in
@@ -438,8 +442,8 @@ let client_to_server s m sock =
   | ToReq t ->
       if !verbose_msg_clients then lprintf_nl "Received $To: from %s (%s)" t.To.from t.To.message;
       let u = new_user (Some s) t.To.from in
-      u.user_messages <- u.user_messages @ [
-        (int_of_float (current_time ()), t.To.from, PrivateMessage (0, t.To.message))];
+      add_user_message u
+        (int_of_float (current_time ()), t.To.from, PrivateMessage (0, t.To.message));
 
   | UnknownReq m -> 
       if m <> "" then

@@ -78,6 +78,7 @@ let valid_peer id ip port =
 let maybe_new_client file id ip port =
   let cc = Geoip.get_country_code_option ip in
   if valid_peer id ip port
+     && (file.file_clients_num < max_file_clients || Hashtbl.mem file.file_clients (ip,port))
      && (match !Ip.banned (ip, cc) with
          | None -> true
          | Some reason ->
@@ -632,6 +633,42 @@ let send_extended_piece_request c piece file =
     send_client c (Extended (Int64.to_int c.client_ut_metadata_msg, msg));
   end
 
+let metadata_piece_size = 16384L
+let max_metadata_size = 16777216L
+
+(** The size of the info dictionary of a magnet link, from a client. Once there
+  are pieces it can't change. *)
+let set_metadata_size file n =
+  if file.file_metadata_piece = 0L then
+    if n > 0L && n <= max_metadata_size then begin
+      file.file_metadata_size <- n;
+      file.file_metadata_chunks <-
+        Array.make (Int64.to_int ((n -- 1L) // metadata_piece_size) + 1) ""
+    end else
+      lprintf_file_nl (as_file file) "metadata size %Ld ignored" n
+
+let reset_metadata file =
+  file.file_metadata_size <- 0L;
+  file.file_metadata_piece <- 0L;
+  file.file_metadata_chunks <- [||]
+
+(** Add the piece we are waiting for: the last bytes of the payload, after a
+  dictionary. The others are ignored.
+  @return None, or the whole info dictionary after the last piece *)
+let add_metadata_piece file piece payload =
+  let npieces = Array.length file.file_metadata_chunks in
+  if piece <> file.file_metadata_piece || Int64.to_int piece >= npieces then None
+  else
+    let i = Int64.to_int piece in
+    let len = Int64.to_int (min metadata_piece_size
+      (file.file_metadata_size -- metadata_piece_size ** piece)) in
+    let start = String.length payload - len in
+    if start < 0 then failwith "metadata piece too short";
+    file.file_metadata_chunks.(i) <- String.sub payload start len;
+    file.file_metadata_piece <- Int64.succ piece;
+    if i + 1 < npieces then None
+    else Some (String.concat "" (Array.to_list file.file_metadata_chunks))
+
 let show_client c =
   let (ip,port) = c.client_host in
   Printf.sprintf "%s:%d %S" (Ip.to_string ip) port (brand_to_string c.client_brand)
@@ -666,6 +703,8 @@ let rec client_parse_header counter cc init_sent gconn sock
           if !verbose_connect then lprintf_file_nl (as_file file) "Client %d: incoming connection" (client_num c);
           cc := (Some c), cc_country_code;
           c
+      | Some c when c.client_file != file ->
+          failwith "The client replied with the hash of another torrent"
       | Some c ->
           (* Does it happen that this c was already used to connect successfully?
              If yes then this must happen: *)
@@ -771,7 +810,8 @@ let rec client_parse_header counter cc init_sent gconn sock
           let (ip,port) = (TcpBufferedSocket.peer_addr sock) in
           if !verbose_unexpected_messages then
             lprintf_nl "Client %s:%d requested a file that is not shared [%s]"
-              (Ip.to_string ip) port (Sha1.to_hexa file_id)
+              (Ip.to_string ip) port (Sha1.to_hexa file_id);
+          close sock (Closed_for_error "Unknown info hash")
       | exn ->
           lprintf_nl ~exn "client_parse_header";
           close sock (Closed_for_exception exn);
@@ -986,6 +1026,48 @@ and get_from_client sock (c: client) =
         if not (CommonSwarming.check_finished swarmer) && !verbose_download then
           lprintf_file_nl (as_file file) "BTClient.get_from_client ERROR: can't find a block to download and file is not yet finished for file : %s..." file.file_name
 
+
+(** A part of the torrent of a magnet link *)
+and got_metadata_piece c sock piece payload =
+  let file = c.client_file in
+  let wanted = piece = file.file_metadata_piece in
+  match add_metadata_piece file piece payload with
+  | None ->
+      if wanted then send_extended_piece_request c file.file_metadata_piece file
+  | Some info when not (Sha1.equal (Sha1.string info) file.file_id) ->
+      (* any client can send it: use it only if it is the torrent the magnet
+         link asked for. Start again, with another client. *)
+      lprintf_file_nl (as_file file) "metadata received does not match the info hash, ignored";
+      reset_metadata file;
+      close sock (Closed_for_error "Wrong metadata")
+  | Some info ->
+      let name = Filename2.temp_file "BT-" ".torrent" in
+      let remove () = try Sys.remove name with _ -> () in
+      (try
+        File.from_string name (Printf.sprintf "d4:info%se" info);
+        (* replace the download of the magnet link with the one of the torrent *)
+        let owner = file.file_file.impl_file_owner in
+        let group = file.file_file.impl_file_group in
+        CommonInteractive.file_cancel (as_file file) owner;
+        if !verbose then
+          lprintf_file_nl (as_file file) "starting download from metadata torrent %s" name;
+        ignore (CommonNetwork.network_parse_url BTGlobals.network name owner group)
+      with e -> remove (); raise e);
+      remove ()
+
+(** Can this part of the file be uploaded: is it inside a piece that we have? *)
+and valid_request file n pos len =
+  let verified () =
+    match file.file_swarmer with
+    | None -> n < Array.length file.file_chunks
+    | Some swarmer ->
+        let bitmap = CommonSwarming.chunks_verified_bitmap swarmer in
+        n < VB.length bitmap && VB.get bitmap n = VB.State_verified in
+  not file.file_metadata_downloading
+  && n >= 0 && pos >= 0L && len >= 0L
+  && pos ++ len <= file.file_piece_size
+  && file.file_piece_size *.. n ++ pos ++ len <= file_size file
+  && verified ()
 
 (** In this function we match a message sent by a client
   and react according to this message.
@@ -1225,6 +1307,11 @@ and client_to_client c sock msg =
 
     | Unchoke ->
         begin
+          (* Choke removed the pieces of this client from the swarmer *)
+          (match c.client_uploader, c.client_bitmap with
+          | Some up, Some bitmap when c.client_choked ->
+              CommonSwarming.update_uploader_intervals up (AvailableBitv bitmap)
+          | _ -> ());
           c.client_choked <- false;
           (* remote peer cleared our request : re-request *)
           for i = 1 to max_range_requests -
@@ -1242,6 +1329,11 @@ and client_to_client c sock msg =
         if !CommonGlobals.has_upload = 0 then
           begin
             if client_has_a_slot (as_client c) then
+              if not (valid_request file n pos len)
+                || List.length c.client_upload_requests >= max_upload_requests then begin
+                if !verbose_msg_clients then
+                  lprintf_file_nl (as_file file) "Request ignored: %d %Ld %Ld" n pos len
+              end else
               begin
 (*                lprintf "Received request for upload\n"; *)
                 (match c.client_upload_requests with
@@ -1305,7 +1397,7 @@ and client_to_client c sock msg =
                         | "metadata_size", B.Int n ->
                             if !verbose_msg_clients then
                               lprintf_file_nl (as_file file) "Got metadata size %Ld" n;
-                            c.client_file.file_metadata_size <- n;
+                            set_metadata_size file n;
                         | "m", B.Dictionary  mdict ->
                           if !verbose_msg_clients then
                             lprintf_file_nl (as_file file) "Got meta dict";
@@ -1327,7 +1419,8 @@ and client_to_client c sock msg =
                        (we should also check that we actually got the metadata info before proceeding)
                     *)
                     send_extended_handshake c file;
-                    send_extended_piece_request c c.client_file.file_metadata_piece file;
+                    if file.file_metadata_size > 0L then
+                      send_extended_piece_request c file.file_metadata_piece file;
                   |_ -> () ;
             end;
           | 0x01 -> (* ut_metadata is 1 because we asked it to be 1 in the handshake
@@ -1341,116 +1434,13 @@ and client_to_client c sock msg =
                     *)
             if !verbose_msg_clients then
               lprintf_file_nl (as_file file) "Got extended ut_metadata message";
-            let msgtype = ref 0L in begin
-              begin
-                match B.decode payload with
-                    B.Dictionary list ->
-                      List.iter (fun (key,value) ->
-                        match key, value with
-                            "msg_type", B.Int n ->
-                              if !verbose_msg_clients then
-                                lprintf_file_nl (as_file file) "msg_type %Ld" n;
-                              msgtype := n;
-                          | "piece", B.Int n ->
-                            if !verbose_msg_clients then
-                              lprintf_file_nl (as_file file) "piece %Ld" n;
-                            file.file_metadata_piece <- n;
-                          | "total_size", B.Int n ->
-                             if !verbose_msg_clients then
-                              lprintf_file_nl (as_file file) "total_size %Ld" n; (* should always be the same as received in the initial handshake i suppose *)
-                          |_ -> () ;
-                      ) list;
-                  |_ -> () ;
-              end;
-              match !msgtype with
-                  1L ->
-                    let last_piece_index = (Int64.div file.file_metadata_size 16384L) in
-                    if !verbose_msg_clients then
-                      lprintf_file_nl (as_file file) "handling metadata piece %Ld of %Ld"
-                        file.file_metadata_piece
-                        last_piece_index;
-                        (* store the metadata piece in memory *)
-                    file.file_metadata_chunks.(1 + (Int64.to_int file.file_metadata_piece)) <- payload;
-                        (* possibly write metadata to disk *)
-                    if file.file_metadata_piece >=
-                      (Int64.div file.file_metadata_size 16384L) then begin
-                        if !verbose_msg_clients then
-                          lprintf_file_nl (as_file file) "this was the last piece";
-                            (* here we should simply delete the current download, and wait for mld to pick up the new torrent file *)
-                            (* the entire payload is currently in the array, TODO *)
-                        let newtorrentfile = (Printf.sprintf "%s/BT-%s.torrent"
-                                                      (Filename2.temp_dir_name ())
-                                                      (Sha1.to_string file.file_id)) in
-                        let fd = Unix32.create_rw  newtorrentfile  in
-                        let fileindex = ref 0L in
-                        (* the info dictionary, to check it against the info hash *)
-                        let info = Buffer.create 16384 in
-                        let last_index = 2 + Int64.to_int last_piece_index in
-                        begin
-                          (* the ee is so we can use the same method to find the
-                             start of the payload for the real payloads as well as the synthetic ones
-                             *)
-                          file.file_metadata_chunks.(0) <- "eed4:info";
-                          file.file_metadata_chunks.(2 + Int64.to_int last_piece_index) <- "eee";
-                          try
-                            Array.iteri (fun index chunk ->
-                            (* regexp ee is a fugly way to find the end of the 1st dict before the real payload *)
-                              let metaindex = (2 + (Str.search_forward  (Str.regexp_string "ee") chunk 0 )) in
-                              let chunklength = ((String.length chunk) - metaindex) in
-                              Unix32.write fd !fileindex chunk
-                                metaindex
-                                chunklength;
-                              if index > 0 && index < last_index then
-                                Buffer.add_substring info chunk metaindex chunklength;
-                              fileindex := Int64.add !fileindex  (Int64.of_int chunklength);
-                              ();
-                            ) file.file_metadata_chunks;
-                          with e -> begin
-                            (* TODO ignoring errors for now, the array isnt really set up right anyway yet *)
-                            (*
-                            lprintf_file_nl (as_file file) "Error %s saving metadata"
-                              (Printexc2.to_string e)
-                            *) ()
-                          end;
-                          (* Yay, now the new torrent is on disk! amazing! However, now we need to kill the dummy torrent
-                             and restart it with the fresh real torrent *)
-
-                          (* any peer can send metadata: use it only if it is
-                             the torrent the magnet link asked for *)
-                          if not (Sha1.equal (Sha1.string (Buffer.contents info)) file.file_id) then begin
-                            lprintf_file_nl (as_file file)
-                              "metadata received does not match the info hash, ignored";
-                            Unix32.close fd;
-                            (try Sys.remove newtorrentfile with _ -> ())
-                          end else begin
-                          (* it seems we need to use the dynamic interface... *)
-                          if !verbose then
-                            lprintf_file_nl (as_file file) "cancelling metadata download ";
-                          let owner = file.file_file.impl_file_owner in
-                          let group = file.file_file.impl_file_group in begin
-                            CommonInteractive.file_cancel (as_file file) owner ;
-                            (* hack_op_file_cancel c.client_file;   *)
-                            if !verbose then
-                              lprintf_file_nl (as_file file) "starting download from metadata torrent %s" newtorrentfile  ;
-                            ignore(CommonNetwork.network_parse_url BTGlobals.network newtorrentfile owner group);
-                          end;
-                          (try Sys.remove newtorrentfile with _ -> ())
-                          end
-                        end;
-
-                      end
-                    else begin
-                          (* now ask for the next metadata piece, if any *)
-                      let nextpiece = (Int64.succ file.file_metadata_piece) in begin
-                        if !verbose_msg_clients then
-                          lprintf_file_nl (as_file file) "asking for the next piece %Ld" nextpiece;
-                        send_extended_piece_request c nextpiece file;
-                      end;
-                    end;
-                |_ ->
-                  if !verbose_msg_clients then
-                    lprintf_file_nl (as_file file) "unmatched extended subtype" ;
-            end;
+            let int key list = match List.assoc key list with B.Int n -> n | _ -> -1L in
+            (match B.decode payload with
+            | B.Dictionary list when int "msg_type" list = 1L ->
+                got_metadata_piece c sock (int "piece" list) payload
+            | _ ->
+                if !verbose_msg_clients then
+                  lprintf_file_nl (as_file file) "unmatched extended subtype")
 
           | _ ->
             if !verbose_msg_clients then
@@ -1805,10 +1795,11 @@ let talk_to_tracker file need_sources =
 
                         List.iter (fun v ->
                             match v with
-                              "peer id", String id ->
+                              "peer id", String id when String.length id = Sha1.length ->
                                 peer_id := Sha1.direct_of_string id;
                             | "ip", String ip ->
-                                peer_ip := Ip.of_string ip
+                                (* names are not supported: without address, it's not used *)
+                                (try peer_ip := Ip.of_string ip with _ -> ())
                             | "port", Int p ->
                                 port := Int64.to_int p
                             | _ -> ()
@@ -1817,11 +1808,11 @@ let talk_to_tracker file need_sources =
                         t.tracker_last_clients_num <- t.tracker_last_clients_num + 1;
                         maybe_new_client file !peer_id !peer_ip !port
 
-                    | _ -> assert false
+                    | _ -> ()
                 ) list
             | "peers", String p ->
                 let rec iter_comp s pos l =
-                  if pos < l then
+                  if pos + 6 <= l then
                     let ip = Ip.of_ints (get_uint8 s pos,get_uint8 s (pos+1),
                         get_uint8 s (pos+2),get_uint8 s (pos+3))
                     and port = get_int16 s (pos+4)

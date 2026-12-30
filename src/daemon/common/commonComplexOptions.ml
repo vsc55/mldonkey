@@ -980,7 +980,7 @@ let shared_directories_including_user_commit () =
   ) !!shared_directories;
   !list
 
-let incoming_dir usedir ?user ?needed_space ?network () =
+let incoming_dir usedir ?user ?needed_space ?network ?log () =
 
   let directories =
     if usedir then
@@ -1038,8 +1038,8 @@ let incoming_dir usedir ?user ?needed_space ?network () =
       shdir_strategy = checkdir.shdir_strategy;
     }
   in
-  Unix2.safe_mkdir newdir.shdir_dirname;
-  Unix2.can_write_to_directory newdir.shdir_dirname;
+  Unix2.safe_mkdir ?log newdir.shdir_dirname;
+  Unix2.can_write_to_directory ?log newdir.shdir_dirname;
   newdir
 
 
@@ -1082,7 +1082,7 @@ let save () =
   if !allow_saving_ini_files then begin
   networks_iter (fun n -> network_save_complex_options n);
 
-  Options.save_with_help files_ini;
+  Options.save_with_help_private files_ini;
   Options.save_with_help searches_ini;
   Options.save_with_help friends_ini;
   Options.save_with_help servers_ini;

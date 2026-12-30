@@ -869,6 +869,7 @@ and event =
 | Search_new_result_event of gui_result_handler * gui_events * int * result
 | Root_console_message_event of string
 | Console_message_event of string
+| File_commit_error_event of file * string
   
 exception FormatFound of format
 

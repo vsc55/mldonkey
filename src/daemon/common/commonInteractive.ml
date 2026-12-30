@@ -86,12 +86,14 @@ let last_sent_dir_warning = Hashtbl.create 10
 let hdd_full_log_closed = ref false
 let all_temp_queued = ref false
 
-let send_dirfull_warning dir full line1 =
+let send_dirfull_warning ?(log = true) dir full line1 =
   if !!smtp_server <> "" && !!smtp_port <> 0 then begin
   let status = if full then "is full" else "has enough space again" in
-  lprintf_nl "WARNING: Directory %s %s, %s" dir status line1;
-  if (not (keep_console_output ())) then
-    Printf.eprintf "\n%s WARNING: Directory %s %s, %s\n%!" (log_time ()) dir status line1;
+  if log then begin
+    lprintf_nl "WARNING: Directory %s %s, %s" dir status line1;
+    if (not (keep_console_output ())) then
+      Printf.eprintf "\n%s WARNING: Directory %s %s, %s\n%!" (log_time ()) dir status line1
+  end;
   if !!hdd_send_warning_interval <> 0 then
     let current_time = last_time () in
     let time_threshold =
@@ -211,6 +213,26 @@ let script_for_file file incoming new_name =
         (Printexc2.to_string e) !!file_completed_cmd
   end
 
+(* Text from the network or with file names, for the messages to the users:
+   without control characters (also the ones of UTF-8, C2 80-9F), that could
+   write another line or change the terminal. *)
+let clean_text s =
+  let s = Bytes.of_string (Charset.Locale.to_utf8 s) in
+  Bytes.iteri (fun i c ->
+    if c < ' ' || c = '\127' then Bytes.set s i '_'
+    else if c >= '\128' && c <= '\159' && i > 0 && Bytes.get s (i-1) = '\194' then begin
+      Bytes.set s (i-1) '_';
+      Bytes.set s i '_'
+    end) s;
+  Bytes.to_string s
+
+(* "2 (name)", to tell this user about a download. Only the number if they can't
+   see it: the name would tell what the other users download. *)
+let file_num_and_name file user =
+  let num = string_of_int (file_num file) in
+  if not (user2_allow_file_view file user) then num
+  else Printf.sprintf "%s (%s)" num (clean_text (file_best_name file))
+
 (********
 These two functions 'file_commit' and 'file_cancel' should be the two only
 functions in mldonkey able to destroy a file, the first one by moving it,
@@ -221,9 +243,20 @@ file has already been moved to the incoming/ directory under its new
 name.
 *)
 
-let file_commit file =
+(* why the last commit of a download failed *)
+let commit_errors = Hashtbl.create 10
+
+let commit_error_text file user reason =
+  Printf.sprintf "could not commit download %s: %s" (file_num_and_name file user) reason
+
+(* None if the file is in the incoming directory, or why it is not. With
+   auto_commit it is tried again every few seconds: only a new reason is logged *)
+let file_try_commit file =
   let impl = as_file_impl file in
-  if impl.impl_file_state = FileDownloaded then
+  let failed = ref None in
+  let is_new reason =
+    try Hashtbl.find commit_errors (file_num file) <> reason with Not_found -> true in
+  if impl.impl_file_state = FileDownloaded then begin
     let subfiles = file_files file in
     match subfiles with
       primary :: secondary_files ->
@@ -235,6 +268,7 @@ let file_commit file =
             (Unix2.is_directory file_name)
             ~needed_space:(file_size file)
             ~user:(file_owner file)
+            ~log:false
             ()
           in
 
@@ -288,28 +322,35 @@ let file_commit file =
             ) secondary_files
         with
           Incoming_full ->
-            send_dirfull_warning "" true
-              (Printf.sprintf "all incoming dirs are full, can not commit %s" (file_best_name file))
-        | e -> lprintf_nl "Exception in file_commit: %s" (Printexc2.to_string e))
+            let reason = "all incoming directories are full" in
+            failed := Some reason;
+            (* all the users see it: without the name *)
+            send_dirfull_warning ~log:(is_new reason) "" true
+              (Printf.sprintf "all incoming dirs are full, can not commit download %d" (file_num file))
+        | e ->
+            let reason = clean_text (match e with
+              | Unix.Unix_error (error, _, _) -> Unix.error_message error
+              | Sys_error s | Failure s -> s
+              | e -> Printexc2.to_string e) in
+            if is_new reason then
+              lprintf_nl "Exception in file_commit of download %d: %s"
+                (file_num file) (Printexc2.to_string e);
+            failed := Some reason)
     | _ -> assert false
+  end;
+  (match !failed with
+  | None -> Hashtbl.remove commit_errors (file_num file)
+  | Some reason -> Hashtbl.replace commit_errors (file_num file) reason);
+  !failed
 
-(* "2 (name)", to tell this user about a download. Only the number if they can't
-   see it: the name would tell what the other users download. Names come from
-   the network: without control characters (also the ones of UTF-8, C2 80-9F),
-   that could write another line or change the terminal. *)
-let file_num_and_name file user =
-  let num = string_of_int (file_num file) in
-  if not (user2_allow_file_view file user) then num
-  else begin
-    let name = Bytes.of_string (Charset.Locale.to_utf8 (file_best_name file)) in
-    Bytes.iteri (fun i c ->
-      if c < ' ' || c = '\127' then Bytes.set name i '_'
-      else if c >= '\128' && c <= '\159' && i > 0 && Bytes.get name (i-1) = '\194' then begin
-        Bytes.set name (i-1) '_';
-        Bytes.set name i '_'
-      end) name;
-    Printf.sprintf "%s (%s)" num (Bytes.to_string name)
-  end
+(* A commit that nobody asked for, possibly tried again every few seconds: tell
+   the users of the GUIs who can see the download, once for each reason *)
+let file_commit file =
+  let last = try Some (Hashtbl.find commit_errors (file_num file)) with Not_found -> None in
+  match file_try_commit file with
+  | None -> ()
+  | failed when failed = last -> ()
+  | Some reason -> CommonEvent.add_event (File_commit_error_event (file, reason))
 
 let file_cancel file user =
   if user2_allow_file_admin file user then
@@ -537,7 +578,7 @@ let clean_exit n =
   if (upnp_port_forwarding ()) then
     begin
     if !!clear_upnp_port_at_exit then
-      UpnpClient.remove_all_maps 0 ;
+      UpnpClient.remove_all_maps 5 ;
     UpnpClient.job_stop 3;
     end;
   end
@@ -948,6 +989,8 @@ let set_fully_qualified_options name value ?(user = None) ?(ip = None) ?(port = 
     (fun opfile old_name old_value -> set_simple_option opfile old_name value);
   if !verbose && old_value <> get_fully_qualified_options name then
     begin
+      let for_log value =
+        if String2.contains (String.lowercase name) "pass" then "(hidden)" else value in
       let ip_port_text =
         match ip with
         | None -> "IP unknown"
@@ -961,7 +1004,7 @@ let set_fully_qualified_options name value ?(user = None) ?(ip = None) ?(port = 
         (match gui_type with
         | None -> "GUI type unknown"
         | Some gt -> Printf.sprintf "using %s interface" (connection_type_to_text gt))
-        old_value (get_fully_qualified_options name)
+        (for_log old_value) (for_log (get_fully_qualified_options name))
     end
 
 let keywords_of_query query =

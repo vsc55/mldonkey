@@ -77,9 +77,12 @@ let send oc s = Printf.fprintf oc "%s\r\n" s; flush oc
 let send1 oc s p = Printf.fprintf oc "%s %s\r\n" s p; flush oc
  
 let simple_connect hostname port =
-  let s = socket PF_INET SOCK_STREAM 0 in
   let h = Ip.from_name  hostname in
   let addr = Ip.to_inet_addr h in
+  let s = socket PF_INET SOCK_STREAM 0 in
+  (* before the connection: SO_SNDTIMEO is also the limit for it *)
+  (try Unix.setsockopt_float s Unix.SO_RCVTIMEO 30. with _ -> ());
+  (try Unix.setsockopt_float s Unix.SO_SNDTIMEO 30. with _ -> ());
   try
     Unix.connect s (ADDR_INET(addr,port));
     s
@@ -192,8 +195,6 @@ let sendmail smtp_server smtp_port new_style mail =
     if not (List.for_all valid_address (mail.mail_from :: mail.mail_to)) then
       failwith "Invalid mail address";
     let s = simple_connect smtp_server smtp_port in
-    (try Unix.setsockopt_float s Unix.SO_RCVTIMEO 30. with _ -> ());
-    (try Unix.setsockopt_float s Unix.SO_SNDTIMEO 30. with _ -> ());
     let ic = in_channel_of_descr s in
     let oc = out_channel_of_descr s in
     let auth_login_enabled = ref false in
@@ -275,9 +276,12 @@ let sendmail smtp_server smtp_port new_style mail =
 
       close_out oc;
     with e ->
-        send oc "QUIT";
-        if read_response ic <> 221 then bad_response ();
-        close_out oc;
+        (* the first error is the interesting one; always close the socket *)
+        (try
+          send oc "QUIT";
+          ignore (read_response ic)
+        with _ -> ());
+        close_out_noerr oc;
         raise e
 
   with e ->

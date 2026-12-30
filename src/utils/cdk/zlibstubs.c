@@ -17,6 +17,7 @@
 #include "../../../config/config.h" /* for HAVE_ZLIBVERSION */
 
 #include <stdint.h>
+#include <string.h>
 #include <zlib.h>
 
 #include <caml/mlvalues.h>
@@ -26,7 +27,14 @@
 #include <caml/memory.h>
 #include <caml/custom.h>
 
+/* The zlib stream, and what must be called to free what zlib allocated for it */
+typedef struct {
+  z_stream zs; /* first: ZStream_val is also a pointer to the structure */
+  int (*end)(z_streamp);
+} ml_zstream;
+
 #define ZStream_val(v) (*((z_streamp *)Data_custom_val(v)))
+#define ZStream_end(v) (((ml_zstream *)ZStream_val(v))->end)
 
 static const value * camlzip_error_exn = NULL;
 
@@ -35,7 +43,7 @@ static void camlzip_error(char * fn, value vzs)
   char * msg;
   value s1 = Val_unit, s2 = Val_unit, bucket = Val_unit;
 
-  msg = ZStream_val(vzs)->msg;
+  msg = (char *) ZStream_val(vzs)->msg;
   if (msg == NULL) msg = "";
   if (camlzip_error_exn == NULL) {
     camlzip_error_exn = caml_named_value("Zlib.Error");
@@ -53,8 +61,11 @@ static void camlzip_error(char * fn, value vzs)
   caml_raise(bucket);
 }
 
+/* The stream was not ended if there was an exception, as with wrong data */
 void camlzip_free_stream(value vzs)
 {
+  if (ZStream_val(vzs) == NULL) return;
+  if (ZStream_end(vzs) != NULL) ZStream_end(vzs)(ZStream_val(vzs));
   caml_stat_free(ZStream_val(vzs));
   ZStream_val(vzs) = NULL;
 }
@@ -65,14 +76,12 @@ static struct custom_operations camlzip_stream_ops = {
 
 static value camlzip_new_stream(void)
 {
-  value res = caml_alloc_custom(&camlzip_stream_ops, sizeof(z_streamp), 0, 1);
+  ml_zstream *s = caml_stat_alloc(sizeof(ml_zstream));
+  value res;
 
-  ZStream_val(res) = caml_stat_alloc(sizeof(z_stream));
-  ZStream_val(res)->zalloc = NULL;
-  ZStream_val(res)->zfree = NULL;
-  ZStream_val(res)->opaque = NULL;
-  ZStream_val(res)->next_in = NULL;
-  ZStream_val(res)->next_out = NULL;
+  memset(s, 0, sizeof(ml_zstream));
+  res = caml_alloc_custom(&camlzip_stream_ops, sizeof(z_streamp), 0, 1);
+  ZStream_val(res) = &s->zs;
   return res;
 }
 
@@ -86,6 +95,7 @@ value camlzip_deflateInit(value vlevel, value expect_header)
                    8,
                    Z_DEFAULT_STRATEGY) != Z_OK)
     camlzip_error("Zlib.deflateInit", vzs);
+  ZStream_end(vzs) = deflateEnd;
   return vzs;
 }
 
@@ -126,6 +136,7 @@ value camlzip_deflate_bytecode(value * arg, int nargs)
 
 value camlzip_deflateEnd(value vzs)
 {
+  ZStream_end(vzs) = NULL;
   if (deflateEnd(ZStream_val(vzs)) != Z_OK)
     camlzip_error("Zlib.deflateEnd", vzs);
   return Val_unit;
@@ -137,6 +148,7 @@ value camlzip_inflateInit(value expect_header)
   if (inflateInit2(ZStream_val(vzs),
                    Bool_val(expect_header) ? MAX_WBITS : -MAX_WBITS) != Z_OK)
     camlzip_error("Zlib.inflateInit", vzs);
+  ZStream_end(vzs) = inflateEnd;
   return vzs;
 }
 
@@ -175,6 +187,7 @@ value camlzip_inflate_bytecode(value * arg, int nargs)
 
 value camlzip_inflateEnd(value vzs)
 {
+  ZStream_end(vzs) = NULL;
   if (inflateEnd(ZStream_val(vzs)) != Z_OK)
     camlzip_error("Zlib.inflateEnd", vzs);
   return Val_unit;
@@ -187,7 +200,7 @@ value camlzip_update_crc32(value crc, value buf, value pos, value len)
                           Long_val(len)));
 }
 
-int camlzip_zlibversion(void)
+value camlzip_zlibversion(value unit)
 {
   CAMLparam0 ();
   CAMLlocal1 (v);

@@ -220,20 +220,21 @@ module Share = struct
 
     let names_of_tag = file_common_tags
 
-    let rec get_files  s pos n =
-      if n = 0 then [], pos else
-      let md4 = get_md4 s pos in
-      let ip = get_ip s (pos + 16) in
-      let port = get_port s (pos + 20) in
-      let tags, pos = get_tags s (pos+22) names_of_tag in
-      let file = {
-          f_md4 = md4;
-          f_ip = ip;
-          f_port = port;
-          f_tags = tags;
-        } in
-      let files, pos =  get_files s pos (n-1) in
-      file :: files, pos
+    let get_files s pos n =
+      let rec iter files pos n =
+        if n <= 0 then List.rev files, pos else
+        let md4 = get_md4 s pos in
+        let ip = get_ip s (pos + 16) in
+        let port = get_port s (pos + 20) in
+        let tags, pos = get_tags s (pos+22) names_of_tag in
+        let file = {
+            f_md4 = md4;
+            f_ip = ip;
+            f_port = port;
+            f_tags = tags;
+          } in
+        iter (file :: files) pos (n-1) in
+      iter [] pos n
 
     let parse len s =
       let n = get_int s 1 in
@@ -411,23 +412,21 @@ module QueryReply  = struct
 
     let names_of_tag = file_common_tags
 
-    let rec get_files  s pos n =
-      if n = 0 then [], pos else
-        try
-      let md4 = get_md4 s pos in
-      let ip = get_ip s (pos + 16) in
-      let port = get_port s (pos + 20) in
-      let tags, pos = get_tags s (pos+22) names_of_tag in
-      let file = {
-          f_md4 = md4;
-          f_ip = ip;
-          f_port = port;
-          f_tags = tags;
-        } in
-      let files, pos =  get_files s pos (n-1) in
-      file :: files, pos
-        with _ ->
-          raise Not_found
+    let get_files s pos n =
+      let rec iter files pos n =
+        if n <= 0 then List.rev files, pos else
+        let md4 = get_md4 s pos in
+        let ip = get_ip s (pos + 16) in
+        let port = get_port s (pos + 20) in
+        let tags, pos = get_tags s (pos+22) names_of_tag in
+        let file = {
+            f_md4 = md4;
+            f_ip = ip;
+            f_port = port;
+            f_tags = tags;
+          } in
+        iter (file :: files) pos (n-1) in
+      try iter [] pos n with _ -> raise Not_found
 
     let get_replies s pos =
       let n = get_int s pos in
@@ -516,7 +515,12 @@ translation, i.e. Field_Artist = "Artist" instead of "artist" *)
         "\048", Field_Completesources;
       ]
 
-    let rec parse_query s pos =
+    (* A long search has one operator for each word: more than this is an attack *)
+    let max_depth = 1000
+
+    let rec parse_query ?(depth = 0) s pos =
+      if depth > max_depth then failwith "QUERY nested too deeply";
+      let parse_query = parse_query ~depth:(depth + 1) in
       let t = get_uint8 s pos in
       match t with
         0 ->
@@ -1124,7 +1128,8 @@ let rec parse magic s =
               raise Not_found
         end
     | 0xD4 -> (* 212 *)
-          let s = Zlib2.uncompress_string2 (String.sub s 1 (len-1)) in
+          let s = Zlib2.uncompress_string2 ~max_size:max_uncompressed_size
+            (String.sub s 1 (len-1)) in
           let s = Printf.sprintf "%c%s" (char_of_int opcode) s in
           parse 227 s
 

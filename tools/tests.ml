@@ -18,6 +18,16 @@ let test ?n ?s f =
 
 let test1 ?n ?s f x = test ?n ?s (fun () -> f x)
 
+(* [f] gets a function that says how many lines were logged until now *)
+let count_log_lines f =
+  let name = Filename.temp_file "mldonkey_test" ".log" in
+  Printf2.log_to_file (open_out name);
+  let finish () = Printf2.log_to_file stderr; Sys.remove name in
+  let lines () = List.length (String2.split (File.to_string name) '\n') - 1 in
+  let r = try f lines with e -> finish (); raise e in
+  finish ();
+  r
+
 let magnet s =
   let magnet = CommonTypes.parse_magnet_url s in
   pr "name: %S" magnet#name;
@@ -164,8 +174,123 @@ let test_torrent_names () =
   t "files, .." "refused" (fun () -> files [["a"; ".."; "b"]]);
   t "files, separator" "a_.._b last" (fun () -> files [["a/../b"]]);
   t "files, charset" "a/b last" (fun () -> files ~encoding:"UTF-8" [["a"; "b"]]);
+  let sizes ?(piece = 262144L) ?(pieces = 1) info =
+    try
+      let info = Dictionary (List.sort compare (info @ ["name", String "x"; "piece length", Int piece;
+        "pieces", String (String.make (20 * pieces) 'x')])) in
+      let _, t = BTTorrent.decode_torrent (encode (Dictionary ["info", info])) in
+      sprintf "%Ld in %d" t.BTTypes.torrent_length (Array.length t.BTTypes.torrent_pieces)
+    with Failure _ -> "refused" in
+  let length n = ["length", Int n] in
+  let file n = Dictionary ["length", Int n; "path", List [String (Int64.to_string n)]] in
+  t "sizes" "262144 in 1|262145 in 2|3 in 1|refused|refused|refused|refused|refused|refused|refused" (fun () ->
+    String.concat "|" [
+      sizes (length 262144L);
+      sizes ~pieces:2 (length 262145L);
+      sizes ["files", List [file 1L; file 2L]];
+      sizes (length 262145L);
+      sizes ~pieces:2 (length 262144L);
+      sizes (length 0L);
+      sizes ~piece:0L (length 1L);
+      sizes ~piece:(-5L) (length 1L);
+      sizes ~piece:1L (length Int64.max_int);
+      sizes ["files", List [file 5L; file (-4L)]]]);
+  t "sizes, sum too large" "refused" (fun () ->
+    sizes ["files", List [file Int64.max_int; file Int64.max_int; file 3L]]);
+  t "files, path.utf-8 in some" "refused" (fun () ->
+    sizes ["files", List [file 1L;
+      Dictionary ["length", Int 2L; "path", List [String "a"]; "path.utf-8", List [String "a"]]]]);
   t "files, .. after the conversion" (if has_utf7 then "refused" else utf7 ^ " last")
     (fun () -> files ~encoding:"UTF-7" [[utf7]])
+
+let test_dht () =
+  let module D = BT_DHT in
+  let module K = Kademlia in
+  let module B = Bencode in
+  let t s expected f =
+    test ~s:("DHT: " ^ s) (fun () ->
+      let r = f () in
+      if r <> expected then failwith (sprintf "got %S, expected %S" r expected)) in
+  let id c = K.H.direct_of_string (String.make 20 c) in
+  let addr s port = Ip.of_string s, port in
+  let refused f = try ignore (f ()); "accepted" with _ -> "refused" in
+  let query ?(id = String.make 20 'a') ?(port = 6881L) name = refused (fun () ->
+    D.parse_query_exn name ["id", B.String id; "target", B.String (String.make 20 'b');
+      "info_hash", B.String (String.make 20 'c'); "port", B.Int port; "token", B.String "x"]) in
+  t "queries" "accepted accepted refused refused refused refused" (fun () ->
+    String.concat " " [query "find_node"; query "announce_peer"; query ~id:"short" "ping";
+      query ~port:0L "announce_peer"; query ~port:65536L "announce_peer"; query ~port:(-1L) "announce_peer"]);
+  let nodes = [id 'a', addr "192.0.2.1" 1; id 'b', addr "127.0.0.1" 1; id 'c', addr "192.0.2.2" 0] in
+  t "nodes and peers of a reply" "192.0.2.1:1 192.0.2.3:5" (fun () ->
+    let peer (ip, port) = B.String (D.make_peer (ip, port)) in
+    match D.parse_response_exn (D.GetPeers (id 'x')) ["id", B.String (String.make 20 'z');
+      "token", B.String "t"; "nodes", B.String (D.make_nodes nodes);
+      "values", B.List [B.String "an IPv6 address...."; peer (addr "192.0.2.3" 5); peer (addr "0.0.0.0" 5)]] with
+    | _, D.Peers (_, peers, nodes) ->
+        String.concat " " (List.map K.show_addr (List.map snd nodes @ peers))
+    | _ -> "other");
+  t "a node that works is not replaced" "192.0.2.1:1 192.0.2.1:1 192.0.2.9:1" (fun () ->
+    let table = K.create () in
+    let ping _ _ = () in
+    let show () = String.concat " " (List.map (fun n -> K.show_addr n.K.addr) (K.all_nodes table)) in
+    K.update ping table K.Good (id 'a') (addr "192.0.2.1" 1);
+    let a = show () in
+    K.update ~replace:false ping table K.Good (id 'a') (addr "192.0.2.9" 1);
+    let b = show () in
+    K.update ping table K.Good (id 'a') (addr "192.0.2.9" 1);
+    String.concat " " [a; b; show ()]);
+  t "limits of the stored peers" "500 5000" (fun () ->
+    let h = Hashtbl.create 10 in
+    for i = 1 to 600 do D.M.store_peer h (id 'a') (addr "192.0.2.1" i) done;
+    let peers = D.Peers.cardinal (Hashtbl.find h (id 'a')) in
+    for i = 1 to 6000 do D.M.store_peer h (Md4.Sha1.string (string_of_int i)) (addr "192.0.2.1" 1) done;
+    sprintf "%d %d" peers (Hashtbl.length h));
+  t "tokens" "true false false" (fun () ->
+    let secret = D.Secret.create 600 in
+    let a = addr "192.0.2.1" 1 in
+    let token = D.make_token a (id 'a') (D.Secret.get secret) in
+    sprintf "%b %b %b" (D.valid_token a (id 'a') secret token)
+      (D.valid_token a (id 'b') secret token)
+      (D.valid_token (addr "192.0.2.2" 1) (id 'a') secret token))
+
+let test_donkey () =
+  let module G = DonkeyGlobals in
+  let module S = DonkeyProtoServer in
+  let t s expected f =
+    test ~s:("eDonkey: " ^ s) (fun () ->
+      let r = f () in
+      if r <> expected then failwith (sprintf "got %S, expected %S" r expected)) in
+  t "nested searches" "accepted refused" (fun () ->
+    let query n =
+      let s = "\022" ^ String.concat "" (Array.to_list (Array.make n "\000\000")) ^
+        String.concat "" (Array.to_list (Array.make (n + 1) "\004")) in
+      try ignore (S.Query.parse (String.length s) s); "accepted" with Failure _ -> "refused" in
+    query 500 ^ " " ^ query 5000);
+  t "list of files" "1 2 3" (fun () ->
+    let file port = { CommonTypes.f_md4 = Md4.Md4.null; f_ip = Ip.localhost; f_port = port; f_tags = [] } in
+    let b = Buffer.create 100 in
+    Buffer.add_char b '\051';
+    S.QueryReply.write b [file 1; file 2; file 3];
+    let s = Buffer.contents b in
+    String.concat " " (List.map (fun f -> string_of_int f.CommonTypes.f_port)
+      (S.QueryReply.parse (String.length s) s)));
+  t "hashes of the blocks" "1 1 2 2" (fun () ->
+    String.concat " " (List.map (fun (size, n) ->
+      match G.verification_of_md4s size (Array.make n Md4.Md4.null) with
+      | CommonSwarming.Verification a -> string_of_int (Array.length a)
+      | _ -> "none") [100L, 1; 9728000L, 2; 9728001L, 2; 19456000L, 3]));
+  t "messages of the servers" "| a\n| b_[1m\n| c" (fun () ->
+    DonkeyServers.quote_server_message "a\r\nb\027[1m\nc");
+  t "one MD4 for each connected client" "false true false" (fun () ->
+    let c = G.new_client (DonkeyTypes.Direct_address (Ip.of_string "192.0.2.1", 1)) None in
+    let there md4 = string_of_bool (Hashtbl.mem G.connected_clients md4) in
+    let md4 = Md4.Md4.string in
+    G.add_connected_client c (md4 "a");
+    G.add_connected_client c (md4 "b");
+    let r = there (md4 "a") ^ " " ^ there (md4 "b") in
+    G.remove_connected_client c;
+    r ^ " " ^ there (md4 "b"))
+
 let test_other_host () =
   let t expected ip =
     test ~s:("other host: " ^ ip) (fun () ->
@@ -174,6 +299,25 @@ let test_other_host () =
     "0.0.0.0"; "0.1.2.3"; "224.0.0.1"; "239.255.255.250"; "255.255.255.255"];
 (* private trackers of the local network are allowed *)
   List.iter (t true) ["192.0.2.1"; "126.0.0.1"; "128.0.0.1"; "192.168.1.1"; "10.0.0.1"]
+
+let test_ip_of_string () =
+  let t expected s =
+    test ~s:("IP of " ^ s) (fun () ->
+      let ip = try Some (Ip.to_string (Ip.of_string s)) with Not_found -> None in
+      assert (ip = expected)) in
+  List.iter (fun ip -> t (Some ip) ip) ["0.0.0.0"; "192.0.2.1"; "255.255.255.255"];
+  t (Some "192.0.2.1") " 192.0.2.1 \r\n";
+  t (Some "1.2.3.4") "001.02.003.4";
+  List.iter (t None) [""; "."; "1.2.3"; "1.2.3."; "1.2.3.4."; "1.2.3.4.5"; "1..3.4";
+    "256.0.0.1"; "126.256.0.1"; "1.2.3.999"; "1.2.3.0004"; "-1.2.3.4"; "1.2.3.4x";
+    "10.0.0.1.example.com"; "1.2.3.4:80"; "1.2.3.4\0005"; "1 .2.3.4"];
+  test ~s:"a name that starts like an IP" (fun () ->
+    assert (Ip.addr_of_string "10.0.0.1.example.com" = Ip.AddrName "10.0.0.1.example.com"));
+  let mask n = Ip.to_string (Ip.mask_of_shift n) in
+  test ~s:"network masks" (fun () ->
+    assert (List.map mask [0; 1; 8; 24; 32; 33; 64; 100; -1] =
+      ["0.0.0.0"; "128.0.0.0"; "255.0.0.0"; "255.255.255.0"; "255.255.255.255";
+       "255.255.255.255"; "255.255.255.255"; "255.255.255.255"; "0.0.0.0"]))
 
 let test_mail () =
   let t s expected r =
@@ -418,6 +562,10 @@ let test_permissions () =
      9, P.RemoveServer_query 1, 1, "", "remove servers";
      22, P.DisconnectServer 1, 1, "", "disconnect servers";
      54, P.AddServer_query (1, Ip.of_string "192.0.2.1", 4661), 1, "", "add servers";
+     14, P.AddClientFriend 1, 1, "", "add friends";
+     15, P.AddUserFriend 1, 1, "", "add friends";
+     16, P.RemoveFriend 1, 1, "", "remove friends";
+     17, P.RemoveAllFriends, -1, "", "remove friends";
      66, P.ServerRename (1, "x"), 1, "", "rename servers";
      67, P.ServerSetPreferred (1, true), 1, "", "change preferred status"];
   let failed opcode message reason num option text =
@@ -483,7 +631,60 @@ let test_permissions () =
   C.done_files =:= file :: old_done;
   t "vd of a finished file" "false true true true" (fun () -> all_users (fun user ->
     string_of_bool (String2.contains (run user ["vd"; num]) "the file")));
+  let old_state = impl.impl_file_state in
+  impl.impl_file_state <- FileDownloaded;
+  ops.op_file_files <- (fun _ _ -> [file]);
+  let failure = sprintf "Failure: could not commit download %d (name): " n in
+  t "commit that fails" "nothing nothing true true" (fun () -> all_users (fun user ->
+    let r = run user ["commit"] in
+    if r = "No downloads to commit\n" then "nothing"
+    else string_of_bool (String2.starts_with r failure && not (String2.contains r "Committed"))));
+  t "SaveFile that fails" "false false true true" (fun () -> all_users (fun user ->
+    string_of_bool (List.exists (function
+      | P.Console s -> String2.starts_with s failure
+      | _ -> false)
+      (DriverInterface.answers (U.find_ui_user user) (P.SaveFile (n, "name"))))));
+  t "commit that fails: log of each new reason" "1 1 2" (fun () ->
+    Hashtbl.reset CommonInteractive.commit_errors;
+    count_log_lines (fun lines ->
+      let a = ignore (CommonInteractive.file_try_commit file); lines () in
+      let b = ignore (CommonInteractive.file_try_commit file); lines () in
+      Hashtbl.replace CommonInteractive.commit_errors n "another reason";
+      let c = ignore (CommonInteractive.file_try_commit file); lines () in
+      sprintf "%d %d %d" a b c));
+  t "commit that nobody asked for: one message" "0 1 1" (fun () ->
+    let count () = List.length (List.filter (function
+      | File_commit_error_event _ -> true | _ -> false) !CommonEvent.events_list) in
+    CommonEvent.events_list := [];
+    CommonInteractive.file_commit file;
+    let a = count () in
+    Hashtbl.reset CommonInteractive.commit_errors;
+    CommonInteractive.file_commit file;
+    let b = count () in
+    CommonInteractive.file_commit file;
+    let c = count () in
+    CommonEvent.events_list := [];
+    sprintf "%d %d %d" a b c);
+  impl.impl_file_state <- old_state;
   C.done_files =:= old_done;
+  t "page of the users" "false true" (fun () ->
+    let user = U.user2_user_find "perm_owner" in
+    U.user2_user_set_mail user "\\<b\\>\"";
+    let r = Http_server.html_escaped (run_as ~output:HTML (U.find_ui_user "admin") ["users"]) in
+    U.user2_user_set_mail user "";
+    sprintf "%b %b" (String2.contains r "<b>") (String2.contains r "&lt;b"));
+  t "log without passwords" "useradd (hidden)|set smtp_login x|set (hidden)|vd 1" (fun () ->
+    String.concat "|" (List.map DriverCommands.line_for_log
+      ["useradd a secret"; "set smtp_login x"; "set smtp_password secret"; "vd 1"]));
+  t "release: no name of the others" "false" (fun () ->
+    string_of_bool (String2.contains (run "perm_other" ["release"; num]) "name"));
+  t "session of a removed user" "true false" (fun () ->
+    U.user2_user_add "perm_gone" (Md4.Md4.string "x") ~groups:[] ~default_group:None ();
+    let gone = U.find_ui_user "perm_gone" in
+    let there () = string_of_bool (U.refresh_ui_user gone <> None) in
+    let a = there () in
+    U.user2_user_remove "perm_gone";
+    a ^ " " ^ there ());
   t "usercommit" "a/b a/b a/b a/b" (fun () ->
     String.concat " " (List.map (fun dir ->
       ignore (run "perm_owner" ["usercommit"; "perm_owner"; dir]);
@@ -517,6 +718,180 @@ let test_permissions () =
     string_of_bool (String2.contains
       (run "perm_other" ["dllink"; "ed2k://|server|192.0.2.1|4661|/"]) "not allowed"))
 
+let write_file name s =
+  Unix2.tryopen_write_bin name (fun oc -> output_string oc s)
+
+let test_archives () =
+  let t s expected f =
+    test ~s (fun () ->
+      let r = try f () with e -> "exception " ^ Printexc2.to_string e in
+      if r <> expected then failwith (Printf.sprintf "%S" r)) in
+  let with_temp ext f =
+    let name = Filename.temp_file "mldonkey_test" ext in
+    let r = try f name with e -> Sys.remove name; raise e in
+    Sys.remove name; r in
+  let make_zip name entries =
+    Unix2.tryopen_write_zip name (fun oc ->
+      List.iter (fun (file, level, s) -> Zip.add_entry ~level s oc file) entries) in
+  let list = "192.0.2.0 - 192.0.2.255 , 000 , test\n" in
+  let ranges name = string_of_int (Ip_set.bl_length (Ip_set.load name)) in
+  let is_error f = try f () with _ -> "error" in
+  t "zip outside of the directory" "1 false" (fun () -> with_temp ".zip" (fun name ->
+    let other = "../mldonkey_test_zip.txt" in
+    make_zip name [(other, 6, list)];
+    let n = ranges name in
+    let r = Printf.sprintf "%s %b" n (Sys.file_exists other) in
+    (try Sys.remove other with _ -> ());
+    r));
+  t "zip with several files" "1" (fun () -> with_temp ".zip" (fun name ->
+    make_zip name [("readme", 6, "nothing\n"); ("list", 0, list)];
+    ranges name));
+  t "zip entry over the limit" "error" (fun () -> with_temp ".zip" (fun name ->
+    make_zip name [("a", 6, String.make 5000 'a')];
+    Unix2.tryopen_read_zip name (fun ic -> is_error (fun () ->
+      Misc.zip_extract_entry ~max_size:4999 ic (Zip.find_entry ic "a")))));
+  t "zip with a false size" "error error" (fun () ->
+    String.concat " " (List.map (fun level -> with_temp ".zip" (fun name ->
+      make_zip name [("a", level, String.make 5000 'a')];
+      Unix2.tryopen_read_zip name (fun ic ->
+        let e = Zip.find_entry ic "a" in
+        let e = if level = 0
+          then { e with Zip.uncompressed_size = 50000; compressed_size = 50000 }
+          else { e with Zip.uncompressed_size = 10 } in
+        is_error (fun () -> Misc.zip_extract_entry ic e)))) [0; 6]));
+  t "gz" "10000 error" (fun () -> with_temp ".gz" (fun name ->
+    Unix2.tryopen_write_gzip name (fun oc ->
+      Gzip.output oc (Bytes.make 10000 'a') 0 10000);
+    let file = Misc.gz_extract name in
+    let size = Unix32.getsize file in
+    Sys.remove file;
+    Printf.sprintf "%Ld %s" size
+      (is_error (fun () -> Misc.gz_extract ~max_size:9999 name))));
+  t "truncated deflate" "error" (fun () ->
+    let b = Buffer.create 100 in
+    Zlib.compress ~header:false (let first = ref true in fun buf ->
+        if !first then (first := false;
+          for i = 0 to 999 do Bytes.set buf i (Char.chr (Random.int 256)) done; 1000)
+        else 0)
+      (fun buf len -> Buffer.add_string b (Bytes.sub_string buf 0 len));
+    let s = String.sub (Buffer.contents b) 0 500 in
+    is_error (fun () ->
+      Zlib.uncompress ~header:false (let first = ref true in fun buf ->
+          if !first then (first := false; Bytes.blit_string s 0 buf 0 500; 500) else 0)
+        (fun _ _ -> ());
+      "ok"));
+  t "blocklist that can't be loaded" "1 1 0" (fun () -> with_temp ".txt" (fun name ->
+    let module B = CommonBlocking in
+    let load name =
+      B.set_ip_blocking_list name;
+      string_of_int (Ip_set.bl_length !B.ip_blocking_list) in
+    write_file name list;
+    let a = load name in
+    write_file name "<html>error</html>\n";
+    let b = load name in
+    a ^ " " ^ b ^ " " ^ load ""))
+
+let test_xml () =
+  let t s expected xml =
+    test ~s (fun () ->
+      let r = try Xml.to_string (Xml.parse_string xml)
+        with Failure _ -> "failure" in
+      if r <> expected then failwith (Printf.sprintf "%S" r)) in
+  t "XML text" "<a>b&#x0A;c<d/>e</a>" "<a>b<!-- x -->c<d/>e</a>";
+  let nested n = String.concat "" (Array.to_list (Array.make n "<a>")
+    @ Array.to_list (Array.make n "</a>")) in
+  t "XML too deep" "failure" (nested 5000);
+  test ~s:"XML depth" (fun () -> ignore (Xml.parse_string (nested 500)))
+
+let test_http_request () =
+  let module H = Http_client in
+  let t s expected url =
+    test ~s (fun () ->
+      let r = try H.make_full_request { H.basic_request with H.req_url = Url.of_string url }
+        with Failure _ -> "failure" in
+      let first = match String2.split r '\r' with l :: _ -> l | [] -> "" in
+      let hosts = List.filter (fun l -> String2.starts_with l "\nHost:") (String2.split r '\r') in
+      let r = Printf.sprintf "%s|%d" first (List.length hosts) in
+      if r <> expected then failwith (Printf.sprintf "%S" r)) in
+  t "request" "GET /a%20b?c=d HTTP/1.0|1" "http://example.com/a b?c=d";
+  t "request with CR LF" "GET /a%0D%0AHost:%20x HTTP/1.0|1" "http://example.com/a\r\nHost: x";
+  t "host with CR LF" "failure|0" "http://example.com\r\nX/a"
+
+let test_directory_error () =
+  test ~s:"directory error: text and log" (fun () ->
+    let name = Filename.temp_file "mldonkey_test" "" in
+    Unix2.exit_on_directory_error := false;
+    let error ?log () =
+      try Unix2.can_write_to_directory ?log (Filename.concat name "a"); "ok" with Failure s -> s in
+    let r = count_log_lines (fun lines ->
+      let a = error ~log:false () in
+      let n = lines () in
+      let b = error () in
+      sprintf "%b %b %d %d" (a = b) (a <> "ok") n (lines ())) in
+    Unix2.exit_on_directory_error := true;
+    Sys.remove name;
+    if r <> "true true 0 1" then failwith r);
+  test ~s:"directory error" (fun () ->
+    let name = Filename.temp_file "mldonkey_test" "" in
+    Unix2.exit_on_directory_error := false;
+    let r = try Unix2.safe_mkdir (Filename.concat name "a"); "ok" with _ -> "exception" in
+    Unix2.exit_on_directory_error := true;
+    Sys.remove name;
+    if r <> "exception" then failwith r)
+
+let test_tigertree () =
+  let module C = CommonUploads in
+  let t s expected f = test ~s:("tigertree: " ^ s) (fun () ->
+      let r = try f () with Failure e -> e in
+      if r <> expected then failwith (sprintf "got %S, expected %S" r expected)) in
+  let mb = C.tiger_block_size in
+  t "blocks" "1 1 2 2 3" (fun () ->
+    String.concat " " (List.map (fun n -> string_of_int (C.tiger_blocks n))
+      [ 1L; mb; Int64.succ mb; Int64.mul 2L mb; Int64.succ (Int64.mul 2L mb) ]));
+  let leaf c = Md4.TigerTree.direct_of_string (String.make 24 c) in
+  let leaves = [| leaf 'a'; leaf 'b'; leaf 'c' |] in
+  let root = C.tiger_of_array leaves in
+  let s = Md4.TigerTree.direct_to_string in
+  let ttr = s root ^ String.make 48 'x' ^ String.concat "" (List.map s (Array.to_list leaves)) in
+  let load root ttr =
+    let uids = [ CommonTypes.Uid.create (CommonTypes.TigerTree root) ] in
+    if C.tiger_of_ttr 3 uids ttr = leaves then "loaded" else "wrong hashes" in
+  t "good" "loaded" (fun () -> load root ttr);
+  t "other file" "Tigertree of another file" (fun () -> load (leaf 'd') ttr);
+  t "too short" "Tigertree too short" (fun () -> load root (String.sub ttr 0 100))
+
+let test_fasttrack_cipher () =
+  let module N = FasttrackNetwork in
+  let t s expected f = test ~s:("cipher: " ^ s) (fun () ->
+      let r = try f (); "done" with Invalid_argument _ -> "refused" in
+      if r <> expected then failwith (sprintf "%s, expected %s" r expected)) in
+  let cipher () =
+    let c = N.create_cipher () in
+    N.set_cipher c 0x12345678l 0x29;
+    N.init_cipher c;
+    c in
+  let c = cipher () in
+  let b = Bytes.make 12 'a' in
+  t "apply" "done" (fun () -> N.apply_cipher c b 2 10);
+  t "apply after the end" "refused" (fun () -> N.apply_cipher c b 3 10);
+  t "apply before the start" "refused" (fun () -> N.apply_cipher c b (-1) 4);
+  t "negative length" "refused" (fun () -> N.apply_cipher c b 4 (-1));
+  t "set" "done" (fun () -> N.cipher_packet_set c b 4);
+  t "set after the end" "refused" (fun () -> N.cipher_packet_set c b 5);
+  t "get" "done" (fun () -> N.get_cipher_from_packet (Bytes.to_string b) 4 (cipher ()));
+  t "get after the end" "refused" (fun () -> N.get_cipher_from_packet "1234567" 0 (cipher ()));
+  t "set and get" "done" (fun () ->
+    let c = cipher () and d = cipher () in
+    N.cipher_packet_set c b 0;
+    N.get_cipher_from_packet (Bytes.to_string b) 0 d;
+    N.init_cipher d;
+    let s = Bytes.of_string "some text" in
+    N.apply_cipher c s 0 9;
+    if Bytes.to_string s = "some text" then failwith "not ciphered";
+    N.apply_cipher d s 0 9;
+    if Bytes.to_string s <> "some text" then failwith "not the same cipher");
+  t "freed" "refused" (fun () -> let c = cipher () in N.cipher_free c; N.cipher_free c; N.init_cipher c)
+
 let () =
 (*   let _ = Ip.addr_of_string "dchub://83.102.255.226" in *)
 (*   let _ = Url.of_string "/submit?q=dcn+dchub://example.com+411" in *)
@@ -528,7 +903,16 @@ let () =
   test_shell_urls ();
   test_permissions ();
   test_torrent_names ();
+  test_dht ();
+  test_donkey ();
+  test_tigertree ();
+  test_fasttrack_cipher ();
   test_other_host ();
+  test_ip_of_string ();
+  test_archives ();
+  test_xml ();
+  test_http_request ();
+  test_directory_error ();
   test_mail ();
   test_valid_peer ();
   test_login ();

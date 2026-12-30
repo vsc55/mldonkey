@@ -42,8 +42,7 @@ open FileTPClients
 let http_send_range_request c range sock d =
   let url = d.download_url in
 
-  let real_url =
-    (Str.global_replace (Str.regexp " ") "%20" url.Url.full_file) in
+  let real_url = Http_client.escape_path url.Url.full_file in
 
   let (x,y) = range in
   let range = Printf.sprintf "%Ld-%Ld" x (Int64.pred y) in
@@ -58,9 +57,9 @@ let http_send_range_request c range sock d =
               | FileByIndex (index, name) ->
                   Printf.bprintf buf "GET /get/%d/%s HTTP/1.1\r\n" index
                     name); *)
-  Printf.bprintf buf "Host: %s\r\n" c.client_hostname;
+  Printf.bprintf buf "Host: %s\r\n" (Http_client.check_host c.client_hostname);
   Printf.bprintf buf "User-Agent: %s\r\n" (get_user_agent ());
-  Printf.bprintf buf "Referer: %s\r\n" c.client_referer;
+  Printf.bprintf buf "Referer: %s\r\n" (Http_client.clean_header c.client_referer);
   Printf.bprintf buf "Range: bytes=%s\r\n" range;
   Printf.bprintf buf "Connection: Keep-Alive\r\n";
   if url.Url.user <> "" then begin
@@ -215,6 +214,9 @@ let rec client_parse_header c gconn sock header =
               disconnect_client c (Closed_for_error "Bad HTTP Range");
               raise Exit
     in
+    if start_pos < 0L || end_pos <= start_pos || end_pos > size then
+      failwith (Printf.sprintf "invalid range %Ld-%Ld for a file of %Ld bytes"
+        start_pos end_pos size);
     (try
         let (len,_) = List.assoc "content-length" headers in
         let len = Int64.of_string len in

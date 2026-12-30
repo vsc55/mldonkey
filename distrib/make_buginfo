@@ -20,7 +20,12 @@ echo -n "Building file 'buginfo.tar.gz'..."
 
 rm -f buginfo.tar.gz
 mkdir -p buginfo
-cp -f *.ini buginfo/
+for f in *.ini; do
+# without the users, passwords and URLs with a password
+  if [ "$f" != users.ini ]; then
+    grep -v -i 'pass\|://[^/ ]*@' "$f" > "buginfo/$f"
+  fi
+done
 uname -a &> buginfo/uname
 df &> buginfo/df
 (ls -lR; df .) &> buginfo/mldonkey.directory

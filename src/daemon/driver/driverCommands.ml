@@ -101,6 +101,10 @@ let admin_only_commands = [
   "html_theme"; "html_mods"; "html_mods_style"; "reload_messages"; "save";
 (* servers *)
   "n"; "x"; "rem"; "remove_old_servers"; "dcn"; "dcautoconnect"; "dcremclient";
+(* friends: the same list for all the users *)
+  "friend_add"; "friend_remove"; "afr";
+(* commands and URLs that can have passwords *)
+  "vcal"; "vwi";
 (* state of the core and its networks *)
   "close_all_sockets"; "close_fds"; "use_poll"; "debug_upnp"; "recover_temp";
   "reshare"; "reset_md4"; "reset_stats"; "reset_costats"; "gdremove";
@@ -129,9 +133,27 @@ let with_visible_file o num f =
       ""
     end
 
+(* for the log: the arguments can have passwords *)
+let args_for_log cmd args =
+  let secret s = String2.contains (String.lowercase s) "pass" in
+  if List.mem cmd ["passwd"; "useradd"; "auth"]
+    || (cmd = "set" && List.exists secret args)
+  then [ "(hidden)" ] else args
+
+let line_for_log line =
+  match String2.tokens line with
+  | cmd :: args -> String.concat " " (cmd :: args_for_log cmd args)
+  | [] -> ""
+
+(* search num, if the user can see it *)
+let find_search o num =
+  if user2_is_admin o.conn_user.ui_user then search_find num
+  else List.find (fun s -> s.search_num = num) o.conn_user.ui_user_searches
+
 let execute_command arg_list output cmd args =
   if !verbose then
-    lprintf_nl "execute command %S %s" cmd (String.concat " " (List.map (Printf.sprintf "%S") args));
+    lprintf_nl "execute command %S %s" cmd
+      (String.concat " " (List.map (Printf.sprintf "%S") (args_for_log cmd args)));
   let buf = output.conn_buf in
   if List.mem cmd admin_only_commands
     && not (user2_is_admin output.conn_user.ui_user) then
@@ -148,7 +170,7 @@ let execute_command arg_list output cmd args =
               lprintf_nl "user %s issued command %s%s"
                 output.conn_user.ui_user.user_name
                 cmd
-                (if args = [] then "" else ", args " ^ String.concat " " args);
+                (if args = [] then "" else ", args " ^ String.concat " " (args_for_log cmd args));
             Buffer.add_string buf (
               match arg_kind, args with
                 Arg_none f, [] -> f output
@@ -509,9 +531,9 @@ let _ =
                     if use_html_mods o then
                     html_mods_td buf ([
                      (client_software i.client_software i.client_os, "sr", client_software_short i.client_software i.client_os);
-                     ("", "sr", i.client_release);
+                     ("", "sr", Http_server.html_text i.client_release);
                      ] @
-                     (if !!emule_mods_count then [("", "sr", i.client_emulemod)] else [])
+                     (if !!emule_mods_count then [("", "sr", Http_server.html_text i.client_emulemod)] else [])
                      @ [
                      ("", "sr", Printf.sprintf "%d" (List.length i.client_file_queue));
                      ("", "sr ar", (size_of_int64 i.client_total_uploaded));
@@ -1486,10 +1508,10 @@ let _ =
             let output = File.to_string tmp in
             Sys.remove tmp;
             Printf.sprintf (_b "%s\n---------------- Exited with code %d") output ret
-            with e -> "For arbitrary commands, you must set 'allowed_any_command'")
+            with e -> "For arbitrary commands, you must set 'allow_any_command'")
         | [] ->
             _s "no command given"
-        | _ -> "For arbitrary commands, you must set 'allowed_any_command'"
+        | _ -> "For arbitrary commands, you must set 'allow_any_command'"
     ), "<cmd> :\t\t\t\tstart command <cmd>\n\t\t\t\t\tmust be allowed in 'allowed_commands' option or by 'allow_any_command' if arguments";
 
 
@@ -1632,7 +1654,7 @@ let _ =
           | _ ->
               List.iter (fun arg ->
                   let num = int_of_string arg in
-                  CommonSearch.search_forget user (CommonSearch.search_find num)
+                  CommonSearch.search_forget user (find_search o num)
               ) args;
         end;
         ""
@@ -1645,7 +1667,7 @@ let _ =
           num :: _ ->
             List.iter (fun num ->
                 let num = int_of_string num in
-                let s = search_find num in
+                let s = find_search o num in
                 DriverInteractive.print_search buf s o) args;
             ""
         | [] ->
@@ -2898,9 +2920,9 @@ let _ =
                             ] @ (if Geoip.active () then [(cn, "sr", CommonPictures.flag_html cc)] else []) @ [
                             ("", "sr", Printf.sprintf "%d" (((last_time ()) - i.client_connect_time) / 60));
                             (client_software i.client_software i.client_os, "sr", client_software_short i.client_software i.client_os);
-                            ("", "sr", i.client_release);
+                            ("", "sr", Http_server.html_text i.client_release);
                             ] @
-                            (if !!emule_mods_count then [("", "sr", i.client_emulemod)] else [])
+                            (if !!emule_mods_count then [("", "sr", Http_server.html_text i.client_emulemod)] else [])
                             @ [
                             ("", "sr ar", size_of_int64 i.client_total_downloaded);
                             ("", "sr ar", size_of_int64 i.client_total_uploaded);
@@ -2973,9 +2995,9 @@ let _ =
                         ("", "sr", ips);
                         ] @ (if Geoip.active () then [(cn, "sr", CommonPictures.flag_html cc)] else []) @ [
                         (client_software i.client_software i.client_os, "sr", client_software_short i.client_software i.client_os);
-                        ("", "sr", i.client_release);
+                        ("", "sr", Http_server.html_text i.client_release);
                         ] @
-                        (if !!emule_mods_count then [("", "sr", i.client_emulemod )] else [])
+                        (if !!emule_mods_count then [("", "sr", Http_server.html_text i.client_emulemod)] else [])
                         @ [
                         ("", "sr ar", size_of_int64 i.client_total_downloaded);
                         ("", "sr ar", size_of_int64 i.client_total_uploaded);
@@ -3232,8 +3254,7 @@ let () =
     resume_alias "continue";
 
     "release", Arg_one (fun arg o ->
-        let num = int_of_string arg in
-        let file = file_find num in
+        with_visible_file o (int_of_string arg) @@ fun file ->
         let old_state = file_release file in
         set_file_release file (not (file_release file)) o.conn_user.ui_user;
         Printf.sprintf "%s, file: %s"
@@ -3245,16 +3266,27 @@ let () =
     ), "<num> :\t\t\t\tchange release state of a download";
 
     "commit", Arg_none (fun o ->
-        List.iter (fun file ->
-            if user2_allow_file_admin file o.conn_user.ui_user then
-              file_commit file
-        ) !!done_files;
+        let user = o.conn_user.ui_user in
+        let own_files = List.filter (fun file -> user2_allow_file_admin file user) !!done_files in
+        let errors = List.fold_left (fun errors file ->
+            match file_try_commit file with
+            | None -> errors
+            | Some reason -> commit_error_text file user reason :: errors) [] own_files in
+        let result =
+          if own_files = [] then ["No downloads to commit"]
+          else
+          (match List.length own_files - List.length errors with
+          | 0 -> []
+          | n when errors = [] -> ["Committed"]
+          | n -> [Printf.sprintf "Committed %d of %d downloads" n (List.length own_files)])
+          @ List.rev_map (fun text -> "Failure: " ^ text) errors in
         let buf = o.conn_buf in
-        if o.conn_output = HTML then
-          html_mods_table_one_row buf "serversTable" "servers" [
-            ("", "srh", "Committed"); ]
-        else
-          Printf.bprintf buf "Committed";
+        List.iter (fun text ->
+          if o.conn_output = HTML then
+            html_mods_table_one_row buf "serversTable" "servers" [
+              ("", "srh", Http_server.html_text text); ]
+          else
+            Printf.bprintf buf "%s\n" text) result;
         ""
     ) , ":\t\t\t\t$bmove downloaded files to incoming directory$n";
 
@@ -3419,9 +3451,10 @@ let _ =
                 let n = user2_num_user_dls u in
                 if n <> 0 then print_command_result o
                   (Printf.sprintf "User %s has %d downloads, can not delete" user n)
-                else
+                else begin
                   user2_user_remove user;
                   print_command_result o (Printf.sprintf "User %s removed" user)
+                end
               with
                 Not_found -> print_command_result o (Printf.sprintf "User %s does not exist" user)
           else
@@ -3691,7 +3724,7 @@ onMouseOut=\\\"mOut(this);\\\"
 onClick=\\\'javascript:{
 parent.fstatus.location.href=\\\"submit?q=userdel+\\\\\\\"%s\\\\\\\"\\\";
 setTimeout(\\\"window.location.reload()\\\",1000);}'
-class=\\\"srb\\\"\\>Remove\\</td\\>" user.user_name
+class=\\\"srb\\\"\\>Remove\\</td\\>" (Url.encode user.user_name)
                 else Printf.bprintf buf
 "\\<td title=\\\"%s\\\"
 class=\\\"srb\\\"\\>------\\</td\\>"
@@ -3699,13 +3732,13 @@ class=\\\"srb\\\"\\>------\\</td\\>"
      if u_dls <> 0 then Printf.sprintf "User has %d download%s" u_dls
      (Printf2.print_plural_s u_dls) else "");
                 html_mods_td buf [
-                  ("", "sr", user.user_name);
+                  ("", "sr", Http_server.html_text user.user_name);
                   ("", "sr ac", Printf.sprintf "%b" (user2_is_admin user));
                   ("Click to remove group", "sr",
                       let buf1 = Buffer.create 100 in
                       user2_user_groups_iter user (fun group ->
                         if user2_default_group_matches_group user.user_default_group group then
-                          Printf.bprintf buf1 "%s " group.group_name
+                          Printf.bprintf buf1 "%s " (Http_server.html_text group.group_name)
                         else
                           Printf.bprintf buf1
 "\\<a onMouseOver=\\\"mOvr(this);\\\"
@@ -3713,12 +3746,13 @@ onMouseOut=\\\"mOut(this);\\\"
 onClick=\\\'javascript:{
 parent.fstatus.location.href=\\\"submit?q=usergroupdel+\\\\\\\"%s\\\\\\\"+\\\\\\\"%s\\\\\\\"\\\";
 setTimeout(\\\"window.location.reload()\\\",1000);}'
-class=\\\"srb\\\"\\>%s\\</a\\> " user.user_name group.group_name group.group_name
+class=\\\"srb\\\"\\>%s\\</a\\> " (Url.encode user.user_name)
+                            (Url.encode group.group_name) (Http_server.html_text group.group_name)
                       );
                       Buffer.contents buf1);
-                  ("", "sr", user2_print_user_default_group user);
-                  ("", "sr", user.user_mail);
-                  ("", "sr", user.user_commit_dir);
+                  ("", "sr", Http_server.html_text (user2_print_user_default_group user));
+                  ("", "sr", Http_server.html_text user.user_mail);
+                  ("", "sr", Http_server.html_text user.user_commit_dir);
                   ("", "sr ar", user2_print_user_dls user);
                   ("", "sr ar", string_of_int u_dls)];
             );
@@ -3757,7 +3791,7 @@ class=\\\"srb\\\"\\>%s\\</a\\> " user.user_name group.group_name group.group_nam
 onMouseOver=\\\"mOvr(this);\\\" onMouseOut=\\\"mOut(this);\\\" onClick=\\\'javascript:{
 parent.fstatus.location.href=\\\"submit?q=groupdel+\\\\\\\"%s\\\\\\\"\\\";
 setTimeout(\\\"window.location.reload()\\\",1000);}'
-class=\\\"srb\\\"\\>Remove\\</td\\>" group.group_name
+class=\\\"srb\\\"\\>Remove\\</td\\>" (Url.encode group.group_name)
                 else
                     Printf.bprintf buf "\\<td title=\\\"%s\\\" class=\\\"srb\\\"\\>------\\</td\\>"
                       (if g_dls <> 0 then Printf.sprintf "Group is assigned to %d download%s"
@@ -3766,7 +3800,7 @@ class=\\\"srb\\\"\\>Remove\\</td\\>" group.group_name
                                             g_mem (Printf2.print_plural_s g_mem) else
                         if is_sys_group then "System group can not be removed" else "");
 
-                html_mods_td buf [("", "sr", group.group_name)];
+                html_mods_td buf [("", "sr", Http_server.html_text group.group_name)];
 
                 if is_sys_group then 
                   html_mods_td buf [("System group, can not change state", "sr ac", Printf.sprintf "%b" group.group_admin)]
@@ -4089,7 +4123,7 @@ let _ =
             close_log ();
             if !!log_file <> "" then
               begin
-                let oc = open_out_gen [Open_creat; Open_wronly; Open_append] 0o644 !!log_file in
+                let oc = open_out_gen [Open_creat; Open_wronly; Open_append] 0o640 !!log_file in
                   log_to_file oc;
                   lprintf_nl "Reopened %s" !!log_file
               end
@@ -4154,7 +4188,7 @@ let _ =
         if !!log_file <> "" then
           begin
             close_log ();
-            let oc = open_out_gen [Open_creat; Open_wronly; Open_trunc] 0o644 !!log_file in
+            let oc = open_out_gen [Open_creat; Open_wronly; Open_trunc] 0o640 !!log_file in
               log_to_file oc;
               lprintf_nl "Cleared %s" !!log_file;
               Printf.sprintf "Logfile %s cleared" !!log_file
@@ -4216,7 +4250,7 @@ let _ =
                    ( Str, "sr", "MLDonkey Download", "Download" ) ];
                 Printf.bprintf buf "\\<tr\\>";
                 html_mods_td buf [
-                  (r.Rss.ch_title ^ " : " ^ url ^ (Printf.sprintf ", loaded %d hours ago" (((last_time ()) - feed.CW.rss_date) / 3600)), "srh", r.Rss.ch_title);
+                  (Http_server.html_text (r.Rss.ch_title ^ " : " ^ url) ^ (Printf.sprintf ", loaded %d hours ago" (((last_time ()) - feed.CW.rss_date) / 3600)), "srh", Http_server.html_text r.Rss.ch_title);
                   ("", "srh", "") ];
                 Printf.bprintf buf "\\</tr\\>"
               end
@@ -4233,8 +4267,14 @@ let _ =
                 | Some title, Some link ->
                   if o.conn_output = HTML then begin
                       Printf.bprintf buf "\\<tr class=\\\"dl-%d\\\"\\>" (html_mods_cntr ());
+                      let title = Http_server.html_text title in
                       html_mods_td buf [
-                        (title, "sr", "\\<a href=\\\"" ^ link ^ "\\\"\\>" ^ title ^ "\\</a\\>");
+                        (title, "sr",
+                          (* no "javascript:" links *)
+                          if List.exists (String2.check_prefix (String.lowercase link))
+                            ["http://"; "https://"; "ftp://"; "ed2k://"; "magnet:"; "/"]
+                          then "\\<a href=\\\"" ^ Http_server.html_text link ^ "\\\"\\>" ^ title ^ "\\</a\\>"
+                          else title);
                         (title, "sr", 
                           "\\<a href=\\\"submit?q=dllink+"
                           ^ (Url.encode link)
@@ -4338,7 +4378,7 @@ let _ =
                 Printf.bprintf buf "\\<tr class=\\\"dl-%d\\\"\\>"
                   (html_mods_cntr ());
                 html_mods_td buf [
-                  ("Description", "sr br", br.Ip_set.blocking_description);
+                  ("Description", "sr br", Http_server.html_text br.Ip_set.blocking_description);
                   ("Hits", "sr ar br", string_of_int br.Ip_set.blocking_hits);
                   ("Range", "sr", Printf.sprintf "%s - %s"
                     (Ip.to_string br.Ip_set.blocking_begin)

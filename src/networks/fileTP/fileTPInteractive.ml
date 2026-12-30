@@ -168,9 +168,9 @@ let _ =
           ("", "srb ar", Printf.sprintf "%d" (client_num cc));
           ((string_of_connection_state (client_state cc)), "sr",
             (short_string_of_connection_state (client_state cc)));
-          ("", "sr", cinfo.GuiTypes.client_name);
-          ("", "sr", cinfo.GuiTypes.client_software);
-          ("", "sr", cinfo.GuiTypes.client_release);
+          ("", "sr", Http_server.html_text cinfo.GuiTypes.client_name);
+          ("", "sr", Http_server.html_text cinfo.GuiTypes.client_software);
+          ("", "sr", Http_server.html_text cinfo.GuiTypes.client_release);
           ] @
           (if !show_emulemods_column then [("", "sr", "")] else [])
           @ [
@@ -185,7 +185,7 @@ let _ =
           ("", "sr ar", (size_of_int64 cinfo.GuiTypes.client_total_downloaded));
           ("", "sr ar", (size_of_int64 cinfo.GuiTypes.client_session_uploaded));
           ("", "sr ar", (size_of_int64 cinfo.GuiTypes.client_session_downloaded));
-          ("", "sr", info.GuiTypes.file_name); ]);
+          ("", "sr", Http_server.html_text info.GuiTypes.file_name); ]);
         true
     )
 

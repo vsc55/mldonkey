@@ -96,7 +96,17 @@ let chmod f o =
   with e -> 
     lprintf_nl "warning: chmod failed on %s: %s" f (Printexc2.to_string e)
 
-let rec safe_mkdir ?(mode = 0o775) dir =  
+(* While the daemon starts, a directory that can't be used ends it with a clear
+   message. Once it runs, one download can't stop all the others: raise.
+   [log] is false when the caller logs the exception. *)
+let exit_on_directory_error = ref true
+
+let directory_error ?(log = true) fmt =
+  Printf.ksprintf (fun s ->
+    if log || !exit_on_directory_error then lprintf_nl "%s" s;
+    if !exit_on_directory_error then exit 73 else failwith s) fmt
+
+let rec safe_mkdir ?(mode = 0o775) ?(log = true) dir =  
   if Sys.file_exists dir then begin
     if not (is_directory dir) then 
       failwith (Printf.sprintf "%s already exists but is not a directory" dir)
@@ -107,22 +117,19 @@ let rec safe_mkdir ?(mode = 0o775) dir =
         tryopen_dir dir ignore
       with
         | Unix.Unix_error (EACCES, _, _) -> 
-            lprintf_nl "access denied for directory %s" dir; 
-            exit 73
+            directory_error ~log "access denied for directory %s" dir
         | Unix.Unix_error (ENOENT, _, _) -> 
-            lprintf_nl "directory %s not found, orphaned link?" dir; 
-            exit 73
+            directory_error ~log "directory %s not found, orphaned link?" dir
         | e -> 
-            lprintf_nl "error %s for directory %s" (Printexc2.to_string e) dir;
-            exit 73
+            directory_error ~log "error %s for directory %s" (Printexc2.to_string e) dir
     else 
       let predir = Filename.dirname dir in
-      if predir <> dir then safe_mkdir predir;
+      if predir <> dir then safe_mkdir ~log predir;
       try
         Unix.mkdir dir mode
       with
         Unix.Unix_error (EEXIST, _, _) -> ()
-      | e -> lprintf_nl "error %s for directory %s" (Printexc2.to_string e) dir; exit 73
+      | e -> directory_error ~log "error %s for directory %s" (Printexc2.to_string e) dir
 
 (* same as in downloadClient.ml *)
 let rec really_write fd s pos len =
@@ -211,7 +218,7 @@ let random () =
   done;
   Bytes.unsafe_to_string s
 
-let can_write_to_directory dirname =
+let can_write_to_directory ?(log = true) dirname =
   let temp_file = Filename.concat dirname "tmp_" ^ random () ^ "_mld.tmp" in
   let check () = with_remove temp_file (fun _ ->
     tryopen_openfile temp_file [O_WRONLY; O_CREAT] 0o600 (fun fd ->
@@ -222,23 +229,20 @@ let can_write_to_directory dirname =
     check ()
   with
   | Unix.Unix_error (Unix.EACCES, _, _) ->
-      lprintf_nl "can not create files in directory %s, check rights..." dirname; 
-      exit 73
+      directory_error ~log "can not create files in directory %s, check rights..." dirname
   | Unix.Unix_error (Unix.ENOSPC,_,_) ->
-      lprintf_nl "directory %s is full..." dirname; 
+      if log then lprintf_nl "directory %s is full..." dirname
   | Unix.Unix_error (Unix.ENOENT, _, _) ->
       (try
-        safe_mkdir dirname;
+        safe_mkdir ~log dirname;
         check ()
       with _ ->
-        lprintf_nl "%s does not exist and can not be created,  exiting..." dirname; 
-        exit 73)
-  | Unix.Unix_error (error, func, what) -> 
-      lprintf_nl "%s(%s) : %s for directory %s" func what (error_message error) dirname;
-      exit 73
+        directory_error ~log "%s does not exist and can not be created" dirname)
+  | Unix.Unix_error (error, func, _) ->
+      (* without the random name of the file: the same error has the same text *)
+      directory_error ~log "%s: %s for directory %s" func (error_message error) dirname
   | e ->
-      lprintf_nl "%s for directory %s" (Printexc2.to_string e) dirname; 
-      exit 73
+      directory_error ~log "%s for directory %s" (Printexc2.to_string e) dirname
 
 (** The resource type to query or set with [getrlimit] or [setrlimit] *)
 type rlimit_resource = RLIMIT_CPU (** CPU time in seconds *)

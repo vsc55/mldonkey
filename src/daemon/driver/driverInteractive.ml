@@ -306,14 +306,15 @@ let save_config () =
   );
   if !initialization_completed then (
     if !allow_saving_ini_files then begin
-      Options.save_with_help downloads_ini;
+      (* these files can have passwords, also in the URLs of the downloads *)
+      Options.save_with_help_private downloads_ini;
       Options.save_with_help_private users_ini;
       CommonComplexOptions.save ();
       CommonUploads.save ();
       CommonStats.save ();
       networks_iter_all (fun r ->
           List.iter (fun opfile ->
-              Options.save_with_help opfile
+              Options.save_with_help_private opfile
           ) r.network_config_file);
     end
     ) else (
@@ -1157,13 +1158,14 @@ let display_active_file_list buf o list =
   simple_print_file_list false buf list o
 
 let display_file_list buf o l =
+  let done_files = user2_filter_files !!done_files o.conn_user.ui_user in
   display_active_file_list buf o l;
   if not (use_html_mods o) then
-    Printf.bprintf buf "%0sDownloaded %d files\n" (if !!term_ansi then "$n" else "") (List.length !!done_files);
-  if !!done_files <> [] then begin
+    Printf.bprintf buf "%0sDownloaded %d files\n" (if !!term_ansi then "$n" else "") (List.length done_files);
+  if done_files <> [] then begin
 (*      List.iter (fun file -> CommonFile.file_print file o)   !!done_files; *)
       simple_print_file_list true buf
-        (List2.tail_map file_info !!done_files) o;
+        (List2.tail_map file_info done_files) o;
       if not (use_html_mods o) then
         if !!auto_commit then
           if o.conn_output = HTML then
@@ -1190,6 +1192,12 @@ let get_tag_value tag =
  | String s -> String.escaped s
  | Addr i -> Ip.to_string i
  | Pair (x,y) -> Printf.sprintf "%Ld, %Ld" x y
+
+(* the same for the web interface: tags come from the network *)
+let get_tag_html tag =
+  match tag.tag_value with
+  | String s -> Http_server.html_text s
+  | _ -> get_tag_value tag
 
 let old_print_search buf o results =
   let user = o.conn_user in
@@ -1283,7 +1291,7 @@ let old_print_search buf o results =
                           | _ ->
                               Buffer.add_string buf ((if !nl then "\n" else begin nl := true;"" end) ^
                                   "|| (" ^
-                                escaped_string_of_field t ^ "): " ^ get_tag_value t);
+                                Http_server.html_js_text (escaped_string_of_field t) ^ "): " ^ get_tag_html t);
                       ) r.result_tags;
 
                       Printf.bprintf buf "\\\" class=\\\"sr\\\"\\>\\<a href=results\\?d=%d target=\\\"$S\\\"\\>" r.result_num
@@ -1392,8 +1400,8 @@ let old_print_search buf o results =
                         | Field_KNOWN "FTH"  -> ()
                         | _ ->
                             Buffer.add_string buf ("\\<span title=\\\"" ^
-                                get_tag_value t ^ "\\\"\\>(" ^
-                              escaped_string_of_field t ^ ") \\</span\\>");
+                                get_tag_html t ^ "\\\"\\>(" ^
+                              Http_server.html_js_text (escaped_string_of_field t) ^ ") \\</span\\>");
                       )
                   ) r.result_tags;
                   Printf.bprintf buf "\\</td\\>\\</tr\\>";
@@ -1481,7 +1489,7 @@ let print_search_html buf results o search_num =
                     Buffer.add_string buf (Printf.sprintf "%-3s "
                         (if t.tag_name = Field_Availability then "" else
                         match t.tag_value with
-                          String s -> s
+                          String s -> Http_server.html_text s
                         | Uint64 i -> Int64.to_string i
                         | Fint64 i -> Int64.to_string i
                         | _ -> "???"
@@ -1647,7 +1655,8 @@ let print_results stime buf o results =
                       Buffer.add_string buf (Printf.sprintf "%-3s "
                           (if t.tag_name = Field_Availability then "" else
                           match t.tag_value with
-                            String s -> s
+                            String s ->
+                              if o.conn_output = HTML then Http_server.html_text s else s
                           | Uint64 i -> Int64.to_string i
                           | Fint64 i -> Int64.to_string i
                           | _ -> ""

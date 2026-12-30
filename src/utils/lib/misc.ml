@@ -53,18 +53,20 @@ let percentage_of_ints v percent =
   int_of_float (
   (float_of_int v *. float_of_int percent /. 100.0) +. 0.5)
 
-let zip_extract_entry ifile e =
-  if e.Zip.is_directory then begin
-    try
-      Unix.mkdir e.Zip.filename 0o777
-    with Unix.Unix_error(Unix.EEXIST, _, _) -> ()
-  end else begin
-    Zip.copy_entry_to_file ifile e e.Zip.filename
-  end
-
-let zip_extract zipfile =
-  Unix2.tryopen_read_zip zipfile (fun ic ->
-    List.iter (zip_extract_entry ic) (Zip.entries ic))
+(** Extract one entry of a zip file to a new temporary file and return its
+    name; the caller has to remove it. The names in the archive are never used
+    as file names: archives come from the network. *)
+let zip_extract_entry ?(max_size = Misc2.max_extracted_size) ifile e =
+  let size = e.Zip.uncompressed_size in
+  if e.Zip.is_directory || size < 0 || size > max_size then
+    failwith (Printf.sprintf "zip entry %S is a directory or too large" e.Zip.filename);
+  let file_out = Filename2.temp_file "arch_" ".tmp" in
+  try
+    Unix2.tryopen_write_bin file_out (Zip.copy_entry_to_channel ifile e);
+    file_out
+  with e ->
+    (try Sys.remove file_out with _ -> ());
+    raise e
 
 let rec zip_add_entry oc file =
   let module U = Unix.LargeFile in
@@ -89,7 +91,7 @@ let zip_create zipfile files =
   Unix2.tryopen_write_zip zipfile (fun oc ->
     Array.iter (zip_add_entry oc) files)
 
-let gz_extract filename =
+let gz_extract ?(max_size = Misc2.max_extracted_size) filename =
   let file = ref "" in
   try
     let buffer = Bytes.create 4096 in
@@ -97,15 +99,16 @@ let gz_extract filename =
     file := file_out;
     Unix2.tryopen_read_gzip filename (fun ic ->
       Unix2.tryopen_write_bin file_out (fun oc ->
-        let rec decompress () =
+        let rec decompress size =
           let n = Gzip.input ic buffer 0 (Bytes.length buffer) in
           if n = 0 then ()
           else
             begin
+              if size + n > max_size then failwith "extracted file too large";
               output oc buffer 0 n;
-              decompress()
+              decompress (size + n)
             end
-        in decompress()));
+        in decompress 0));
     file_out
   with e -> 
     (try if !file <> "" then Sys.remove !file with _ -> ()); 
@@ -113,7 +116,6 @@ let gz_extract filename =
 
 let archive_extract filename archive_type =
   match archive_type with
-    "zip" -> zip_extract filename; ""
-  | "bz2" -> Misc2.bz2_extract filename
+    "bz2" -> Misc2.bz2_extract filename
   | "gz" -> gz_extract filename
   | _ -> failwith (Printf.sprintf "wrong archive type %s" archive_type)

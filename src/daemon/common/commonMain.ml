@@ -28,4 +28,5 @@ let _ =
           lprintf_nl "[cMa] Exception %s in init_hooks\n"
             (Printexc2.to_string e); 
   ) !init_hooks;
+  Unix2.exit_on_directory_error := false;
   BasicSocket.loop ()

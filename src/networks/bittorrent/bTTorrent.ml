@@ -73,6 +73,26 @@ let clean_path s =
   if List.mem ".." path then failwith "Invalid torrent: \"..\" in file path";
   Filepath.path_to_string '/' (List.map clean_name path)
 
+(* The sizes come from the torrent too *)
+let max_piece_size = Int64.shift_left 1L 30
+
+let add_length total n =
+  if n < zero || total ++ n < total then failwith "Invalid torrent: wrong file size";
+  total ++ n
+
+(* SHA1 of the pieces: exactly one for each piece of the file. The length can be
+   anything up to 2^63: check it before there is one hash for each piece. *)
+let split_pieces length piece_size pieces =
+  if piece_size <= zero || piece_size > max_piece_size then
+    failwith "Invalid torrent: wrong piece size";
+  if length <= zero then failwith "Invalid torrent: no data";
+  let npieces = Int64.succ ((length -- one) // piece_size) in
+  if String.length pieces mod Sha1.length <> 0
+    || Int64.of_int (String.length pieces / Sha1.length) <> npieces then
+    failwith "Invalid torrent: wrong number of pieces";
+  Array.init (Int64.to_int npieces) (fun i ->
+    Sha1.direct_of_string (String.sub pieces (i * Sha1.length) Sha1.length))
+
 let decode_torrent s =
   if !verbose_msg_servers then lprintf_nl "[BT] .torrent file loaded";
 (*            lprintf "Loaded: %s\n" (String.escaped s); *)
@@ -143,7 +163,7 @@ let decode_torrent s =
                     if !verbose_msg_servers then
                       lprintf_nl "[BT] Parsed path.utf-8: [%s]" !current_file
                 | "length", Int n ->
-                    length := !length ++ n;
+                    length := add_length !length n;
                     current_length := n;
                     length_set := true
 
@@ -151,8 +171,8 @@ let decode_torrent s =
                     if !verbose_msg_servers then lprintf_nl "[BT] other field [%s] with value [%s] in files" key (Bencode.print value)
             ) list;
 
-            assert (!length_set);
-            assert (!current_file <> "" || !current_file_utf8 <> "");
+            if not !length_set || (!current_file = "" && !current_file_utf8 = "") then
+              failwith "Invalid torrent: file without path or size";
             file_files := (!current_file, !current_length) :: !file_files;
             if !current_file_utf8 <> "" then
               file_files_utf8 := (!current_file_utf8, !current_length) :: !file_files_utf8;
@@ -208,7 +228,7 @@ let decode_torrent s =
                     | "files", List files ->
                         parse_files files
                     | "length", Int n ->
-                        length := n
+                        length := add_length !length n
                     | "name", String name ->
                         file_name := name
                     | "piece length", Int n ->
@@ -301,31 +321,23 @@ let decode_torrent s =
   in
   let real_file_name = clean_name real_file_name in
   assert (real_file_name <> "");
-  assert (!file_piece_size <> zero);
-  assert (!file_pieces <> "");
   assert (!file_info = Bencode.decode (Bencode.encode ~strict:false !file_info));
 
   let file_id = Sha1.string (Bencode.encode ~strict:false !file_info) in
-  let npieces = 1 + Int64.to_int ((!length -- one) // !file_piece_size) in
-  let pieces = Array.init npieces (fun i ->
-        let s = String.sub !file_pieces (i*20) 20 in
-        Sha1.direct_of_string s
-    ) in
+  let pieces = split_pieces !length !file_piece_size !file_pieces in
 
 (* Only at this point we know if the torrent contains an "encoding" field
    If UTF8 filenames were found, use them. If not and we have a charset
    value used for encoding, convert non-UTF8 filenames to UTF8 ones. *)
-  if !file_files_utf8 <> [] then
+  if !file_files_utf8 <> [] then begin
+    (* all the files or none: a missing one would move the data of the next *)
+    if List.length !file_files_utf8 <> List.length !file_files then
+      failwith "Invalid torrent: some files without path.utf-8";
     file_files := !file_files_utf8
-  else
+  end else
     if !file_encoding <> "" then
-      begin
-        let file_files_encoded = ref [] in
-        List.iter (fun (name, length) ->
-          file_files_encoded := !file_files_encoded @ [clean_path (Charset.safe_convert !file_encoding name), length]
-        ) !file_files;
-        file_files := !file_files_encoded
-      end;
+      file_files := List.rev (List.rev_map (fun (name, length) ->
+        clean_path (Charset.safe_convert !file_encoding name), length) !file_files);
 
   (match List.length !file_files with
   | 0 -> ()

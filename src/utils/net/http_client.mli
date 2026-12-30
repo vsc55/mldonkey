@@ -76,3 +76,12 @@ val wget_string : request -> (string -> unit) -> ?ferr:(error -> unit) ->
 val split_header : string -> string list
 val cut_headers : string list -> (string * (string * string)) list
 
+
+(** To build a request with parts of an untrusted URL: [escape_path] encodes
+    spaces and control characters, [check_host] fails if there is any,
+    [clean_header] replaces the ends of line *)
+val escape_path : string -> string
+val check_host : string -> string
+val clean_header : string -> string
+
+val make_full_request : request -> string

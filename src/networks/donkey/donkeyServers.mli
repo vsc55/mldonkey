@@ -31,3 +31,6 @@ val query_locations_timer : unit -> unit
 val add_query_location : DonkeyTypes.file -> DonkeyTypes.server -> unit
 val udp_query_sources : unit -> unit
 val check_for_preferred_servers : unit -> unit
+
+(* the text of a server message, with "| " at the start of every line *)
+val quote_server_message : string -> string

@@ -18,7 +18,6 @@
  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  *)
 
-open Printf
 open Xml_dtd
 open Xml_types
 
@@ -76,27 +75,41 @@ let pop s =
 let push t s =
         Stack.push t s.stack
 
-let rec read_node s =
+(* The documents come from the network (RSS feeds, file lists): limit the
+   recursion *)
+let max_depth = 1000
+
+let rec read_node ?(depth = 0) s =
+        if depth > max_depth then failwith "XML: too many nested tags";
         match pop s with
         | Xml_lexer.PCData s -> PCData s
         | Xml_lexer.Tag (tag, attr, true) -> Element (tag, attr, [])
-        | Xml_lexer.Tag (tag, attr, false) -> Element (tag, attr, read_elems ~tag s)
+        | Xml_lexer.Tag (tag, attr, false) -> Element (tag, attr, read_elems ~tag ~depth s)
         | t ->
                 push t s;
                 raise NoMoreData
 and
-        read_elems ?tag s =
+        read_elems ?tag ~depth s =
                 let elems = ref [] in
+                (* consecutive texts, last one first, joined once at the end *)
+                let texts = ref [] in
+                let end_text () =
+                        if !texts <> [] then begin
+                                elems := PCData (String.concat "\n" (List.rev !texts)) :: !elems;
+                                texts := []
+                        end in
                 (try
                         while true do
-                                match s.xparser.concat_pcdata , read_node s , !elems with
-                                | true , PCData c , (PCData c2) :: q ->
-                                        elems := PCData (sprintf "%s\n%s" c2 c) :: q
-                                | _ , x , l ->
-                                        elems := x :: l
+                                match s.xparser.concat_pcdata , read_node ~depth:(depth + 1) s with
+                                | true , PCData c ->
+                                        texts := c :: !texts
+                                | _ , x ->
+                                        end_text ();
+                                        elems := x :: !elems
                         done
                 with
                         NoMoreData -> ());
+                end_text ();
                 match pop s with
                 | Xml_lexer.Endtag s when Some s = tag -> List.rev !elems
                 | Xml_lexer.Eof when tag = None -> List.rev !elems

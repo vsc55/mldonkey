@@ -620,6 +620,7 @@ let read_first_message t sock =
                 raise Not_found ) );
         u.user_state <- UserIdle;          (* initialize user_state for later correct usage *)
         c.client_addr <- Some peer_addr;
+        TcpBufferedSocket.set_rtimeout sock infinite_timeout;
         init_connection c sock;
         Some c                             (* return client *)
       with _ -> 
@@ -886,6 +887,11 @@ let rec client_reader c t sock =
 
       begin try
 
+      (* one upload for each connection: the slot of the first one would never be free *)
+      (match c.client_state with
+      | DcUploadStarting _ | DcUpload _ | DcUploadList _ -> failwith "Already uploading"
+      | _ -> ());
+
       let req = 
         match t with
         | AdcGetReq { AdcGet.zl = true; _ } ->
@@ -976,6 +982,10 @@ let rec client_reader c t sock =
           in
           lprintf_nl "Client %S wants to download %S (%s) %Ld bytes from pos: %Ld" (clients_username c) 
               dcsh.dc_shared_fullname dcsh.dc_shared_tiger_root bytes start_pos;
+          let size = dcsh.dc_shared_size in
+          if start_pos < 0L || start_pos > size
+            || (bytes <> Int64.minus_one && (bytes < 0L || bytes > size -- start_pos)) then
+            failwith "Range out of the file";
           (* check if upload still exists *)
           c.client_pos <- start_pos;
           let rem = dcsh.dc_shared_size -- c.client_pos in 
@@ -1411,7 +1421,7 @@ let client_downloaded c sock nread = (* TODO check tth while loading, abort if e
 let init_anon_client sock =
   TcpBufferedSocket.set_read_controler sock download_control;
   TcpBufferedSocket.set_write_controler sock upload_control;
-  TcpBufferedSocket.set_rtimeout sock infinite_timeout; (* client timeouts *)
+  TcpBufferedSocket.set_rtimeout sock 60.; (* until the first message *)
   TcpBufferedSocket.set_wtimeout sock infinite_timeout;
   TcpBufferedSocket.set_reader sock (dc_handler_client (ref (None))
     read_first_message client_reader client_downloaded)  
@@ -1426,7 +1436,11 @@ let create_tcp_socket () =
             (*lprintf_nl "Listen: connection received from %s:%d" 
               (Ip.to_string (Ip.of_inet_addr from_ip)) from_port; *)
               
-            (* CHECK Allow this connection or not ? *)
+            let ip = Ip.of_inet_addr from_ip in
+            if not (can_open_connection connection_manager)
+              || !Ip.banned (ip, Geoip.get_country_code_option ip) <> None then
+              Unix.close s
+            else
               let token = create_token connection_manager in
               let sock = TcpBufferedSocket.create token
               "DC client connection" s client_handler(*(fun _ _ -> ())*) in

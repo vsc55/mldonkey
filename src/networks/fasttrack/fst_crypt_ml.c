@@ -21,6 +21,7 @@
 
 #include <sys/types.h>
 #include <unistd.h>
+#include <string.h>
 
 #include "caml/mlvalues.h"
 #include "caml/fail.h"
@@ -80,23 +81,51 @@ value ml_create_cipher(value unit)
   return v;
 }
 
+/* the cipher of a value: a freed one can't be used */
+static FSTCipher *get_cipher(value v)
+{
+  FSTCipher *cipher = Cipher_val(v);
+  if (cipher == NULL) caml_invalid_argument("fst_cipher: already freed");
+  return cipher;
+}
+
+/* the address of len bytes at pos, that must be inside of the string */
+static unsigned char *get_range(value s_v, value pos_v, intnat len)
+{
+  intnat pos = Long_val(pos_v);
+  intnat size = caml_string_length(s_v);
+  if (pos < 0 || len < 0 || pos > size || len > size - pos)
+    caml_invalid_argument("fst_cipher: out of the string");
+  return (unsigned char *) String_val(s_v) + pos;
+}
+
+static unsigned int get_uint32(const unsigned char *s)
+{
+  unsigned int n;
+  memcpy(&n, s, sizeof(n));
+  return ntohl(n);
+}
+
+static void set_uint32(unsigned char *s, unsigned int n)
+{
+  n = htonl(n);
+  memcpy(s, &n, sizeof(n));
+}
+
 value ml_apply_cipher(value cipher_v, value s_v, value pos_v, value len_v)
 {
-  FSTCipher* cipher = Cipher_val(cipher_v);
-  char *s = String_val(s_v);
-  int pos = Int_val(pos_v);
-  int len = Int_val(len_v);
+  FSTCipher* cipher = get_cipher(cipher_v);
+  intnat len = Long_val(len_v);
+  unsigned char *s = get_range(s_v, pos_v, len);
 
-/*  printf("Apply cipher %X on %d [from %d]\n", cipher, len, pos); */
-
-  fst_cipher_crypt(cipher, s+pos, len);
+  fst_cipher_crypt(cipher, s, len);
 
   return Val_unit;
 }
 
 value ml_init_cipher(value cipher_v)
 {
-  FSTCipher* cipher = Cipher_val(cipher_v);
+  FSTCipher* cipher = get_cipher(cipher_v);
   fst_cipher_init(cipher, cipher->seed, cipher->enc_type);
 
   return Val_unit;
@@ -104,7 +133,7 @@ value ml_init_cipher(value cipher_v)
 
 value ml_set_cipher(value cipher_v, value seed_v, value encode_v)
 {
-  FSTCipher* cipher = Cipher_val(cipher_v);
+  FSTCipher* cipher = get_cipher(cipher_v);
   unsigned int seed = Int32_val(seed_v);
   unsigned int encode = Int_val(encode_v);
 
@@ -118,9 +147,8 @@ value ml_set_cipher(value cipher_v, value seed_v, value encode_v)
 
 value ml_cipher_packet_get(value s_v, value pos_v, value in_cipher_v)
 {
-  FSTCipher* in_cipher = Cipher_val(in_cipher_v);
-  char *s = String_val(s_v);
-  int pos = Int_val(pos_v);
+  FSTCipher* in_cipher = get_cipher(in_cipher_v);
+  unsigned char *s = get_range(s_v, pos_v, 8);
   unsigned int seed;
   unsigned int enc_type;
 
@@ -130,8 +158,8 @@ value ml_cipher_packet_get(value s_v, value pos_v, value in_cipher_v)
   printf("out seed:%X enc_type: %X\n", out_cipher->seed, out_cipher->enc_type);
 */
 
-  seed = htonl  (((unsigned int*)(s+pos))[0]);
-  enc_type = htonl (((unsigned int*)(s+pos+4))[0]);
+  seed = get_uint32(s);
+  enc_type = get_uint32(s+4);
   enc_type = fst_cipher_mangle_enc_type (seed, enc_type);
 
   in_cipher->seed = seed;
@@ -144,8 +172,8 @@ value ml_cipher_packet_get(value s_v, value pos_v, value in_cipher_v)
 }
 
 value ml_xor_ciphers(value out_cipher_v, value in_cipher_v){
-  FSTCipher* in_cipher = Cipher_val(in_cipher_v);
-  FSTCipher* out_cipher = Cipher_val(out_cipher_v);
+  FSTCipher* in_cipher = get_cipher(in_cipher_v);
+  FSTCipher* out_cipher = get_cipher(out_cipher_v);
 
   out_cipher->seed ^= in_cipher->seed; /* xor send cipher with received seed */
 
@@ -158,8 +186,8 @@ value ml_xor_ciphers(value out_cipher_v, value in_cipher_v){
 }
 
 value ml_xor_ciphers2(value out_cipher_v, value in_cipher_v){
-  FSTCipher* in_cipher = Cipher_val(in_cipher_v);
-  FSTCipher* out_cipher = Cipher_val(out_cipher_v);
+  FSTCipher* in_cipher = get_cipher(in_cipher_v);
+  FSTCipher* out_cipher = get_cipher(out_cipher_v);
   unsigned int seed = out_cipher->seed;
 
   out_cipher->seed ^= in_cipher->seed; /* xor send cipher with received seed */
@@ -172,12 +200,11 @@ value ml_xor_ciphers2(value out_cipher_v, value in_cipher_v){
 
 value ml_cipher_packet_set(value cipher_v, value s_v, value pos_v)
 {
-  FSTCipher* cipher = Cipher_val(cipher_v);
-  char *s = String_val(s_v);
-  int pos = Int_val(pos_v);
+  FSTCipher* cipher = get_cipher(cipher_v);
+  unsigned char *s = get_range(s_v, pos_v, 8);
 
-  ((unsigned int*)(s+pos))[0] = htonl(cipher->seed);
-  ((unsigned int*)(s+pos+4))[0] = htonl(
+  set_uint32(s, cipher->seed);
+  set_uint32(s+4,
     fst_cipher_mangle_enc_type(cipher->seed, cipher->enc_type));
 
   return Val_unit;
@@ -185,22 +212,21 @@ value ml_cipher_packet_set(value cipher_v, value s_v, value pos_v)
 
 value ml_cipher_enc_type(value cipher_v)
 {
-  FSTCipher* cipher = Cipher_val(cipher_v);
+  FSTCipher* cipher = get_cipher(cipher_v);
 
   return Val_int(cipher->enc_type);
 }
 
 value ml_cipher_packet_set_xored(value cipher_v, value s_v, value pos_v, value xor_cipher_v)
 {
-  FSTCipher* cipher = Cipher_val(cipher_v);
-  FSTCipher* xor_cipher = Cipher_val(xor_cipher_v);
-  char *s = String_val(s_v);
-  int pos = Int_val(pos_v);
+  FSTCipher* cipher = get_cipher(cipher_v);
+  FSTCipher* xor_cipher = get_cipher(xor_cipher_v);
+  unsigned char *s = get_range(s_v, pos_v, 8);
   unsigned int seed = cipher->seed;
 
   seed ^= xor_cipher->seed;
-  ((unsigned int*)(s+pos))[0] = htonl(seed);
-  ((unsigned int*)(s+pos+4))[0] = htonl(
+  set_uint32(s, seed);
+  set_uint32(s+4,
     fst_cipher_mangle_enc_type(cipher->seed, cipher->enc_type));
 
   return Val_unit;

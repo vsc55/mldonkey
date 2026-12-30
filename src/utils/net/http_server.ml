@@ -823,8 +823,13 @@ Sys.set_signal Sys.sigchld (Sys.Signal_handle sigchild_handler);
 
 open TcpBufferedSocket
 
+(* time to receive a complete request *)
+let request_timeout = 60.
+
 let manage config sock head =
 
+  (* the answer can be a file: no limit for it *)
+  set_lifetime sock infinite_timeout;
   let request = parse_head sock head in
   let rec iter reqs =
     match reqs with
@@ -874,7 +879,8 @@ let request_handler config sock nread =
   let b = TcpBufferedSocket.buf sock in
   let end_pos = b.pos + b.len in
   let new_pos = end_pos - nread in
-  let new_pos = max 0 (new_pos - 1) in
+  (* the end of the header has up to three characters: "\n\r\n" *)
+  let new_pos = max b.pos (new_pos - 2) in
 (*  lprintf "received [%s]\n" (String.escaped
       (String.sub b.buf new_pos nread)); - log commented out *)
   let rec iter i =
@@ -935,6 +941,9 @@ let handler config t event =
         TcpBufferedSocket.prevent_close sock;
         TcpBufferedSocket.set_reader sock (request_handler config);
         TcpBufferedSocket.set_closer sock request_closer;
+        TcpBufferedSocket.set_handler sock (BASIC_EVENT LTIMEOUT)
+          (fun _ -> TcpBufferedSocket.close sock Closed_for_lifetime);
+        TcpBufferedSocket.set_lifetime sock request_timeout;
         TcpBufferedSocket.set_handler sock TcpBufferedSocket.BUFFER_OVERFLOW
           (fun _ -> TcpBufferedSocket.close sock Closed_for_overflow;
          lprintf_nl "BUFFER OVERFLOW" );  ()
@@ -950,8 +959,7 @@ let handler config t event =
             config.port
         in
         TcpBufferedSocket.write_string sock (Printf.sprintf "%s\n%s" s1 s2);
-        shutdown sock Closed_connect_failed;
-        Unix.close s
+        shutdown sock Closed_connect_failed
       end
   | _ -> ()
 

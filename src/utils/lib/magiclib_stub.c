@@ -31,6 +31,7 @@
 #define _XOPEN_SOURCE 600
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 /* Outputs an error message and terminates the program. */
 #define DEBUG(...) \
@@ -46,8 +47,16 @@
 static void raise_magic_failure(const char * msg)
 {
   static value * exn = NULL;
-  if (exn == NULL) exn = caml_named_value("Magiclib.Failure");
+  if (exn == NULL) exn = (value *) caml_named_value("Magiclib.Failure");
   raise_with_string(*exn, (char *) msg);
+}
+
+/* [s] was allocated with malloc: free it, an exception does not come back */
+static value copy_and_free(char * s)
+{
+  value v = caml_copy_string(s);
+  free(s);
+  return v;
 }
 
 /* [fname] is the function name. */
@@ -63,7 +72,11 @@ static void raise_on_error(const char* fname, magic_t cookie)
       raise_out_of_memory();
     strcpy(errmsg, fname);
     strcpy(errmsg + flen, err_magic);
-    raise_magic_failure(errmsg);
+    {
+      static value * exn = NULL;
+      if (exn == NULL) exn = (value *) caml_named_value("Magiclib.Failure");
+      caml_raise_with_arg(*exn, copy_and_free(errmsg));
+    }
   }
   else {
     int len = 80;  /* Initial buffer length */
@@ -83,7 +96,7 @@ static void raise_on_error(const char* fname, magic_t cookie)
 #else
       strcat (errmsg, strerror(err));        
 #endif
-    raise_sys_error(copy_string(errmsg));
+    raise_sys_error(copy_and_free(errmsg));
   }
 }
 
@@ -155,7 +168,7 @@ CAMLprim value ocaml_magic_open(value flags)
 #else
       strcat (errmsg, strerror(errno));
 #endif
-      raise_sys_error(copy_string(errmsg));
+      raise_sys_error(copy_and_free(errmsg));
     }
   }
   CAMLreturn(c);

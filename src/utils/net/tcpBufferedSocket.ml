@@ -24,6 +24,9 @@ open BasicSocket
 
 let latencies = Hashtbl.create 2131
 
+(* one entry per address: without a limit it would grow for ever *)
+let max_latencies = 10000
+
 let max_opened_connections = ref (fun () -> 20)
 let max_connections_per_second = ref (fun () -> 50)
 
@@ -291,6 +294,7 @@ lprintf "add_connect_latency %s -> %d (%f)\n"
       incr samples;
       if !latency > delay then latency := delay
     with _ ->
+        if Hashtbl.length latencies >= max_latencies then Hashtbl.reset latencies;
         Hashtbl.add latencies ip (ref delay, ref 1)
 
 let forecast_bytes t nbytes =
@@ -397,62 +401,6 @@ let buf_size  t =
 
 (*************************************************************************)
 (*                                                                       *)
-(*                         buf_add                                       *)
-(*                                                                       *)
-(*************************************************************************)
-
-let buf_add t b s pos1 len =
-  let curpos = b.pos + b.len in
-  let max_len =
-    if Bytes.length b.buf = 0 then
-      begin
-        b.buf <- new_string ();
-        min_buffer_read
-      end else
-      Bytes.length b.buf in
-  if max_len - curpos < len then (* resize before blit *)
-    if b.len + len < max_len then (* just move to 0 *)
-      begin
-        Bytes.blit b.buf b.pos b.buf 0 b.len;
-        Bytes.blit s pos1 b.buf b.len len;
-        b.len <- b.len + len;
-        b.pos <- 0;
-      end
-    else
-    if b.len + len > b.max_buf_size then begin
-        lprintf "[TCP_BS]: BUFFER OVERFLOW %d+%d> %d " b.len len b.max_buf_size ;
-
-        lprintf "MESSAGE: [";
-        for i = pos1 to pos1 + (min len 20) - 1 do
-          lprintf "(%d)" (int_of_char (Bytes.get s i));
-        done;
-        if len > 20 then lprintf "...";
-        lprintf "]\n";
-
-        t.event_handler t BUFFER_OVERFLOW;
-(* TODO: why do we have this ??? in case of BUFFER_OVERFLOW, just close the
-  socket !!! *)
-      end
-    else
-    let new_len = min (max (2 * max_len) (b.len + len)) b.max_buf_size  in
-(*    if t.monitored then
-      (lprintf "Allocate new for %d\n" len; ); *)
-    let new_buf = String.create new_len in
-    Bytes.blit b.buf b.pos new_buf 0 b.len;
-    Bytes.blit s pos1 new_buf b.len len;
-    b.len <- b.len + len;
-    b.pos <- 0;
-    if max_len = min_buffer_read then delete_string b.buf;
-(*    if t.monitored then
-      (lprintf "new buffer allocated\n"; ); *)
-    b.buf <- new_buf
-  else begin
-      Bytes.blit s pos1 b.buf curpos len;
-      b.len <- b.len + len
-    end
-
-(*************************************************************************)
-(*                                                                       *)
 (*                         Sockets management                            *)
 (*                                                                       *)
 (*************************************************************************)
@@ -526,6 +474,62 @@ end;
   (try close t s with  e ->
         lprintf "exception %s in shutdown\n" (Printexc2.to_string e);
   )
+
+(*************************************************************************)
+(*                                                                       *)
+(*                         buf_add                                       *)
+(*                                                                       *)
+(*************************************************************************)
+
+let buf_add t b s pos1 len =
+  let curpos = b.pos + b.len in
+  let max_len =
+    if Bytes.length b.buf = 0 then
+      begin
+        b.buf <- new_string ();
+        min_buffer_read
+      end else
+      Bytes.length b.buf in
+  if max_len - curpos < len then (* resize before blit *)
+    if b.len + len < max_len then (* just move to 0 *)
+      begin
+        Bytes.blit b.buf b.pos b.buf 0 b.len;
+        Bytes.blit s pos1 b.buf b.len len;
+        b.len <- b.len + len;
+        b.pos <- 0;
+      end
+    else
+    if b.len + len > b.max_buf_size then begin
+        lprintf "[TCP_BS]: BUFFER OVERFLOW %d+%d> %d " b.len len b.max_buf_size ;
+
+        lprintf "MESSAGE: [";
+        for i = pos1 to pos1 + (min len 20) - 1 do
+          lprintf "(%d)" (int_of_char (Bytes.get s i));
+        done;
+        if len > 20 then lprintf "...";
+        lprintf "]\n";
+
+        t.event_handler t BUFFER_OVERFLOW;
+        (* part of the data is lost: what follows can't be understood *)
+        close t Closed_for_overflow
+      end
+    else
+    let new_len = min (max (2 * max_len) (b.len + len)) b.max_buf_size  in
+(*    if t.monitored then
+      (lprintf "Allocate new for %d\n" len; ); *)
+    let new_buf = String.create new_len in
+    Bytes.blit b.buf b.pos new_buf 0 b.len;
+    Bytes.blit s pos1 new_buf b.len len;
+    b.len <- b.len + len;
+    b.pos <- 0;
+    if max_len = min_buffer_read then delete_string b.buf;
+(*    if t.monitored then
+      (lprintf "new buffer allocated\n"; ); *)
+    b.buf <- new_buf
+  else begin
+      Bytes.blit s pos1 b.buf curpos len;
+      b.len <- b.len + len
+    end
 
 (*************************************************************************)
 (*                                                                       *)
@@ -611,7 +615,17 @@ let can_read_handler t sock max_len =
 (*  lprintf "curpos %d/%d\n" curpos b.len; *)
   let buffer, buffer_pos, buffer_len =
     if !copy_read_buffer then
-      big_buffer, 0, big_buffer_len
+      (* only what fits: buf_add closes the socket if there is more *)
+      let room = b.max_buf_size - b.len in
+      if room <= 0 then
+        (
+          t.event_handler t BUFFER_OVERFLOW;
+          lprintf "[OVERFLOW] in %s" (info sock);
+          close t Closed_for_overflow;
+          raise exn_exit
+        )
+      else
+      big_buffer, 0, min big_buffer_len room
     else
     let can_write_in_buffer =
       if Bytes.length b.buf = 0 then
@@ -687,7 +701,10 @@ let can_read_handler t sock max_len =
 
 
     if !copy_read_buffer then
-        buf_add t b big_buffer 0 nread
+        begin
+          buf_add t b big_buffer 0 nread;
+          if t.closing then raise exn_exit
+        end
     else
       b.len <- b.len + nread;
 (*    lprintf " %d\n" nread; *)
@@ -1326,6 +1343,7 @@ let connect token name host port handler =
   try
 (*    lprintf "CONNECT %s:%d\n" (Unix.string_of_inet_addr host) port; *)
     let s = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
+    let t, ip, use_proxy = try
     if !bind_address <> Unix.inet_addr_any then
       Unix.bind s (Unix.ADDR_INET (!bind_address, 0));
     let proxy_ip, proxy_port, proxy_auth =
@@ -1356,7 +1374,8 @@ let connect token name host port handler =
         Printf.bprintf buf "\n";
         ignore (MlUnix.write s (Buffer.to_bytes buf) 0 (Buffer.length buf))
       end;
-    let t = create token name s handler in
+    create token name s handler, ip, use_proxy
+    with e -> (try Unix.close s with _ -> ()); raise e in
 
     if !verbose_bandwidth > 1 then
       lprintf_nl "[BW2 %6d] connect on %s:%d" (last_time ()) t.name (sock_num t.sock_out);
@@ -1596,7 +1615,8 @@ lprintf "[%s]\n" (String.escaped (String.sub b.buf b.pos b.len));
 *)
       buf_add sock rbuf compression_buffer 0 used_out;
       buf_used b used_in;
-      if used_in > 0 || used_out > 0 then
+      (* buf_add closes the socket if there is too much data *)
+      if (used_in > 0 || used_out > 0) && not sock.closing then
         iter_inflate zs sock b rbuf
     end
 

@@ -121,7 +121,12 @@ let uncompress ?(header = true) refill flush =
     let (finished, _, used_out) =
        inflate zs inbuf 0 dummy_byte outbuf 0 buffer_size Z_SYNC_FLUSH in
     flush outbuf used_out;
-    if not finished then uncompr_finish false
+    if not finished then begin
+      (* truncated data: inflate has nothing more to give *)
+      if used_out = 0 && not first_finish then
+        raise (Error("Zlib.uncompress", "truncated data"));
+      uncompr_finish false
+    end
   in
-    uncompr 0 0;
+    (try uncompr 0 0 with e -> inflate_end zs; raise e);
     inflate_end zs

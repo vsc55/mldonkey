@@ -116,6 +116,7 @@ struct gnutella_qrp_patch {
       }
     
     let patches = ref ""
+    let max_patches = 1024 * 1024
     
     let print buf t = 
       Printf.bprintf buf "QRT PATCH:\n";
@@ -124,13 +125,14 @@ struct gnutella_qrp_patch {
       Printf.bprintf buf "  entry bits: %d\n" t.entry_bits;
       Printf.bprintf buf "  table: ";
       if t.seq_no = 1 then patches := t.table
-      else patches := !patches ^ t.table;
+      else if String.length !patches < max_patches then
+        patches := !patches ^ t.table;
       if t.seq_no = t.seq_size then begin
           try
             if t.compressor < 2 then
               let table = 
                 if t.compressor = 1 then
-                  Zlib2.uncompress_string2 !patches
+                  Zlib2.uncompress_string2 ~max_size:max_patches !patches
                 else
                   !patches
               in

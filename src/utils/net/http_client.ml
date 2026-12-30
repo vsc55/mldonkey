@@ -91,8 +91,29 @@ let basic_request = {
     req_max_size = 256 * 1024 * 1024;
   }
 
+(* A URL can come from a torrent, a feed or a redirection, and each part of it
+   goes in a line of the request: with an end of line or a space in it, it
+   would be another header or another request. *)
+let is_unsafe_char c = c <= ' ' || c = '\127'
+
+let escape_path s =
+  let res = Buffer.create (String.length s) in
+  String.iter (fun c ->
+      if is_unsafe_char c then Printf.bprintf res "%%%02X" (Char.code c)
+      else Buffer.add_char res c) s;
+  Buffer.contents res
+
+let check_host s =
+  String.iter (fun c ->
+      if is_unsafe_char c then failwith "Invalid character in host name") s;
+  s
+
+let clean_header s =
+  String.map (fun c -> if c = '\r' || c = '\n' then ' ' else c) s
+
 let make_full_request r =
   let url = r.req_url in
+  ignore (check_host url.server);
   let args = url.args in
   let res = Buffer.create 80 in
   let is_real_post = r.req_request = POST && args <> [] in
@@ -107,14 +128,14 @@ let make_full_request r =
       else url.short_file
     in
   (* I get a lot more bittorrent urls with this line: *)
-  let url = (Str.global_replace (Str.regexp " ") "%20" url) in
+  let url = escape_path url in
     let url = if is_real_post then url else
         Url.put_args url args
     in
     url);
   Printf.bprintf res " HTTP/1.0\r\nHost: %s%s\r\n" url.server (if url.port != 80 then Printf.sprintf ":%d" url.port else "");
   List.iter (fun (a,b) ->
-      Printf.bprintf res "%s: %s\r\n" a b
+      Printf.bprintf res "%s: %s\r\n" (clean_header a) (clean_header b)
   ) r.req_headers;
   Printf.bprintf res "Accept-Encoding: gzip\r\n";
   Printf.bprintf res "User-Agent: %s\r\n" r.req_user_agent;
@@ -122,11 +143,11 @@ let make_full_request r =
   Printf.bprintf res "Connection: close\r\n";
   begin match r.req_referer with 
   | None -> ()
-  | Some url -> Printf.bprintf res "Referer: %s\r\n" (Url.to_string_no_args url)
+  | Some url -> Printf.bprintf res "Referer: %s\r\n" (escape_path (Url.to_string_no_args url))
   end;
   begin match r.req_proxy with
   | Some (_,_,Some (login,password)) ->
-      Printf.bprintf res "Proxy-Authorization: Basic %s\n" (Base64.encode (login ^ ":" ^ password))
+      Printf.bprintf res "Proxy-Authorization: Basic %s\r\n" (Base64.encode (login ^ ":" ^ password))
   | _ -> ()
   end;
   if url.user <> "" then begin
@@ -193,7 +214,8 @@ let read_header header_handler sock nread =
   let b = TcpBufferedSocket.buf sock in
   let end_pos = b.pos + b.len in
   let new_pos = end_pos - nread in
-  let new_pos = max 0 (new_pos - 1) in
+  (* the end of the header has up to three characters: "\n\r\n" *)
+  let new_pos = max b.pos (new_pos - 2) in
   (*
   lprintf "received [%s]" (String.escaped
       (String.sub b.buf new_pos nread));
@@ -231,8 +253,13 @@ let http_reply_handler nr headers_handler sock nread =
 
 let def_ferr = (fun _ -> ())
 
+(* without any data; the connection is included *)
+let request_timeout = 120.
+
 let rec get_page r content_handler f ferr =
   let ok = ref false in
+  (* another request does the job now: the end of this one is not the result *)
+  let replaced = ref false in
   let ferr =
     let err_done = ref false in (* call not more than once *)
     fun c -> if not !err_done then begin err_done := true; ferr c; end 
@@ -259,9 +286,11 @@ let rec get_page r content_handler f ferr =
           (fun sock e -> 
 (*             if !verbose then lprintf_nl "Event %s" (string_of_event e); *)
             match e with (* FIXME content-length check *)
+            | BASIC_EVENT (CLOSED _) when !replaced -> ()
             | BASIC_EVENT (CLOSED (Closed_by_user | Closed_by_peer)) when !ok -> f ()
             | BASIC_EVENT (CLOSED reason) -> ferr (`RST reason)
             | BASIC_EVENT LTIMEOUT -> close sock Closed_for_lifetime
+            | BASIC_EVENT RTIMEOUT -> close sock Closed_for_timeout
             | _ -> ())
         in
 
@@ -271,7 +300,7 @@ let rec get_page r content_handler f ferr =
         TcpBufferedSocket.write_string sock request;
         TcpBufferedSocket.set_reader sock (http_reply_handler nread
             (default_headers_handler url level));
-        set_rtimeout sock 5.;
+        set_rtimeout sock request_timeout;
         set_lifetime sock r.req_max_total_time;
     )
     (fun () -> ferr `DNS);
@@ -344,7 +373,9 @@ let rec get_page r content_handler f ferr =
               req_headers = headers;
               req_retry = retrynum+1 
             } in
-            get_page r content_handler f ferr
+            get_page r content_handler f ferr;
+            replaced := true;
+            close sock Closed_by_user
             
             with e ->
                 lprintf_nl "error understanding redirect response %d" ans_code;
@@ -363,7 +394,9 @@ let rec get_page r content_handler f ferr =
           r with
           req_request = GET;
         } in
-        get_page r2 content_handler f ferr
+        get_page r2 content_handler f ferr;
+        replaced := true;
+        close sock Closed_by_user
 
     | 404 ->
         lprintf_nl "404: Not found for: %s" (Url.to_string_no_args r.req_url);
@@ -382,7 +415,11 @@ let rec get_page r content_handler f ferr =
           let r = { r with 
             req_retry = retrynum+1 
           } in
-          add_timer (float(seconds)) (fun t -> get_page r content_handler f ferr)
+          add_timer (float(seconds)) (fun t ->
+            try get_page r content_handler f ferr
+            with e -> ferr (`HTTP ans_code); raise e);
+          replaced := true;
+          close sock Closed_by_user
     end
         else begin
           lprintf_nl "more than %d retries, aborting." r.req_max_retry;

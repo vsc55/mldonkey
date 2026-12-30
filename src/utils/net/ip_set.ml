@@ -400,37 +400,26 @@ let load filename =
   if Sys.file_exists filename then
     let last_ext = String.lowercase (Filename2.last_extension filename) in
     if last_ext = ".zip" then
-      let filenames_list =
-        Unix2.tryopen_read_zip filename (fun ic ->
-          try
-            List.map (fun e -> e.Zip.filename) (Zip.entries ic)
-          with _ -> []) in
       (try
         Unix2.tryopen_read_zip filename (fun ic ->
-          try
-            let rec find_in_zip l =
-              match l with
-                | [] -> raise Not_found
-                | h :: q ->
-                    try
-                      let file = Zip.find_entry ic h in
-                      lprintf_nl (_b "%s found in zip file") h;
-                      ignore(Misc.archive_extract filename "zip");
-                      let bl = load_merge bl_empty file.Zip.filename true in
-                      if bl_length bl = 0 then
-                        raise Not_found
-                      else
-                        bl
-                    with Not_found ->
-                      find_in_zip q in
-            find_in_zip filenames_list
-          with e ->
-            lprintf_nl "Exception %s while extracting %s from %s"
-              (Printexc2.to_string e) 
-              (String.concat "/" filenames_list)
-              filename;
-            lprintf_nl "One of the mentioned files has to be a valid IP blocklist";
-            bl_empty)
+          (* the first files are enough: each one is extracted and parsed *)
+          let entries = List.filter (fun e -> not e.Zip.is_directory) (Zip.entries ic) in
+          let rec find_in_zip n = function
+            | e :: q when n > 0 ->
+                let bl =
+                  try
+                    lprintf_nl (_b "%s found in zip file") (String.escaped e.Zip.filename);
+                    load_merge bl_empty (Misc.zip_extract_entry ic e) true
+                  with exn ->
+                    lprintf_nl "Exception %s while extracting %s from %s"
+                      (Printexc2.to_string exn)
+                      (String.escaped e.Zip.filename) filename;
+                    bl_empty in
+                if bl_length bl = 0 then find_in_zip (n - 1) q else bl
+            | _ ->
+                lprintf_nl "no valid IP blocklist found in %s" filename;
+                bl_empty in
+          find_in_zip 10 entries)
       with e ->
         lprintf_nl "Exception %s while opening %s"
           (Printexc2.to_string e)

@@ -124,7 +124,8 @@ let server_msg_handler sock s addr t =
         else begin
             List.iter (fun file ->
                 List.iter (fun ss ->
-                    Fifo.put s.server_searches ss) file.file_searches
+                    if not (Fifo.mem s.server_searches ss) then
+                      Fifo.put s.server_searches ss) file.file_searches
             ) !current_files;
           end
 
@@ -154,7 +155,8 @@ the FasttrackSupernode module, and get rid of it. *)
         else begin
             List.iter (fun file ->
                 List.iter (fun ss ->
-                    Fifo.put s.server_searches ss) file.file_searches
+                    if not (Fifo.mem s.server_searches ss) then
+                      Fifo.put s.server_searches ss) file.file_searches
             ) !current_files;
           end
 

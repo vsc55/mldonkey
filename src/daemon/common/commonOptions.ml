@@ -1855,7 +1855,7 @@ let _ =
         Sys.remove !!log_file;
               lprintf_nl (_b "Logfile %s reset: bigger than %d MB") !!log_file !!log_file_size
       end;
-          let oc = open_out_gen [Open_creat; Open_wronly; Open_append] 0o644 !!log_file in
+          let oc = open_out_gen [Open_creat; Open_wronly; Open_append] 0o640 !!log_file in
           lprintf_to_file := true;
           if Autoconf.system = "cygwin" then lprintf "%s" win_message;
           lprintf_nl (_b "Logging in %s") ( Filename.concat file_basedir !!log_file);

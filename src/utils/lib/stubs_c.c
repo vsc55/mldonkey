@@ -460,58 +460,32 @@ value ml_strstr(value s_v, value sub_v)
 *******************************************************************/
 
 
+/* "a.b.c.d", with spaces around it. Anything else raises Not_found: a name
+   such as "10.0.0.1.example.com" is not an address, and numbers above 255
+   would change the other ones. The string is not modified. */
 value ml_ints_of_string(value s_v)
 {
-  char *s = String_val(s_v);
-  uint a1,a2,a3,a4;
+  const char *curs = String_val(s_v);
+  int a[4];
+  int i;
   value res;
-  char *curs = s;
-  char *first;
-  char c;
 
   while(*curs == ' ') curs++;
-  first = curs;
-  while(isdigit(*curs)) curs++;
-  if(*curs != '.' || curs == first || curs - first > 3) goto error;
-  *curs = 0;
-  a1 = atoi(first);
-  *curs++ = '.';
+  for(i = 0; i < 4; i++){
+    int digits = 0;
+    if(i > 0 && *curs++ != '.') raise_not_found();
+    a[i] = 0;
+    while(*curs >= '0' && *curs <= '9' && digits < 4){
+      a[i] = a[i] * 10 + (*curs++ - '0');
+      digits++;
+    }
+    if(digits == 0 || digits > 3 || a[i] > 255) raise_not_found();
+  }
+  while(*curs == ' ' || *curs == '\t' || *curs == '\r' || *curs == '\n') curs++;
+  if(curs != String_val(s_v) + caml_string_length(s_v)) raise_not_found();
 
-  first = curs;
-  while(isdigit(*curs)) curs++;
-  if(*curs != '.' || curs == first || curs - first > 3) goto error;
-  *curs = 0;
-  a2 = atoi(first);
-  *curs++ = '.';
-
-  first = curs;
-  while(isdigit(*curs)) curs++;
-  if(*curs != '.' || curs == first || curs - first > 3) goto error;
-  *curs = 0;
-  a3 = atoi(first);
-  *curs++ = '.';
-
-  first = curs;
-  while(isdigit(*curs)) curs++;
-  if(curs == first || curs - first > 3) goto error;
-  c = *curs;  *curs = 0;
-  a4 = atoi(first);
-  *curs++ = c;
-
-/*   sscanf(s, "%d.%d.%d.%d", &a1, &a2, &a3, &a4); */
-  goto ok;
-
-  error:
-/*   printf("Error while parsing[%s]\n",s); */
-  raise_not_found();
-/*  a1 = a2 = a3 = a4 = 0; */
-
-  ok:
   res = alloc(4,0);
-  Field(res, 0) = Val_int(a1);
-  Field(res, 1) = Val_int(a2);
-  Field(res, 2) = Val_int(a3);
-  Field(res, 3) = Val_int(a4);
+  for(i = 0; i < 4; i++) Field(res, i) = Val_int(a[i]);
   return res;
 }
 
@@ -538,7 +512,7 @@ value HASH_NAME##_unsafe64_fd (value digest_v, value fd_v, value pos_v, value le
   HASH_INIT (&context); \
   os_lseek(fd, pos, SEEK_SET); \
  \
-  while (len!=0){ \
+  while (len>0){ \
     size_t max_nread = HASH_BUFFER_LEN > len ? len : HASH_BUFFER_LEN; \
  \
     nread = os_read (fd, hash_buffer, max_nread); \
@@ -658,6 +632,7 @@ value tigertree_unsafe64_fd (value digest_v, value fd_v, value pos_v, value len_
   unsigned char *digest = String_val(digest_v);
 /*  int nread; */
 
+  if (len < 0) invalid_argument("tigertree_unsafe64_fd");
   os_lseek(fd, pos, SEEK_SET);
 
   tiger_tree_fd(fd, len, 0, tiger_block_size(len), digest);
@@ -795,14 +770,21 @@ static char volatile job_hostname[JOB_HOSTNAME_SIZE];
 static int volatile job_result = 0;
 
 static pthread_t pthread;
-static pthread_cond_t cond;
-static pthread_mutex_t mutex;
+static pthread_cond_t cond = PTHREAD_COND_INITIALIZER;
+static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 
 value ml_ip_job_done(value job_v)
 {
   CAMLparam1(job_v);
+  int done;
 
-  if(ip_job_done){
+  /* The thread keeps the mutex while it works: don't wait for it. Taking the
+     mutex makes sure that the results written before ip_job_done are seen. */
+  if(pthread_mutex_trylock(&mutex)) CAMLreturn(Val_false);
+  done = ip_job_done;
+  pthread_mutex_unlock(&mutex);
+
+  if(done){
     if(job_result){ 
       Store_field(job_v, 1, addr_list_of_job());
       Store_field(job_v, 2, Val_false);
@@ -871,9 +853,6 @@ value ml_ip_job_start(value job_v)
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-
-    pthread_cond_init(&cond, NULL);
-    pthread_mutex_init(&mutex, NULL);
 
     thread_started = 1;
     retcode = pthread_create(&pthread, &attr, dns_thread, NULL);

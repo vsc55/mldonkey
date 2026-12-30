@@ -119,6 +119,9 @@ let default_comment = define_option bittorrent_section ["default_comment"]
     string_option ""
 
 
+(* Peers of each torrent; the ones that don't ask for one hour are removed *)
+let max_tracker_peers = 2000
+
 let int64_of_string v =
   try
     Int64.of_string v
@@ -195,6 +198,7 @@ let reply_has_tracker r info_hash peer_id peer_ip peer_port peer_key peer_left p
 
   if !verbose_msg_servers then
     lprintf_nl "Tracker contacted for [%s]" (Sha1.to_hexa info_hash);
+  if peer_port <= 0 || peer_port > 0xffff then failwith "Invalid port";
   let tracker = try
       Hashtbl.find tracked_files info_hash
     with Not_found ->
@@ -207,19 +211,17 @@ let reply_has_tracker r info_hash peer_id peer_ip peer_port peer_key peer_left p
   in
 
   let peer =
-    try
-      let peer =
-        Hashtbl.find tracker.tracker_table peer_id
-      in
-      if !!tracker_use_key && peer.peer_ip != peer_ip && peer.peer_key != peer_key then
+    match (try Some (Hashtbl.find tracker.tracker_table peer_id) with Not_found -> None) with
+    | Some peer ->
+      if !!tracker_use_key && peer.peer_ip <> peer_ip && peer.peer_key <> peer_key then
         failwith "Invalid key";
-      if (not !!tracker_use_key || (peer.peer_key = peer_key && peer.peer_ip != peer_ip)) then
-        peer.peer_ip <- peer_ip;
-      if peer.peer_port != peer_port then
-        peer.peer_port <- peer_port;
+      peer.peer_ip <- peer_ip;
+      peer.peer_port <- peer_port;
       peer.peer_active <- last_time ();
       peer
-    with _ ->
+    | None ->
+        if Hashtbl.length tracker.tracker_table >= max_tracker_peers then
+          failwith "Too many peers";
         let peer =
           {
             peer_id = peer_id;
@@ -324,6 +326,10 @@ let reply_has_tracker r info_hash peer_id peer_ip peer_port peer_key peer_left p
 
   r.reply_content <- message
 
+let hash_of_arg s =
+  if String.length s <> Sha1.length then failwith "Invalid hash";
+  Sha1.direct_of_string s
+
 let http_handler t r =
   try
     add_reply_header r "Server" (Printf.sprintf "MLdonkey/%s" Autoconf.current_version);
@@ -349,8 +355,8 @@ let http_handler t r =
         let localip = ref Ip.null in
         List.iter (fun (name, arg) ->
             match name with
-            | "info_hash" -> info_hash := Sha1.direct_of_string arg
-            | "peer_id" -> peer_id := Sha1.direct_of_string arg
+            | "info_hash" -> info_hash := hash_of_arg arg
+            | "peer_id" -> peer_id := hash_of_arg arg
             | "ip" -> ip := (Ip.of_string arg)
             | "port" -> port := int_of_string arg
             | "uploaded" -> uploaded := int64_of_string arg
@@ -386,8 +392,6 @@ let http_handler t r =
             lprintf_nl "    uploaded: %d" (Int64.to_int !uploaded)
           end;
         (* Check hash then send reply *)
-        (try
-        let message_errors =
           if ((List.length args) = 0) then
             failwith "[BT] Empty request"
           else if ((List.length args) < 4) then
@@ -396,15 +400,12 @@ let http_handler t r =
             failwith "[BT] Invalid info_hash"
           else if !peer_id = Sha1.null then
             failwith "[BT] Invalid peer_id"
-          else if !port = 0 then
+          else if !port <= 0 || !port > 0xffff then
             failwith "[BT] Invalid port"
           else if !!tracker_use_key && !key = "" then
             failwith "[BT] Invalid client key"
-          else ()
-        in
-        match message_errors with _ ->
+          else
               reply_has_tracker r !info_hash !peer_id !ip !port !key (Int64.to_int !left) !event !numwant !no_peer_id
-        with e -> ())
 
     | "scrape" ->
         let files_tracked = ref [] in
@@ -490,7 +491,7 @@ in sub-directories in former versions. *)
       | _ ->
           let message =
             Dictionary [
-              "failure reason", String (Printexc2.to_string e);
+              "failure reason", String (match e with Failure s -> s | e -> Printexc2.to_string e);
             ]
           in
           let m = Bencode.encode message in

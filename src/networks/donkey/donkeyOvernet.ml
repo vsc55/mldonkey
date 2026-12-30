@@ -958,6 +958,9 @@ let get_any_peers  nb =
   iter 0;
   !list
 
+(* Peers in a search reply: we ask for 10 at most *)
+let max_reply_peers = 20
+
 let add_search_peer s p =
   if p.peer_ip <> Ip.localhost && is_overnet_ip p.peer_ip p.peer_country_code && 
      p.peer_port <> 0 && p.peer_created <> 0 then begin
@@ -1150,16 +1153,22 @@ let udp_client_handler t p =
 
   | OvernetSearchReply (md4, peers) ->
 
-      let peers = List2.tail_map new_peer peers in
+      let searches = List.filter (fun s ->
+        s.search_md4 = md4
+        && KnownPeers.mem s.search_asked_peers sender
+        && not (KnownPeers.mem s.search_ok_peers sender)) !overnet_searches in
+      (* only what we asked for: 10 nodes at most *)
+      let peers = if searches = [] then [] else
+        List2.tail_map new_peer (fst (List2.cut max_reply_peers peers)) in
       List.iter (fun s ->
-          if s.search_md4 = md4 then begin
+          begin
               List.iter (add_search_peer s) peers;
               KnownPeers.add s.search_ok_peers sender;
               s.search_last_recv <- last_time ();
               (* Now ask the next best peer *)
               overnet_search_iter s 128 1;
             end
-      ) !overnet_searches;
+      ) searches;
 
   | OvernetUnknown (opcode, s) ->
       if !verbose_unknown_messages then
