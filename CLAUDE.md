@@ -33,7 +33,7 @@ mkdir -p /tmp/mld-tests
 make tests && MLDONKEY_DIR=/tmp/mld-tests ./tests    # without MLDONKEY_DIR it creates ~/.mldonkey
 ```
 
-- It needs Direct Connect enabled (the default), because it uses `DcGlobals` and `DcProtocol`.
+- It needs the networks that are enabled by default: it uses modules of BitTorrent, Direct Connect, eDonkey and FastTrack.
 - Failures are only printed as `Test ... failed: ...`; the exit status is still 0, so read the output.
 - There is no way to select a single test: comment out calls in the final `let () =` block.
 

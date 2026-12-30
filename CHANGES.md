@@ -16,6 +16,11 @@ Changes that may need your attention
 * the web interface asks for a confirmation when a request that changes something doesn't say which page it comes from: scripts must send a Referer header (`curl -e http://127.0.0.1:4080/ ...`), or set `http_check_origin` to false
 * the web interface only answers to IP addresses, localhost and the name of the computer: add any other name to `http_allowed_hosts`
 * `shell://` URLs in web_infos and RSS feeds are disabled: set `allow_shell_urls` in downloads.ini, while the core is stopped, to use them
+* adding and removing friends, the calendar (`vcal`) and the web_infos (`vwi`) are only for admins
+* the parser of IP addresses is strict: numbers up to 255, nothing after the address, masks up to 32 bits. Check `allowed_ips` if you changed it
+* the .ini files are only readable by the user that runs the core
+* torrents with wrong sizes are refused, and a blocklist that can't be loaded doesn't remove the current one
+* every line of the messages of an eDonkey server starts with "| "
 * after 5 failed logins of a user from an IP address, its next logins from there are refused for a while, see `login_max_delay`
 
 Security
@@ -33,13 +38,27 @@ Security
 * mails: file names and addresses can't add SMTP commands
 * web interface: escape the text that comes from the network (XSS), refuse requests made by other sites (CSRF, DNS rebinding, clickjacking)
 * check the user's permissions in all the commands and GUI messages about downloads
-* fix possible crashes in the hasher thread, asynchronous DNS, select/poll, bzip2 and FastTrack stubs
+* fix possible crashes in the hasher thread, asynchronous DNS, select/poll, bzip2, SecureUserIdent, UPnP and FastTrack stubs
+* archives (blocklists, GeoIP, server.met): extract only the wanted file, with a limit for its size
+* users: don't show the options, searches and downloads of the others, don't write passwords in the log, `run_as_user` leaves the groups of root
+* time limits for the connections that don't send anything, before the login too
+* BitTorrent, DHT and tracker: check sizes and addresses, limit the peers, the stored torrents and the waiting requests
+* eDonkey: a client can't use the identity of several others, limits for nested searches, compressed messages, chat and captchas
+* Direct Connect, Gnutella, Gnutella2, FastTrack: don't connect to addresses of this host, limits for the messages and for the incoming connections
+* Gnutella2: don't answer queries received over UDP, they can have a false address
+* Gnutella: check the tigertree sent by a client
 
 Other changes
 
 * GUI protocol 42: tell how many seconds are left when a login is refused
 * GUI protocol 43: tell the GUI which request was refused, and why
 * tell the users why a request was refused, with the name of the download
+* tell the user why a finished download could not be saved, `commit` says how many were
+* eDonkey: verify and finish the files whose size is a multiple of 9728000 bytes
+* Direct Connect: fix the hash of shared files whose size is a multiple of 1 MB (remove them from shared_files_dc.ini, while the core is stopped, to compute it again)
+* Gnutella: fix downloads from clients behind a firewall, and clients that never connected again
+* BitTorrent: try again with other peers when the torrent of a magnet link is wrong
+* a disk error in a download doesn't stop the core
 * when a GUI saves several options and one is wrong, save the other ones
 * fix crash at startup when the limit of open files is huge
 * fix crash caused by threads unknown to the OCaml runtime (Luca Carlon)
