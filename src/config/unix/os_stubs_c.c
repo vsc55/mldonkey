@@ -71,16 +71,22 @@ void os_ftruncate(OS_FD fd, OFF_T len, /* bool */ int sparse)
   
   cursize = os_getfdsize(fd);
 #ifdef HAVE_POSIX_FALLOCATE 
-  if (!sparse)
-    if (posix_fallocate(fd,cursize,len-cursize) == 0)
-      return;
+  if (!sparse && cursize < len) {
+    int err = posix_fallocate(fd,cursize,len-cursize);
+    if (err == 0) return;
+    /* other errors: the file system can't do it, continue without it */
+    if (err == ENOSPC || err == EFBIG || err == EDQUOT)
+      unix_error(err, "os_ftruncate", Nothing);
+  }
 #endif
   if(cursize < len){
-    int zero = 0;
+    char zero = 0;
+    ssize_t written;
     OFF_T result = lseek(fd, len-1, SEEK_SET);
     if(result < 0) unix_error(errno, "os_ftruncate", Nothing);
 
-    write(fd, &zero, 1);
+    written = write(fd, &zero, 1);
+    if(written != 1) unix_error(written < 0 ? errno : ENOSPC, "os_ftruncate", Nothing);
   } else
     if((cursize != len) && (ftruncate(fd, len) < 0)) {
       fprintf(stderr, "ftruncate(%d,%Ld)\n", fd, len);
