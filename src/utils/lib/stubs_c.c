@@ -101,6 +101,23 @@ static value* pfds = NULL;
 static struct pollfd* ufds = NULL;
 static int ufds_size = 0;
 
+/* Grow the tables on demand: sizing them from the file descriptor limit
+   needs gigabytes when that limit is huge (e.g. 2^30 in some containers). */
+static void grow_poll_tables(void)
+{
+  int new_size = ufds_size ? ufds_size * 2 : 64;
+  struct pollfd* new_ufds;
+  value* new_pfds;
+
+  new_ufds = (struct pollfd*) realloc (ufds, sizeof(struct pollfd) * new_size);
+  if (new_ufds == NULL) caml_raise_out_of_memory();
+  ufds = new_ufds;
+  new_pfds = (value*) realloc (pfds, sizeof(value) * new_size);
+  if (new_pfds == NULL) caml_raise_out_of_memory();
+  pfds = new_pfds;
+  ufds_size = new_size;
+}
+
 value try_poll(value fdlist, value timeout) /* ML */
 {
   int tm = (int)(1e3 * (double)Double_val(timeout));
@@ -113,13 +130,6 @@ value try_poll(value fdlist, value timeout) /* ML */
   int must_write;
   int pos;
   
-  if(ufds == NULL){
-    ufds_size = os_getdtablesize();
-    ufds = (struct pollfd*) malloc (sizeof(struct pollfd) * ufds_size);
-    pfds = (value*) malloc (sizeof(value) * ufds_size);
-  }
-  
-  
   for (l = fdlist; l != Val_int(0); l = Field(l, 1)) {
     value v = Field(l,0);
     if(Field(v, FD_TASK_CLOSED) == Val_false){
@@ -131,6 +141,7 @@ value try_poll(value fdlist, value timeout) /* ML */
       Field(v,FD_TASK_FLAGS) = Val_int(0);
       if(must_read || must_write){
         int fd = Socket_val(Field(v,FD_TASK_FD));
+        if (nfds >= ufds_size) grow_poll_tables();
 /*        fprintf(stderr, "FD in POLL added %d\n", fd);  */
         ufds[nfds].fd = fd;
         ufds[nfds].events = (must_read? POLLIN : 0) | (must_write ? POLLOUT:0);
