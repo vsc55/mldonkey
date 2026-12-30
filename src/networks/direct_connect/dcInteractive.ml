@@ -977,8 +977,8 @@ msgWindow.location.reload();
                                 To.from = s.server_last_nick;
                                 To.message = msg } );
                         sent := true;
-                      u.user_messages <- u.user_messages @ [
-                        (int_of_float (current_time ()), s.server_last_nick, PrivateMessage (0, msg))];
+                      add_user_message u
+                        (int_of_float (current_time ()), s.server_last_nick, PrivateMessage (0, msg));
                     end
                 | _ -> () )
               ) u.user_servers

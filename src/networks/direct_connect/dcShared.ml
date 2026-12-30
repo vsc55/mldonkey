@@ -135,6 +135,9 @@ let string_to_che3_to_file str filename =
     if !verbose_unexpected_messages then
       lprintf_nl "Exception (%s) in (string_to_che3_to_file)" (Printexc2.to_string e) )
 
+(* The lists come from the other users: a few KB of bzip2 can be many GB *)
+let max_filelist_size = 256 * 1024 * 1024
+
 (* Open bz2 file and return opened data in buffer *)
 let file_to_bz2_to_buffer filename = 
   let buf = Buffer.create 8192 in
@@ -151,6 +154,7 @@ let file_to_bz2_to_buffer filename =
       if n = 0 then ()
       else begin 
         (*let ss = (String.sub str 0 n) in*)
+        if Buffer.length buf + n > max_filelist_size then failwith "File list too large";
         Buffer.add_string buf (Bytes.sub_string str 0 n);
         (*lprintf_nl "(%s)" ss;*)
         decompress ()
