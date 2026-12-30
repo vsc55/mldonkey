@@ -359,7 +359,8 @@ let commands = [
           Hashtbl.iter (fun _ file ->
               if !verbose then
                 lprintf_nl "COMPARE %d/%d" (file_num file) num;
-              if file_num file = num then begin
+              if file_num file = num &&
+                user2_allow_file_admin (as_file file) o.conn_user.ui_user then begin
                   if !verbose then
                     lprintf_nl "Try HEAD from mirror";
 

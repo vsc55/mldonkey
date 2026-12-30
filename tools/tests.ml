@@ -182,6 +182,127 @@ let test_bad_password_message () =
   test ~s:"BadPassword for old GUIs" (fun () -> assert (encode 41 30 = "\047\000"));
   test ~s:"BadPassword with seconds" (fun () -> assert (encode 42 30 = "\047\000\030\000\000\000"))
 
+let test_permissions () =
+  let open CommonTypes in
+  let open CommonFile in
+  let module U = CommonUserDb in
+  let module C = CommonComplexOptions in
+  let (!!) = Options.(!!) and (=:=) = Options.(=:=) in
+  U.user2_group_add "perm_g" false;
+  let add name default_group =
+    U.user2_user_add name (Md4.Md4.string "x") ~groups:["perm_g"] ~default_group () in
+  add "perm_owner" (Some "perm_g");
+  add "perm_member" (Some "perm_g");
+  U.user2_user_add "perm_other" (Md4.Md4.string "x") ~groups:[] ~default_group:None ();
+  let run_as ui_user args =
+    let o = { conn_output = TEXT; conn_sortvd = NotSorted; conn_filter = (fun _ -> ());
+      conn_buf = Buffer.create 100; conn_user = ui_user;
+      conn_width = 80; conn_height = 0; conn_info = None } in
+    (try
+      DriverCommands.execute_command !CommonNetwork.network_commands o
+        (List.hd args) (List.tl args)
+    with e -> Buffer.add_string o.conn_buf (Printexc2.to_string e));
+    Buffer.contents o.conn_buf in
+  let run user args = run_as (U.find_ui_user user) args in
+  let refused s = String2.contains s "You are not allowed" in
+  let t s expected f =
+    test ~s:("permissions: " ^ s) (fun () ->
+      let r = f () in
+      if r <> expected then failwith (sprintf "got %S, expected %S" r expected)) in
+  let commands = List.map (fun (name, _, _, _) -> name) !CommonNetwork.network_commands in
+  List.iter (fun cmd ->
+    t (cmd ^ " exists") "true" (fun () -> string_of_bool (List.mem cmd commands));
+    t (cmd ^ " is for admins") "true" (fun () ->
+      string_of_bool (refused (run "perm_owner" [cmd; "x"]))))
+    DriverCommands.admin_only_commands;
+  t "admins can use them" "false" (fun () -> string_of_bool (refused (run "admin" ["options"])));
+(* a download of perm_owner, that the users of perm_g can see *)
+  let ops = new_file_ops DcGlobals.network in
+  let calls = ref [] in
+  let called name _ = calls := name :: !calls in
+  ops.op_file_check <- called "check";
+  ops.op_file_debug <- (fun _ -> "debug info");
+(* enough to know that it is printed *)
+  ops.op_file_info <- (fun _ -> failwith "the file");
+  let impl = { (dummy_file_impl ()) with
+    impl_file_ops = ops;
+    impl_file_best_name = "name";
+    impl_file_owner = U.user2_user_find "perm_owner";
+    impl_file_group = Some (U.user2_group_find "perm_g") } in
+  update_file_num impl;
+  let file = as_file impl in
+  let num = string_of_int impl.impl_file_num in
+  let old_files = !!C.files in
+  C.files =:= file :: old_files;
+  let all_users f =
+    String.concat " " (List.map f ["perm_other"; "perm_member"; "perm_owner"; "admin"]) in
+  let count name user args =
+    calls := [];
+    ignore (run user args);
+    string_of_int (List.length (List.filter ((=) name) !calls)) in
+  t "rename" "name name perm_owner admin" (fun () -> all_users (fun user ->
+    ignore (run user ["rename"; num; user]);
+    file_best_name file));
+  t "rename says why" "true" (fun () ->
+    string_of_bool (refused (run "perm_other" ["rename"; num; "x"])));
+  t "priority" "0 0 5 5" (fun () -> all_users (fun user ->
+    ignore (run user ["priority"; "=5"; num]);
+    let p = file_priority file in
+    set_file_priority file 0;
+    string_of_int p));
+  t "verify_chunks" "0 0 1 1" (fun () ->
+    all_users (fun user -> count "check" user ["verify_chunks"; num]));
+  t "verify_chunks all" "0 0 1 1" (fun () ->
+    all_users (fun user -> count "check" user ["verify_chunks"; "all"]));
+  t "preview" "true" (fun () ->
+    string_of_bool (refused (run "perm_other" ["preview"; num])));
+  t "debug_file" "false true true true" (fun () -> all_users (fun user ->
+    string_of_bool (String2.contains (run user ["debug_file"; num]) "debug info")));
+  t "merge" "true true" (fun () -> String.concat " " (List.map (fun user ->
+    string_of_bool (refused (run user ["merge"; num; num]))) ["perm_other"; "perm_member"]));
+  t "set_subfile_prio" "true true" (fun () -> String.concat " " (List.map (fun user ->
+    string_of_bool (refused (run user ["set_subfile_prio"; num; "0"; "0"])))
+    ["perm_other"; "perm_member"]));
+  t "cancel" "false false true true" (fun () -> all_users (fun user ->
+    let r = String2.contains (run user ["cancel"; num]) "the file" in
+    ignore (run user ["confirm"; "no"]);
+    string_of_bool r));
+  t "cancel of another user" "false true" (fun () ->
+    ignore (run "perm_owner" ["cancel"; num]);
+    let shown user = string_of_bool (String2.contains (run user ["confirm"; "what"]) "the file") in
+    let other = shown "admin" in
+    ignore (run "perm_other" ["confirm"; "no"]);
+    let own = shown "perm_owner" in
+    ignore (run "perm_owner" ["confirm"; "no"]);
+    other ^ " " ^ own);
+  C.files =:= old_files;
+  let old_done = !!C.done_files in
+  C.done_files =:= file :: old_done;
+  t "vd of a finished file" "false true true true" (fun () -> all_users (fun user ->
+    string_of_bool (String2.contains (run user ["vd"; num]) "the file")));
+  C.done_files =:= old_done;
+  t "usercommit" "a/b a/b a/b a/b" (fun () ->
+    String.concat " " (List.map (fun dir ->
+      ignore (run "perm_owner" ["usercommit"; "perm_owner"; dir]);
+      U.user2_user_commit_dir "perm_owner") ["a/b"; "../x"; "a/../../x"; "..\\x"]));
+  t "usercommit of another user" "" (fun () ->
+    ignore (run "perm_owner" ["usercommit"; "perm_other"; "a"]);
+    U.user2_user_commit_dir "perm_other");
+  t "useradd of a removed user" "false" (fun () ->
+    U.user2_user_add "perm_gone" (Md4.Md4.string "x") ~groups:[] ~default_group:None ();
+    let gone = U.find_ui_user "perm_gone" in
+    U.user2_user_remove "perm_gone";
+    ignore (run_as gone ["useradd"; "perm_gone"; "x"]);
+    string_of_bool (U.user2_user_exists "perm_gone"));
+  t "torrent from a local file" "true" (fun () ->
+    let name = Filename.temp_file "mldonkey_test" ".torrent" in
+    let r = run "perm_other" ["dllink"; name] in
+    Sys.remove name;
+    string_of_bool (String2.contains r "not allowed"));
+  t "server links" "true" (fun () ->
+    string_of_bool (String2.contains
+      (run "perm_other" ["dllink"; "ed2k://|server|192.0.2.1|4661|/"]) "not allowed"))
+
 let () =
 (*   let _ = Ip.addr_of_string "dchub://83.102.255.226" in *)
 (*   let _ = Url.of_string "/submit?q=dcn+dchub://example.com+411" in *)
@@ -191,6 +312,7 @@ let () =
   test_hmac_md5 ();
   test_http_origin ();
   test_shell_urls ();
+  test_permissions ();
   test_login ();
   test_bad_password_message ();
   pr "Tests finished";
