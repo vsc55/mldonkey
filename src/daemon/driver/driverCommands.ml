@@ -509,9 +509,9 @@ let _ =
                     if use_html_mods o then
                     html_mods_td buf ([
                      (client_software i.client_software i.client_os, "sr", client_software_short i.client_software i.client_os);
-                     ("", "sr", i.client_release);
+                     ("", "sr", Http_server.html_text i.client_release);
                      ] @
-                     (if !!emule_mods_count then [("", "sr", i.client_emulemod)] else [])
+                     (if !!emule_mods_count then [("", "sr", Http_server.html_text i.client_emulemod)] else [])
                      @ [
                      ("", "sr", Printf.sprintf "%d" (List.length i.client_file_queue));
                      ("", "sr ar", (size_of_int64 i.client_total_uploaded));
@@ -2898,9 +2898,9 @@ let _ =
                             ] @ (if Geoip.active () then [(cn, "sr", CommonPictures.flag_html cc)] else []) @ [
                             ("", "sr", Printf.sprintf "%d" (((last_time ()) - i.client_connect_time) / 60));
                             (client_software i.client_software i.client_os, "sr", client_software_short i.client_software i.client_os);
-                            ("", "sr", i.client_release);
+                            ("", "sr", Http_server.html_text i.client_release);
                             ] @
-                            (if !!emule_mods_count then [("", "sr", i.client_emulemod)] else [])
+                            (if !!emule_mods_count then [("", "sr", Http_server.html_text i.client_emulemod)] else [])
                             @ [
                             ("", "sr ar", size_of_int64 i.client_total_downloaded);
                             ("", "sr ar", size_of_int64 i.client_total_uploaded);
@@ -2973,9 +2973,9 @@ let _ =
                         ("", "sr", ips);
                         ] @ (if Geoip.active () then [(cn, "sr", CommonPictures.flag_html cc)] else []) @ [
                         (client_software i.client_software i.client_os, "sr", client_software_short i.client_software i.client_os);
-                        ("", "sr", i.client_release);
+                        ("", "sr", Http_server.html_text i.client_release);
                         ] @
-                        (if !!emule_mods_count then [("", "sr", i.client_emulemod )] else [])
+                        (if !!emule_mods_count then [("", "sr", Http_server.html_text i.client_emulemod)] else [])
                         @ [
                         ("", "sr ar", size_of_int64 i.client_total_downloaded);
                         ("", "sr ar", size_of_int64 i.client_total_uploaded);
@@ -3691,7 +3691,7 @@ onMouseOut=\\\"mOut(this);\\\"
 onClick=\\\'javascript:{
 parent.fstatus.location.href=\\\"submit?q=userdel+\\\\\\\"%s\\\\\\\"\\\";
 setTimeout(\\\"window.location.reload()\\\",1000);}'
-class=\\\"srb\\\"\\>Remove\\</td\\>" user.user_name
+class=\\\"srb\\\"\\>Remove\\</td\\>" (Url.encode user.user_name)
                 else Printf.bprintf buf
 "\\<td title=\\\"%s\\\"
 class=\\\"srb\\\"\\>------\\</td\\>"
@@ -3699,13 +3699,13 @@ class=\\\"srb\\\"\\>------\\</td\\>"
      if u_dls <> 0 then Printf.sprintf "User has %d download%s" u_dls
      (Printf2.print_plural_s u_dls) else "");
                 html_mods_td buf [
-                  ("", "sr", user.user_name);
+                  ("", "sr", Http_server.html_text user.user_name);
                   ("", "sr ac", Printf.sprintf "%b" (user2_is_admin user));
                   ("Click to remove group", "sr",
                       let buf1 = Buffer.create 100 in
                       user2_user_groups_iter user (fun group ->
                         if user2_default_group_matches_group user.user_default_group group then
-                          Printf.bprintf buf1 "%s " group.group_name
+                          Printf.bprintf buf1 "%s " (Http_server.html_text group.group_name)
                         else
                           Printf.bprintf buf1
 "\\<a onMouseOver=\\\"mOvr(this);\\\"
@@ -3713,12 +3713,13 @@ onMouseOut=\\\"mOut(this);\\\"
 onClick=\\\'javascript:{
 parent.fstatus.location.href=\\\"submit?q=usergroupdel+\\\\\\\"%s\\\\\\\"+\\\\\\\"%s\\\\\\\"\\\";
 setTimeout(\\\"window.location.reload()\\\",1000);}'
-class=\\\"srb\\\"\\>%s\\</a\\> " user.user_name group.group_name group.group_name
+class=\\\"srb\\\"\\>%s\\</a\\> " (Url.encode user.user_name)
+                            (Url.encode group.group_name) (Http_server.html_text group.group_name)
                       );
                       Buffer.contents buf1);
-                  ("", "sr", user2_print_user_default_group user);
-                  ("", "sr", user.user_mail);
-                  ("", "sr", user.user_commit_dir);
+                  ("", "sr", Http_server.html_text (user2_print_user_default_group user));
+                  ("", "sr", Http_server.html_text user.user_mail);
+                  ("", "sr", Http_server.html_text user.user_commit_dir);
                   ("", "sr ar", user2_print_user_dls user);
                   ("", "sr ar", string_of_int u_dls)];
             );
@@ -3757,7 +3758,7 @@ class=\\\"srb\\\"\\>%s\\</a\\> " user.user_name group.group_name group.group_nam
 onMouseOver=\\\"mOvr(this);\\\" onMouseOut=\\\"mOut(this);\\\" onClick=\\\'javascript:{
 parent.fstatus.location.href=\\\"submit?q=groupdel+\\\\\\\"%s\\\\\\\"\\\";
 setTimeout(\\\"window.location.reload()\\\",1000);}'
-class=\\\"srb\\\"\\>Remove\\</td\\>" group.group_name
+class=\\\"srb\\\"\\>Remove\\</td\\>" (Url.encode group.group_name)
                 else
                     Printf.bprintf buf "\\<td title=\\\"%s\\\" class=\\\"srb\\\"\\>------\\</td\\>"
                       (if g_dls <> 0 then Printf.sprintf "Group is assigned to %d download%s"
@@ -3766,7 +3767,7 @@ class=\\\"srb\\\"\\>Remove\\</td\\>" group.group_name
                                             g_mem (Printf2.print_plural_s g_mem) else
                         if is_sys_group then "System group can not be removed" else "");
 
-                html_mods_td buf [("", "sr", group.group_name)];
+                html_mods_td buf [("", "sr", Http_server.html_text group.group_name)];
 
                 if is_sys_group then 
                   html_mods_td buf [("System group, can not change state", "sr ac", Printf.sprintf "%b" group.group_admin)]
@@ -4216,7 +4217,7 @@ let _ =
                    ( Str, "sr", "MLDonkey Download", "Download" ) ];
                 Printf.bprintf buf "\\<tr\\>";
                 html_mods_td buf [
-                  (r.Rss.ch_title ^ " : " ^ url ^ (Printf.sprintf ", loaded %d hours ago" (((last_time ()) - feed.CW.rss_date) / 3600)), "srh", r.Rss.ch_title);
+                  (Http_server.html_text (r.Rss.ch_title ^ " : " ^ url) ^ (Printf.sprintf ", loaded %d hours ago" (((last_time ()) - feed.CW.rss_date) / 3600)), "srh", Http_server.html_text r.Rss.ch_title);
                   ("", "srh", "") ];
                 Printf.bprintf buf "\\</tr\\>"
               end
@@ -4233,8 +4234,14 @@ let _ =
                 | Some title, Some link ->
                   if o.conn_output = HTML then begin
                       Printf.bprintf buf "\\<tr class=\\\"dl-%d\\\"\\>" (html_mods_cntr ());
+                      let title = Http_server.html_text title in
                       html_mods_td buf [
-                        (title, "sr", "\\<a href=\\\"" ^ link ^ "\\\"\\>" ^ title ^ "\\</a\\>");
+                        (title, "sr",
+                          (* no "javascript:" links *)
+                          if List.exists (String2.check_prefix (String.lowercase link))
+                            ["http://"; "https://"; "ftp://"; "ed2k://"; "magnet:"; "/"]
+                          then "\\<a href=\\\"" ^ Http_server.html_text link ^ "\\\"\\>" ^ title ^ "\\</a\\>"
+                          else title);
                         (title, "sr", 
                           "\\<a href=\\\"submit?q=dllink+"
                           ^ (Url.encode link)
@@ -4338,7 +4345,7 @@ let _ =
                 Printf.bprintf buf "\\<tr class=\\\"dl-%d\\\"\\>"
                   (html_mods_cntr ());
                 html_mods_td buf [
-                  ("Description", "sr br", br.Ip_set.blocking_description);
+                  ("Description", "sr br", Http_server.html_text br.Ip_set.blocking_description);
                   ("Hits", "sr ar br", string_of_int br.Ip_set.blocking_hits);
                   ("Range", "sr", Printf.sprintf "%s - %s"
                     (Ip.to_string br.Ip_set.blocking_begin)

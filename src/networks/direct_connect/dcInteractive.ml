@@ -145,9 +145,9 @@ let hublist_print h hnum o =
     hnum
     (td_command "Add" "Add" ~target:`Status
       ["dcn"; Ip.string_of_addr h.dc_ip; string_of_int h.dc_port])
-    hname
+    (Http_server.html_text hname)
     (Ip.string_of_addr h.dc_ip) h.dc_port
-    h.dc_nusers hinfo
+    h.dc_nusers (Http_server.html_text hinfo)
   end else begin
     Printf.bprintf buf "[%5d] %20s %25s:%-10d Users:%-8d %20s\n"
       hnum
@@ -291,7 +291,7 @@ let hub_print s num o =
       ["dcautoconnect"; (if s.server_autoconnect then "false" else "true"); sip] )
     (Http_server.html_text sname) sip sport sstate 
     (td_command (string_of_int susers) "Show users for this hub only" ["dcusers";sip] )
-    sinfo
+    (Http_server.html_text sinfo)
     (td_command "Open chat" "Open this hubs chat windows" ~blink:smessages ["dcmessages";sip;string_of_int sport])
   end else begin
     Printf.bprintf buf "[%5d] %20s %25s:%-10d Users:%-8d %20s\n"

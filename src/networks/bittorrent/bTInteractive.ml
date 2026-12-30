@@ -613,7 +613,7 @@ let op_file_print_sources file o =
           let td_list = [
             ("", "sr br ar", Printf.sprintf "%d" (client_num c));
             ("", "sr br", (Sha1.to_string c.client_uid));
-            ("", "sr br", Printf.sprintf "%s %s" (brand_to_string c.client_brand) c.client_release);
+            ("", "sr br", Printf.sprintf "%s %s" (brand_to_string c.client_brand) (Http_server.html_text c.client_release));
             ("", "sr", (Ip.to_string (fst c.client_host)));
             ("", "sr br ar", Printf.sprintf "%d" (snd c.client_host));
             ] @ (if Geoip.active () then 
@@ -1148,7 +1148,7 @@ let op_client_dprint_html c o file str =
           (short_string_of_connection_state (client_state ac)));
         ((Sha1.to_string c.client_uid), "sr", Http_server.html_text cinfo.GuiTypes.client_name);
         ("", "sr", (brand_to_string c.client_brand)); (* cinfo.GuiTypes.client_software *)
-        ("", "sr", c.client_release); 
+        ("", "sr", Http_server.html_text c.client_release);
       ] @
         (if !show_emulemods_column then [("", "sr", "")] else [])
       @ [
