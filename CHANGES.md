@@ -32,6 +32,7 @@ Interfaces
 Core
 
 * start again after a crash in a container: `mlnet.pid` had the number of the new core
+* `run_as_user`: the directories and options made before the change of user belong to that user, the backup of the options works
 
 Build
 
