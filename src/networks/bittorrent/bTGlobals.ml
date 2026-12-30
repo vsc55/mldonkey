@@ -304,6 +304,7 @@ let new_file ?(metadata=false) file_id t torrent_diskname file_temp file_state u
           file_metadata_size = 0L;
           file_metadata_piece = 0L;
           file_metadata_downloading = metadata;
+          file_connect_after = 0;
           file_metadata_chunks = [||];
           file_private = t.torrent_private;
         } and file_impl =  {

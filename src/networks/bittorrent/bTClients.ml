@@ -841,6 +841,12 @@ let rec client_parse_header counter cc init_sent gconn sock
     | true, Some dht -> send_client c (DHT_Port dht.BT_DHT.M.dht_port)
     | _ -> ()
     end;
+    (* Transmission 4.0 leaves the messages that arrive with the handshake
+       unread until it receives something else *)
+    add_timer 2. (fun _ ->
+        match c.client_sock with
+        | Connection s when s == sock -> send_client c Ping
+        | _ -> ());
     c.client_blocks_sent <- file.file_blocks_downloaded;
 (*
       TODO !!! : send interested if and only if we are interested
@@ -1119,7 +1125,15 @@ and got_metadata_piece c sock piece payload =
         CommonInteractive.file_cancel (as_file file) owner;
         if !verbose then
           lprintf_file_nl (as_file file) "starting download from metadata torrent %s" name;
-        ignore (CommonNetwork.network_parse_url BTGlobals.network name owner group)
+        ignore (CommonNetwork.network_parse_url BTGlobals.network name owner group);
+        (* its clients still have the connections that we have just closed: they
+           refuse another one until they notice *)
+        match (try Some (Hashtbl.find files_by_uid file.file_id) with Not_found -> None) with
+        | None -> ()
+        | Some file ->
+            file.file_connect_after <- last_time () + 4;
+            add_timer 5. (fun _ ->
+              if file_state file = FileDownloading then !resume_clients_hook file)
       with e -> remove (); raise e);
       remove ()
 
@@ -1738,6 +1752,7 @@ open Bencode
  If they aren't, try to connect them
   *)
 let resume_clients file =
+  if last_time () >= file.file_connect_after then
   Hashtbl.iter (fun _ c ->
       try
         match c.client_sock with
