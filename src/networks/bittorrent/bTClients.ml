@@ -1562,6 +1562,10 @@ let connect_client c =
 
       let token =
         add_pending_connection connection_manager (fun token ->
+            if c.client_file.file_swarmer = None then
+              (* the download finished while this was waiting *)
+              disconnect_client c Closed_by_user
+            else
             try
               if !verbose_msg_clients then
                 lprintf_nl "CLIENT %d: connect_client" (client_num c);
@@ -1964,6 +1968,12 @@ let recover_files () =
 
 let upload_buffer = String.create 100000
 
+(** Is there room for a part of a file in the output buffer? The connection is
+  closed if it overflows, so keep some for the other messages: the biggest one
+  is a part of the torrent. A part that is bigger than the whole buffer is sent
+  alone. *)
+let has_room sock len =
+  can_write sock || can_write_len sock (len + 20000)
 
 (**
   Send a Piece message
@@ -1979,7 +1989,7 @@ let rec iter_upload sock c =
           c.client_upload_requests <- tail;
           iter_upload sock c
         end else
-      if c.client_allowed_to_write >= 0L then begin
+      if c.client_allowed_to_write >= 0L && has_room sock (Int64.to_int len) then begin
         try
           c.client_upload_requests <- tail;
 
@@ -2014,7 +2024,7 @@ let rec iter_upload sock c =
             lprintf_nl ~exn "iter_upload"
         end else
         begin
-(*          lprintf "client is waiting for another piece\n"; *)
+(* no bandwidth left, or the client is slower than what we give it *)
           ready_for_upload (as_client c)
         end
 
@@ -2031,14 +2041,12 @@ let client_can_upload c allowed =
   do_if_connected  c.client_sock (fun sock ->
       match c.client_upload_requests with
         [] -> ()
-      | _ :: tail ->
-    let new_allowed_to_write =
-      c.client_allowed_to_write ++ (Int64.of_int allowed) in
-      if allowed > 0 && can_write_len sock
-            (Int64.to_int new_allowed_to_write)
-      then begin
+      | (_, _, len) :: _ ->
+(* a client that can't take more leaves the bandwidth to the others *)
+      if allowed > 0 && has_room sock (Int64.to_int len) then begin
         CommonUploads.consume_bandwidth allowed;
-        c.client_allowed_to_write <- new_allowed_to_write;
+        c.client_allowed_to_write <-
+          c.client_allowed_to_write ++ (Int64.of_int allowed);
       end;
           iter_upload sock c
   )

@@ -4,7 +4,7 @@ import argparse, os, shutil, subprocess, sys, tempfile, time
 
 here = os.path.dirname(os.path.abspath(__file__))
 TESTS = ['startup', 'permissions', 'sessions', 'accounts', 'passwords', 'web',
-         'mails_and_peers', 'same_md4', 'magnet', 'natpmp', 'transfers']
+         'mails_and_peers', 'same_md4', 'magnet', 'slow_peer', 'natpmp', 'transfers']
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('tests', nargs='*', metavar='test', help=', '.join(TESTS))
