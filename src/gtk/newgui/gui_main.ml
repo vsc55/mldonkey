@@ -458,6 +458,8 @@ let value_reader gui t =
     | GiftServerStats _ -> assert false
     | Version _
     | Stats (_, _)
+    (* the same text comes in a Console message *)
+    | Request_refused _
     | Search _ -> ()
         
   with e ->

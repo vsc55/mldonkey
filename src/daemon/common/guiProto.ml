@@ -29,9 +29,9 @@ type gift_command =
   
 let gui_extension_poll = 1
   
-let to_gui_last_opcode = 59
+let to_gui_last_opcode = 60
 let from_gui_last_opcode = 68
-let best_gui_version = 42
+let best_gui_version = 43
   
 (* I will try to report all changes to the protocol here: send me patches
 if I don't !
@@ -72,6 +72,25 @@ Version 42:
     of seconds during which logins are refused after too many failures, even
     with the right password. For protocols < 42 the message is still empty, and
     a message 19 [CONSOLE] with a text is sent before it in the second case.
+
+Version 43:
+  Core -> GUI: new message 60 [REQUEST_REFUSED]
+    A request of the GUI was not done. At most one for each request, and none
+    for the commands (message 29). Fields:
+      opcode of the request, as the GUI sent it (int16)
+      reason (int16): 0 other, 1 the user has no permission, 2 the option can't
+        be changed while the core runs, 3 invalid value of an option. There can
+        be more in the future: show the text.
+      number of the download, server, network or client of the request, or -1
+        (int32)
+      name of the option, if the request was about only one, or "" (string)
+      text for the user, in English (string)
+    New fields can only be added at the end. The same text is also sent before
+    it, for all the versions, in a message 19 [CONSOLE].
+    A user without rights gets the same answer for a download that doesn't exist
+    and for one of another user.
+    Not sent for messages 49, 57 and 58, that are ignored without an answer, nor
+    for errors in message 8 [URL].
 
   *)
   
@@ -175,6 +194,20 @@ the messages (it will use the version specified in CoreProtocol instead
 | ServerSetPreferred of (int * bool)
 | GetStats of int
 
+type refusal_reason =
+| Refused_other
+| Refused_no_permission
+| Refused_option_fixed  (* it can't be changed while the core runs *)
+| Refused_option_value
+
+type refusal = {
+    refused_opcode : int; (* of the request *)
+    refused_reason : refusal_reason;
+    refused_num : int; (* of the download, server, network or client, or -1 *)
+    refused_option : string;
+    refused_text : string;
+  }
+
 type to_gui =
 (* This message is the first message sent by the core *)
 | CoreProtocol of int * int * int
@@ -242,6 +275,9 @@ type to_gui =
 | GiftServerAttach of string * string
 | GiftServerStats of (string * string * string * string) list
 | Stats of int * (string * int * network_stat_info list) list  
+
+(* New message for protocol 43 *)
+| Request_refused of refusal
   
   
 let string_of_from_gui t = 
@@ -391,6 +427,7 @@ let string_of_to_gui t =
   | GiftServerAttach _ -> "GiftServerAttach"
   | GiftServerStats _ -> "GiftServerStats"
   | Stats _ -> "Stats"
+  | Request_refused _ -> "Request_refused"
       
 type gui_record = {
     mutable gui_num : int;
@@ -407,6 +444,7 @@ type gui_record = {
 
     mutable gui_id_counter : int;
     mutable gui_initialized : bool;
+    mutable gui_request : int; (* opcode of the last message received *)
     mutable gui_identifiers : (int * int, int) Hashtbl.t;
     mutable gui_identifiers_rev : (int, int * int) Hashtbl.t;
     

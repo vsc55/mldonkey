@@ -1051,6 +1051,19 @@ let rec to_gui (proto : int array) buf t =
         buf_int buf num;
         buf_list2 proto buf buf_stat_info_list l
 
+    | Request_refused r ->
+        if proto.(60) < 43 then raise UnsupportedGuiMessage;
+        buf_opcode buf 60;
+        buf_int16 buf r.refused_opcode;
+        buf_int16 buf (match r.refused_reason with
+          | Refused_other -> 0
+          | Refused_no_permission -> 1
+          | Refused_option_fixed -> 2
+          | Refused_option_value -> 3);
+        buf_int buf r.refused_num;
+        buf_string buf r.refused_option;
+        buf_string buf r.refused_text
+
   with e ->
       lprintf "GuiEncoding.to_gui: Exception %s\n"
         (Printexc2.to_string e)
@@ -1336,6 +1349,12 @@ let _ =
     assert (check_to_gui (ConnectedServers []));    
     assert (check_to_gui (Room_remove_user (5,6)));
     assert (check_to_gui (BadPassword (if best_gui_version > 41 then 30 else 0)));
+    if best_gui_version > 42 then
+      List.iter (fun reason ->
+        assert (check_to_gui (Request_refused {
+          refused_opcode = 28; refused_reason = reason; refused_num = -1;
+          refused_option = "option"; refused_text = "text" })))
+        [Refused_other; Refused_no_permission; Refused_option_fixed; Refused_option_value];
     assert (check_to_gui (Shared_file_upload (1, Int64.zero, 32)));
     assert (check_to_gui (Shared_file_unshared 2));
 (* Shared_file_info ??? *)

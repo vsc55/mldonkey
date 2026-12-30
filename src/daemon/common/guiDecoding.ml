@@ -1789,6 +1789,25 @@ let to_gui (proto : int array)  opcode s =
         let s, pos = get_string s 2 in 
         Version s
         
+    | 60 ->
+        let num = get_int s 6 in
+(* get_int has no sign on 64 bits *)
+        let shift = max 0 (Sys.word_size - 33) in
+        let num = (num lsl shift) asr shift in
+        let option, pos = get_string s 10 in
+        let text, _ = get_string s pos in
+        Request_refused {
+          refused_opcode = get_int16 s 2;
+          refused_reason = (match get_int16 s 4 with
+            | 1 -> Refused_no_permission
+            | 2 -> Refused_option_fixed
+            | 3 -> Refused_option_value
+            | _ -> Refused_other);
+          refused_num = num;
+          refused_option = option;
+          refused_text = text;
+        }
+
     | _ -> 
         lprintf_nl "TO GUI:Unknown message %d" opcode; 
         raise Not_found
