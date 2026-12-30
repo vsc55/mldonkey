@@ -87,11 +87,21 @@ let get_xing_header ic header =
   let bytes = read_i4 ic in
   (frames, bytes)
 
+(* where to stop looking for the first frame, after the ID3v2 tag *)
+let max_garbage = 1000000
+
 let for_channel ic =
   seek_in ic 0;
+  let start =
+    match really_input_string ic 10 with
+    | s when Mp3_tag.Id3v2.valid_header s -> 10 + Mp3_tag.Id3v2.length_header s
+    | _ -> 0
+    | exception End_of_file -> 0 in
+  seek_in ic start;
   let buf = Bytes.create 4 in
   really_input ic buf 0 4;
   while not (check_head @@ Bytes.unsafe_to_string buf) do
+    if pos_in ic - start > max_garbage then raise Not_found;
     Bytes.blit buf 1 buf 0 3;
     buf.[3] <- input_char ic
   done;

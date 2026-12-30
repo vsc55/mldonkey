@@ -200,6 +200,7 @@ module Id3v2 = struct
         let framelen = input_int4 ic in
         let flags1 = input_byte ic in
         let flags2 = input_byte ic in
+        if framelen > startpos + len - pos_in ic then raise Not_found;
         let framedata = input_buffer ic framelen in
         if flags1 land 0b00011111 = 0 && flags2 = 0 then begin
           try

@@ -351,6 +351,55 @@ let test_secure_identity () =
       assert (right 0x01020304L && not (right 0x04030201L)))
   end
 
+(* files of others: the core reads their headers, and it can't stop for that *)
+let test_media () =
+  let t name expected data =
+    test ~s:("media: " ^ name) (fun () ->
+      let file = Filename.temp_file "mld" ".test" in
+      Pervasives.at_exit (fun () -> try Sys.remove file with _ -> ());
+      let oc = open_out_bin file in
+      data oc;
+      close_out oc;
+      let start = Unix.gettimeofday () in
+      let result = match CommonMultimedia.get_info file with
+        | CommonTypes.AVI a -> sprintf "avi %dx%d" a.CommonTypes.avi_width a.CommonTypes.avi_height
+        | CommonTypes.MP3 (t, i) -> sprintf "mp3 %s %d" t.Mp3tag.Id3v1.title i.Mp3tag.bitrate
+        | CommonTypes.OGG l -> sprintf "ogg %d" (List.length l)
+        | _ -> "unknown" in
+      let seconds = Unix.gettimeofday () -. start in
+      Sys.remove file;
+      if result <> expected then failwith result;
+      if seconds > 1. then failwith (sprintf "%.1f seconds" seconds)) in
+  let int32 n = String.init 4 (fun i -> char_of_int ((n lsr (8 * i)) land 255)) in
+  let zeros n = String.make n '\000' in
+  let avi_start = "RIFF" ^ int32 100000 ^ "AVI LIST" in
+  let list data = int32 (String.length data) ^ data in
+  let video = "strh" ^ zeros 4 ^ "vidsXVID" ^ zeros 44 ^ "\128\002\224\001" in
+  t "avi" "avi 640x480" (fun oc ->
+    output_string oc (avi_start ^ list ("hdrlavih" ^ zeros 64 ^ list ("strl" ^ video))));
+(* the end of the first header is read twice: there is another one there, that has
+   the next pair inside *)
+  t "avi with nested lists" "unknown" (fun oc ->
+    let rec pair n =
+      if n = 0 then String.make 200 '\001' else
+      let inside = pair (n - 1) in
+      int32 80 ^ "hdrlavih" ^ zeros 64 ^ int32 4 ^ "junkjunk" ^
+      int32 (String.length inside) ^ "hdrlavih" ^ zeros 64 ^ inside in
+    output_string oc (avi_start ^ pair 40));
+  let tag title = "TAG" ^ title ^ zeros (125 - String.length title) in
+  let frame = "\255\251\144\000" ^ zeros 1000 in
+  t "mp3" "mp3 song 128" (fun oc -> output_string oc (frame ^ tag "song"));
+  t "mp3 with a picture" "mp3 song 128" (fun oc ->
+    output_string oc ("ID3\003\000\000\000\127\127\127" ^ String.make 2097151 '\001' ^
+      frame ^ tag "song"));
+  t "mp3 without sound" "unknown" (fun oc ->
+    for _i = 1 to 300 do output_string oc (zeros 1000000) done;
+    output_string oc (tag "song"));
+  let stream = "OggS" ^ zeros 24 ^ "\001text\000\000\000\000" in
+  t "ogg" "ogg 3" (fun oc -> for _i = 1 to 3 do output_string oc stream done; output_string oc "OggS");
+  t "ogg with many streams" "ogg 100" (fun oc ->
+    for _i = 1 to 3000000 do output_string oc stream done)
+
 let test_other_host () =
   let t expected ip =
     test ~s:("other host: " ^ ip) (fun () ->
@@ -1233,6 +1282,7 @@ let () =
   test_torrent_names ();
   test_dht ();
   test_donkey ();
+  test_media ();
   test_secure_identity ();
   test_give_root_file ();
   test_web_kinds ();

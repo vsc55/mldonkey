@@ -263,7 +263,11 @@ let normalize_stream_type s ct =
 (*                                                                                *)
 (**********************************************************************************)
 
+(* the files are of others: a video has some streams, not millions *)
+let max_ogg_streams = 100
+
 let rec next_ogg_stream ic ogg_infos str stream_number =
+  if !stream_number >= max_ogg_streams then failwith "Too many OGG streams";
   let pos = pos_in ic in
   page_seek ic str pos;
   let pos = pos_in ic in
@@ -461,7 +465,12 @@ let search_info_ogg ic =
 (*                                                                                *)
 (**********************************************************************************)
 
+(* A list can contain others, and the end of one is read again after it: without
+   a limit, a small file could need years *)
+let max_avi_headers = 1000
+
 let search_info_avi ic =
+  let headers = ref 0 in
   try
 (* pos: 0 *)
     let s = input_string4 ic in
@@ -487,6 +496,8 @@ let search_info_avi ic =
   lprintf "POS %s/%s\n" (Int64.to_string pos) (Int64.to_string end_pos);
   *)
       if pos < end_pos then begin
+          incr headers;
+          if !headers > max_avi_headers then failwith "Too many AVI headers";
 (* on peut s'arreter quand size = 0 *)
           seek_in ic (Int64.to_int pos);
           let size2 = input_int32 ic in
