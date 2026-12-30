@@ -3420,6 +3420,7 @@ let _ =
           | [user; pass] -> user, pass, None, "", "", 0
           | _ -> failwith "wrong parameters"
         in
+        let user = user2_stored_user_name user in
         if user2_is_admin o.conn_user.ui_user
           || o.conn_user.ui_user.user_name = user then
           if user2_user_exists user then
@@ -3430,6 +3431,9 @@ let _ =
           else if not (user2_is_admin o.conn_user.ui_user) then
             (* a user removed while connected *)
             print_command_result o "You are not allowed to add users"
+          else if user2_user_name_in_use user then
+            print_command_result o (Printf.sprintf
+              "There are several users with the name %s, write it exactly" user)
           else
             begin
               match group with
@@ -3447,6 +3451,7 @@ let _ =
     ), "<user> <passwd> [<group>] [<commit_dir>] [<mail>] [<max_downloads>]: add new mldonkey user/change user password. Without a group the user is not an admin, use group " ^ admin_group_name ^ " for that";
 
     "userdel", Arg_one (fun user o ->
+        let user = user2_stored_user_name user in
         if user <> o.conn_user.ui_user.user_name then
           if user2_is_admin o.conn_user.ui_user then
             if user = (admin_user ()).user_name then
@@ -3471,6 +3476,8 @@ let _ =
     ), "<user> :\t\t\tremove a mldonkey user";
 
     "usergroupadd", Arg_two (fun user group o ->
+        let user = user2_stored_user_name user in
+        let group = user2_stored_group_name group in
         if user2_is_admin o.conn_user.ui_user then
           begin
             try
@@ -3497,6 +3504,8 @@ let _ =
     ), "<user> <group> :\t\tadd a group to a mldonkey user";
 
     "usergroupdel", Arg_two (fun user group o ->
+        let user = user2_stored_user_name user in
+        let group = user2_stored_group_name group in
         if user2_is_admin o.conn_user.ui_user
           || o.conn_user.ui_user.user_name = user then
           begin
@@ -3537,6 +3546,8 @@ let _ =
     ), "<user> <group> :\t\tremove a group from a mldonkey user";
 
     "userdgroup", Arg_two (fun user group o ->
+        let user = user2_stored_user_name user in
+        let group = user2_stored_group_name group in
         if user2_is_admin o.conn_user.ui_user
           || o.conn_user.ui_user.user_name = user then
           begin
@@ -3578,6 +3589,7 @@ let _ =
     ), "<passwd> :\t\t\tchange own password";
 
     "usermail", Arg_two (fun user mail o ->
+        let user = user2_stored_user_name user in
         if not (Mailer.valid_address mail) then
           print_command_result o "Invalid mail address"
         else if user2_is_admin o.conn_user.ui_user
@@ -3594,6 +3606,7 @@ let _ =
     ), "<user> <mail> :\t\tchange user mail address";
 
     "userdls", Arg_two (fun user dls o ->
+        let user = user2_stored_user_name user in
         if user2_is_admin o.conn_user.ui_user then
           begin
             try
@@ -3607,6 +3620,7 @@ let _ =
     ), "<user> <num> :\t\t\tchange number of allowed concurrent downloads";
 
     "usercommit", Arg_two (fun user dir o ->
+        let user = user2_stored_user_name user in
         if user2_is_admin o.conn_user.ui_user
           || (o.conn_user.ui_user.user_name = user && safe_commit_dir dir) then
           begin
@@ -3621,13 +3635,14 @@ let _ =
     ), "<user> <dir> :\t\tchange user specific commit directory";
 
     "groupadd", Arg_two (fun group admin o ->
+        let group = user2_stored_group_name group in
         let g_admin =
           try
             bool_of_string admin
           with _ -> false
         in
         if user2_is_admin o.conn_user.ui_user then
-          if user2_group_exists group then
+          if user2_group_name_in_use group then
             print_command_result o (Printf.sprintf "Group %s already exists" group)
           else
             begin
@@ -3640,6 +3655,7 @@ let _ =
     ), "<group> <admin: true|false> :\tadd new mldonkey group";
 
     "groupdel", Arg_one (fun group o ->
+        let group = user2_stored_group_name group in
         if user2_is_admin o.conn_user.ui_user then
           begin
             try
@@ -3671,6 +3687,7 @@ let _ =
     ), "<group> :\t\t\tremove an unused mldonkey group";
 
     "groupadmin", Arg_two (fun group admin o ->
+        let group = user2_stored_group_name group in
         if user2_is_admin o.conn_user.ui_user then
           begin
             try
@@ -3918,6 +3935,7 @@ class=\\\"sr ac\\\"\\>%s\\</td\\>"
     ), ":\t\t\t\tprint default group of logged-in user";
 
     "chgrp", Arg_two (fun group filenum o ->
+        let group = user2_stored_group_name group in
         let num = int_of_string filenum in
         begin try
           let file = file_find num in
@@ -3951,6 +3969,7 @@ class=\\\"sr ac\\\"\\>%s\\</td\\>"
     ), "<group> <num> :\t\t\tchange group of download <num> to <group>, use group = none for private file";
 
     "chown", Arg_two (fun user filenum o ->
+        let user = user2_stored_user_name user in
         let num = int_of_string filenum in
         begin
           try

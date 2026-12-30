@@ -64,7 +64,7 @@ class Session(Gui):
     def list(self):
         self.last = accounts(self.send(gui_message(69), expect=61))[-1]
         return self.last
-    def request(self, opcode, name, *values, result=DONE):
+    def request(self, opcode, name, *values, result=DONE, shown=None):
         Session.count += 1
         r = self.send(gui_message(opcode, int32(Session.count), string(name), *values), expect=62)
         results = [read_result(d) for op, d in r if op == 62]
@@ -73,7 +73,7 @@ class Session(Gui):
         while kinds and kinds[0] == 61:
             kinds.pop(0)
         what = '%d %s: %s' % (opcode, name, results[0][4] if results else '')
-        check(what, len(results) == 1 and results[0][:4] == (Session.count, opcode, result, name)
+        check(what, len(results) == 1 and results[0][:4] == (Session.count, opcode, result, shown or name)
               and results[0][4] and kinds[0] == 62 and set(kinds) <= {61, 62}
               and (result != DONE or kinds[1:2] == [61]), (results, kinds))
         for a in accounts(r):
@@ -132,7 +132,7 @@ def with_login(password):
                gui_message(65), gui_message(69), expect=61 if password == 'pw2' else 47)
     return [op for op, d in r if op != 0]
 r = with_login('bad')
-check('only message 47 with a bad password', r == [47], r)
+check('only message 47 with a bad password', r == [47] and 'index out of bounds' not in core.log(), r)
 r = with_login('pw2')
 check('one list with a good one', r.count(61) == 1 and 47 not in r, r)
 
@@ -268,6 +268,41 @@ check('members and downloads follow the name', admin.last[2]['bob'][2:4] == (['g
       (admin.last, saved_owner('one')))
 check('a member gets the new name', new_list(anna, lambda a: 'good people' in a[3]))
 
+print('-- upper and lower case')
+admin.request(ADD, 'Éva', P, fields('BOSSES H', 'h'))
+check('the groups have their name', admin.last[2]['Éva'][2:4] == (['bosses', 'h'], 'h'), admin.last)
+for name in 'éva', 'ÉVA':
+    admin.request(ADD, name, P, fields(), result=USER_EXISTS, shown='Éva')
+admin.request(ADD, 'ADMIN', P, fields(), result=USER_EXISTS, shown='admin')
+admin.request(GROUP_ADD, 'Bosses', b'\0', result=GROUP_EXISTS, shown='bosses')
+admin.request(GROUP_ADD, 'MLDonkey', b'\0', result=GROUP_EXISTS, shown='mldonkey')
+admin.request(GROUP_RENAME, 'h', string('BOSSES'), result=GROUP_EXISTS)
+admin.request(GROUP_RENAME, 'H', string('Hh'), shown='h')
+admin.request(GROUP_RENAME, 'hh', string('HH'), shown='Hh')
+admin.request(RENAME, 'bob', string('ÉVA'), result=USER_EXISTS)
+admin.request(RENAME, 'BOB', string('Bob'), shown='bob')
+check('only the upper case changes', 'Bob' in admin.last[2] and 'bob' not in admin.last[2]
+      and 'HH' in admin.last[3] and admin.last[2]['Éva'][3] == 'HH', admin.last)
+admin.request(RENAME, 'bob', string('bob'), shown='Bob')
+core.passwords['BOB'] = 'pw2'
+upper = gui('BOB')
+check('login in a GUI', upper.last[1] == 'bob', upper.last)
+r = core.telnet('BOB', 'whoami')
+check('login in telnet', 'bob\n' in r, r)
+r = core.web('BOB', '/submit?q=whoami')
+check('login in the web interface', ' 200 ' in r and 'bob' in r, r[:300])
+upper.request(PASSWD, 'BoB', string('pw2'), string('pw2'), shown='bob')
+admin.request(DELETE, 'Admin', string(''), result=FIXED, shown='admin')
+r = core.admin('useradd EVE other', 'userdls EVE 7')
+check('commands', admin.list()[2]['eve'][6] == 7 and 'EVE' not in admin.last[2], r)
+for i in range(5):
+    s = Gui(core, '', 44, login=False)
+    s.send(gui_message(52, string('bad'), string('aNn' if i % 2 else 'ANN')), expect=47)
+r = Gui(core, '', 44, login=False).send(gui_message(52, P, string('ann')), expect=47)
+seconds = [struct.unpack('<i', d)[0] for op, d in r if op == 47]
+check('failed logins count together', seconds and seconds[0] > 0, r)
+admin.request(DELETE, 'éVA', string(''), shown='Éva')
+
 print('-- changes of others')
 admin.read()
 core.admin('usermail bob bob@x')
@@ -314,5 +349,33 @@ r = [read_result(d)[2] for op, d in r if op == 62]
 check('it says if it could not be saved', r == [NOT_SAVED], r)
 os.rmdir(core.path('users.ini.tmp'))
 core.passwords['admin'] = '"secret pass"'
+core.stop()
+
+print('-- an old configuration with User and user')
+# the MD4 is the one of an empty password
+user = '{ user_name = %s user_pass = "31D6CFE0D16AE931B73C59D7E0C089C0" user_groups = [%s;] user_default_group = %s }'
+old = Core('old', files={'users.ini': {
+    'groups': '[{ group_name = mldonkey group_admin = true };{ group_name = G group_admin = true };'
+              '{ group_name = g group_admin = false }]',
+    'users2': '[%s;%s;%s;]' % (user % ('admin', 'mldonkey', 'mldonkey'), user % ('User', 'G', 'G'),
+                               user % ('user', 'g', 'g'))}}).start()
+old.passwords.update(User='', user='', USER='')
+core = old
+admin = gui('admin')
+check('both continue', sorted(admin.last[2]) == ['User', 'admin', 'user']
+      and sorted(admin.last[3]) == ['G', 'g', 'mldonkey'], admin.last)
+upper, lower = gui('User'), gui('user')
+check('each one with its login', upper.last[:2] == (True, 'User') and lower.last[:2] == (False, 'user'),
+      (upper.last, lower.last))
+r = Gui(core, '', 44, login=False).send(gui_message(52, string(''), string('USER')), expect=47)
+check('another form is refused', any(op == 47 for op, d in r), r)
+lower.request(EDIT, 'user', fields('G', 'G'), result=PERMISSION)
+lower.request(EDIT, 'user', fields('g', 'G'), result=DEFAULT_GROUP)
+admin.request(ADD, 'USER', P, fields(), result=USER_EXISTS)
+admin.request(PASSWD, 'USER', string(''), string('x'), result=NO_USER)
+r = core.admin('useradd USER x')
+check('useradd', 'exactly' in r, r)
+admin.request(RENAME, 'user', string('other'))
+check('only that one', sorted(admin.last[2]) == ['User', 'admin', 'other'], admin.last)
 core.stop()
 finish()

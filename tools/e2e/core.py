@@ -55,7 +55,8 @@ def two_hosts():
     return inside, other
 
 def string(s):
-    return struct.pack('<h', len(s)) + s.encode()
+    s = s.encode()
+    return struct.pack('<h', len(s)) + s
 
 def int32(n):
     return struct.pack('<i', n)

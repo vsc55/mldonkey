@@ -328,8 +328,11 @@ let load_config () =
             if user2_user_exists user then
               begin
                 user2_user_set_password (user2_user_find user) pass;
-                Printf.printf "%sPassword of user %s changed\n%!" (log_time ()) user
+                Printf.printf "%sPassword of user %s changed\n%!" (log_time ())
+                  (user2_stored_user_name user)
               end
+            else if user2_user_name_in_use user then
+              Printf.printf "%sThere are several users with the name %s, write it exactly\n%!" (log_time ()) user
             else
               begin
                 user2_user_add user (hash_password pass) ();

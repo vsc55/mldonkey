@@ -128,6 +128,8 @@ Version 44: users and groups. Integers are int32 if nothing else is said.
         the text.
       name of the user or group of the request (string)
       text for the user, in English (string)
+  "User" and "user" are the same name, also in the logins: the core always sends it
+  as it was written when it was created or renamed.
   The session that sent the request never ends because of it. The other ones of
   the user end after a new password or name.
 

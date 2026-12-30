@@ -103,25 +103,24 @@ let check_password password =
   if len = 0 || len > 256 || not (no_control_chars password) then
     refuse Acc_password_invalid "The password is empty or not valid"
 
-(* the GUIs get the names in UTF-8, also the ones that are not *)
-let same_name name gui_name =
-  name = gui_name || Charset.Locale.to_utf8 name = gui_name
-
 let find_user name =
-  try List.find (fun u -> same_name u.user_name name) !!userlist
+  try user2_user_find name
   with Not_found -> refuse Acc_no_user "User %s does not exist" name
 
 let find_group name =
-  try List.find (fun g -> same_name g.group_name name) !!grouplist
+  try user2_group_find name
   with Not_found -> refuse Acc_no_group "Group %s does not exist" name
 
-let check_new_user name =
-  if List.exists (fun u -> same_name u.user_name name) !!userlist then
+let is_same x = function Some y -> x == y | None -> false
+
+(* [user] is the one that gets the name: only the upper case can change *)
+let check_new_user ?user name =
+  if List.exists (fun u -> not (is_same u user) && same_name u.user_name name) !!userlist then
     refuse Acc_user_exists "User %s already exists" name;
   check_user_name name
 
-let check_new_group name =
-  if List.exists (fun g -> same_name g.group_name name) !!grouplist then
+let check_new_group ?group name =
+  if List.exists (fun g -> not (is_same g group) && same_name g.group_name name) !!grouplist then
     refuse Acc_group_exists "Group %s already exists" name;
   check_group_name name
 
@@ -202,16 +201,16 @@ let save files =
 (* What users who are not admins can change of themselves; they can also leave
    groups *)
 let check_own_edit user fields =
-  let own = List.map (fun g -> g.group_name) user.user_groups in
-  if not (List.for_all (fun name -> List.exists (fun g -> same_name g name) own)
-      fields.acc_groups)
+  let is_member name =
+    try List.memq (user2_group_find name) user.user_groups with Not_found -> false in
+  if not (List.for_all is_member fields.acc_groups)
   then refuse Acc_no_permission "You are not allowed to join a group";
   if fields.acc_default_group <> ""
-    && not (List.exists (fun name -> same_name name fields.acc_default_group) own)
+    && not (is_member fields.acc_default_group)
   then refuse Acc_default_group_invalid "You are not a member of the default group";
   if fields.acc_max_downloads <> user.user_max_concurrent_downloads then
     refuse Acc_no_permission "You are not allowed to change the maximum number of downloads";
-  if not (same_name user.user_commit_dir fields.acc_commit_dir)
+  if Charset.Locale.to_utf8 user.user_commit_dir <> fields.acc_commit_dir
     && not (safe_commit_dir fields.acc_commit_dir) then
     refuse Acc_value_invalid "The commit directory must be inside of the incoming directory"
 
@@ -219,7 +218,7 @@ let check_own_edit user fields =
    the names in the downloads changed *)
 let execute me ip request =
   let admin = user2_is_admin me in
-  let is_me name = same_name me.user_name name in
+  let is_me name = user2_stored_user_name name = me.user_name in
   let only_admins what =
     if not admin then refuse Acc_no_permission "You are not allowed to %s" what in
   match request with
@@ -272,7 +271,7 @@ let execute me ip request =
       if is_built_in_user user then
         refuse Acc_user_fixed "User %s can not be renamed" name;
       if user.user_name <> new_name then begin
-          check_new_user new_name;
+          check_new_user ~user new_name;
           user2_user_rename user new_name;
           with_files (fun file -> if owned_by user file then file_must_update file)
         end;
@@ -333,20 +332,22 @@ let execute me ip request =
       if is_built_in_group group then
         refuse Acc_group_fixed "Group %s can not be renamed" name;
       if group.group_name <> new_name then begin
-          check_new_group new_name;
+          check_new_group ~group new_name;
           user2_group_rename group new_name;
           with_files (fun file ->
               if file_group file = Some group then file_must_update file)
         end;
       Printf.sprintf "Group %s is now %s" name new_name, true
 
-let name_of_request = function
+(* as it was before the request *)
+let stored_name_of_request = function
   | Account_add (name, _, _) | Account_edit (name, _) | Account_password (name, _, _)
-  | Account_rename (name, _) | Account_delete (name, _) | Account_group_add (name, _)
-  | Account_group_edit (name, _) | Account_group_delete name
-  | Account_group_rename (name, _) -> name
+  | Account_rename (name, _) | Account_delete (name, _) -> user2_stored_user_name name
+  | Account_group_add (name, _) | Account_group_edit (name, _) | Account_group_delete name
+  | Account_group_rename (name, _) -> user2_stored_group_name name
 
 let answer me ip num opcode request =
+  let name = stored_name_of_request request in
   let result, text =
     try
       let text, files = execute me ip request in
@@ -356,4 +357,4 @@ let answer me ip num opcode request =
     | Refused (result, text) -> result, text
     | e -> Acc_other, Printf.sprintf "Failure: %s" (Printexc2.to_string e) in
   { accr_request = num; accr_opcode = opcode; accr_result = result;
-    accr_name = name_of_request request; accr_text = text }
+    accr_name = name; accr_text = text }

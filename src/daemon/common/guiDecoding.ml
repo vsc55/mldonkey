@@ -41,7 +41,8 @@ gui_cut_messages is a reader for TcpBufferedSocket.t that will cut the stream
 let gui_cut_messages f sock nread =
   let b = buf sock in
   try
-    while b.len >= 4 do
+    (* f can close it, for example after a bad password *)
+    while b.len >= 4 && not (closed sock) do
       let msg_len = get_int (Bytes.unsafe_to_string b.buf) b.pos in
       if b.len >= 4 + msg_len then
         begin

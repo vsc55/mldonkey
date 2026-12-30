@@ -1100,7 +1100,8 @@ let http_handler o t r =
              Printf.bprintf b " %s %s" arg (DriverCommands.line_for_log value)) args;
          if Buffer.contents b <> "" then Printf.sprintf "(%s)" (Buffer.contents b) else "");
 
-  let user = if r.options.login = "" then (admin_user ()).CommonTypes.user_name else r.options.login in
+  let user = if r.options.login = "" then (admin_user ()).CommonTypes.user_name
+    else user2_stored_user_name r.options.login in
   (* a browser sends no credentials at first: only count the attempts with *)
   let login =
     if r.options.login = "" && r.options.passwd = "" then
