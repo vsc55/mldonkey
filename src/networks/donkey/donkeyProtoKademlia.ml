@@ -367,7 +367,11 @@ module P = struct
                     if tag.tag_name = Field_KNOWN "sourceport" then sources := true;
                 ) first_tags;
                 if !sources then
-                  let peers = get_peers_from_results ip port answers in
+                  (* they publish themselves: the address of the packet, or anyone
+                     could send all the downloaders to another host *)
+                  let peers = List.map (fun p -> { p with peer_ip = ip;
+                      peer_country_code = Geoip.get_country_code_option ip })
+                    (get_peers_from_results ip port answers) in
                   OvernetPublishSources (target, peers)
 
                 else
@@ -421,7 +425,8 @@ module P = struct
       let opcode = int_of_char pbuf.[1] in
       let msg = String.sub pbuf 2 (len-2) in
       let msg = if magic = kademlia_packed_header_code then
-          let s = Zlib2.uncompress_string2 msg in
+          (* the limit that eMule uses *)
+          let s = Zlib2.uncompress_string2 ~max_size:(10 * String.length msg + 300) msg in
 (*          lprintf "Uncompressed:\n";
           dump s; *)
           s
@@ -476,7 +481,6 @@ module P = struct
                       Ip.of_inet_addr inet, port
                   | _ -> assert false
                 in
-                let t = parse_message ip port (Bytes.unsafe_to_string pbuf) in
                 let is_not_banned ip =
                   match !Ip.banned (ip, None) with
                     None -> true
@@ -485,7 +489,8 @@ module P = struct
                     lprintf_nl "%s blocked: %s" (Ip.to_string ip) reason;
                   false
                 in
-                if is_not_banned ip then f t p
+                if is_not_banned ip then
+                  f (parse_message ip port (Bytes.unsafe_to_string pbuf)) p
               with e ->
                 if !verbose_unknown_messages then
                 begin

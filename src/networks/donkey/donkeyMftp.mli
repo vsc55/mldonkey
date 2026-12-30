@@ -41,6 +41,7 @@ val get_port : string -> int -> int
 val get_string : string -> int -> string * int
 val get_tag :
      (string * CommonTypes.field) list -> string -> int -> CommonTypes.tag * int
+val max_uncompressed_size : int
 val get_tags :
   string -> int -> (string * CommonTypes.field) list -> CommonTypes.tag list * int
 val get_peer : string -> int -> (Ip.t * int) * int

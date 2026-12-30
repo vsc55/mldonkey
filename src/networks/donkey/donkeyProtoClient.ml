@@ -606,20 +606,21 @@ module ViewFilesReply = struct
 
     let names_of_tag = file_common_tags
 
-    let rec get_files  s pos n =
-      if n = 0 then [], pos else
-      let md4 = get_md4 s pos in
-      let ip = get_ip s (pos + 16) in
-      let port = get_port s (pos + 20) in
-      let tags, pos = get_tags s (pos+22) names_of_tag in
-      let file = {
-          f_md4 = md4;
-          f_ip = ip;
-          f_port = port;
-          f_tags = tags;
-        } in
-      let files, pos =  get_files s pos (n-1) in
-      file :: files, pos
+    let get_files s pos n =
+      let rec iter files pos n =
+        if n <= 0 then List.rev files, pos else
+        let md4 = get_md4 s pos in
+        let ip = get_ip s (pos + 16) in
+        let port = get_port s (pos + 20) in
+        let tags, pos = get_tags s (pos+22) names_of_tag in
+        let file = {
+            f_md4 = md4;
+            f_ip = ip;
+            f_port = port;
+            f_tags = tags;
+          } in
+        iter (file :: files) pos (n-1) in
+      iter [] pos n
 
     let parse len s =
       let n = get_int s 1 in
@@ -670,11 +671,12 @@ module ViewDirsReply = struct
 
     type t = string list
 
-    let rec get_dirs s pos n =
-      if n = 0 then [], pos else
-      let dir, pos = get_string16 s pos in
-      let dirs, pos = get_dirs s pos (n-1) in
-      dir :: dirs, pos
+    let get_dirs s pos n =
+      let rec iter dirs pos n =
+        if n <= 0 then List.rev dirs, pos else
+        let dir, pos = get_string16 s pos in
+        iter (dir :: dirs) pos (n-1) in
+      iter [] pos n
 
     let parse len s =
       let dirs, pos = get_dirs s 2 (get_int16 s 0) in
@@ -1352,7 +1354,7 @@ let rec parse_emule_packet emule opcode len s =
 (*        lprintf "MULTI EMULE VERSION %d"
           (extendedrequest emule); print_newline (); *)
 (*        let pos = 17 in *)
-        let rec iter pos =
+        let rec iter msgs pos =
           if pos < len then
             let opcode = get_uint8 s pos in
             match opcode with
@@ -1363,21 +1365,21 @@ let rec parse_emule_packet emule opcode len s =
                     get_int16 s pos, pos+2
                   else -1, pos
                 in
-                (QueryFileReq {
+                iter (QueryFileReq {
                     QueryFile.md4 = md4;
                     QueryFile.emule_extension = Some (bitmap, ncompletesources);
-                  }) :: (iter pos)
+                  } :: msgs) pos
             | 0x4F (* 79 *) ->
-                (QueryChunksReq md4) :: iter (pos+1)
+                iter (QueryChunksReq md4 :: msgs) (pos+1)
             | 0x81 (* 129 *) ->
-                (EmuleRequestSourcesReq md4) :: iter (pos+1)
+                iter (EmuleRequestSourcesReq md4 :: msgs) (pos+1)
             | _ ->
                 lprintf_nl "Unknown short emule packet %d" opcode;
                 raise Not_found
           else
-            []
+            List.rev msgs
         in
-        EmuleMultiPacketReq (md4, iter 17)
+        EmuleMultiPacketReq (md4, iter [] 17)
 
     | 0x93 (* 147 *) ->
         if String.length s < 16 then begin
@@ -1388,7 +1390,7 @@ let rec parse_emule_packet emule opcode len s =
 
 (*        lprintf "MULTI EMULE VERSION %d"
           (extendedrequest emule); print_newline (); *)
-        let rec iter s pos len =
+        let rec iter msgs s pos len =
           if pos < len then
             let opcode = get_uint8 s pos in
             match opcode with
@@ -1399,7 +1401,7 @@ let rec parse_emule_packet emule opcode len s =
                     Q.md4 = md4;
                     Q.name =  name;
                   } in
-                (QueryFileReplyReq q) :: (iter s pos len)
+                iter (QueryFileReplyReq q :: msgs) s pos len
             | 80 ->
                 let module Q = QueryChunksReply in
                 let chunks, pos = get_bitmap s (pos+1) in
@@ -1407,14 +1409,14 @@ let rec parse_emule_packet emule opcode len s =
                     Q.md4 = md4;
                     Q.chunks = chunks;
                   } in
-                (QueryChunksReplyReq q) :: (iter s pos len)
+                iter (QueryChunksReplyReq q :: msgs) s pos len
             | _ ->
                 lprintf_nl "Unknown packet in emule multipacket 0x93: %d" opcode;
                 raise Not_found
           else
-            []
+            List.rev msgs
         in
-        EmuleMultiPacketAnswerReq (md4, iter s 17 len)
+        EmuleMultiPacketAnswerReq (md4, iter [] s 17 len)
 
     | 0xa1 (* 161 *) -> (* OP_COMPRESSEDPART_I64 *)
         EmuleCompressedPart (EmuleCompressedPart.parse true len s)
@@ -1488,7 +1490,8 @@ and parse emule_version magic s =
 
     | 0xD4 -> (* 212 *)
 
-          let s = Zlib2.uncompress_string2 (String.sub s 1 (len-1)) in
+          let s = Zlib2.uncompress_string2 ~max_size:max_uncompressed_size
+            (String.sub s 1 (len-1)) in
           let s = Printf.sprintf "%c%s" (char_of_int opcode) s in
     begin try
             parse_emule_packet emule_version opcode (String.length s) s

@@ -178,9 +178,13 @@ let get_tag (names_of_tag : (string * field) list) s pos =
     tag_value = v
   }, pos
   
+(* Compressed messages: eMule takes 50000 bytes from clients and 250000 from
+   servers, but the lists of files can be longer *)
+let max_uncompressed_size = 2 * 1024 * 1024
+
 let get_tags s pos names_of_tag =
   let rec iter_tags ntags pos tags =
-    if ntags = 0 then List.rev tags, pos else
+    if ntags <= 0 then List.rev tags, pos else
     let tag, pos = get_tag names_of_tag s pos in
     iter_tags (ntags-1) pos (tag :: tags) 
   in
