@@ -164,6 +164,32 @@ let test_torrent_names () =
   t "files, .." "refused" (fun () -> files [["a"; ".."; "b"]]);
   t "files, separator" "a_.._b last" (fun () -> files [["a/../b"]]);
   t "files, charset" "a/b last" (fun () -> files ~encoding:"UTF-8" [["a"; "b"]]);
+  let sizes ?(piece = 262144L) ?(pieces = 1) info =
+    try
+      let info = Dictionary (List.sort compare (info @ ["name", String "x"; "piece length", Int piece;
+        "pieces", String (String.make (20 * pieces) 'x')])) in
+      let _, t = BTTorrent.decode_torrent (encode (Dictionary ["info", info])) in
+      sprintf "%Ld in %d" t.BTTypes.torrent_length (Array.length t.BTTypes.torrent_pieces)
+    with Failure _ -> "refused" in
+  let length n = ["length", Int n] in
+  let file n = Dictionary ["length", Int n; "path", List [String (Int64.to_string n)]] in
+  t "sizes" "262144 in 1|262145 in 2|3 in 1|refused|refused|refused|refused|refused|refused|refused" (fun () ->
+    String.concat "|" [
+      sizes (length 262144L);
+      sizes ~pieces:2 (length 262145L);
+      sizes ["files", List [file 1L; file 2L]];
+      sizes (length 262145L);
+      sizes ~pieces:2 (length 262144L);
+      sizes (length 0L);
+      sizes ~piece:0L (length 1L);
+      sizes ~piece:(-5L) (length 1L);
+      sizes ~piece:1L (length Int64.max_int);
+      sizes ["files", List [file 5L; file (-4L)]]]);
+  t "sizes, sum too large" "refused" (fun () ->
+    sizes ["files", List [file Int64.max_int; file Int64.max_int; file 3L]]);
+  t "files, path.utf-8 in some" "refused" (fun () ->
+    sizes ["files", List [file 1L;
+      Dictionary ["length", Int 2L; "path", List [String "a"]; "path.utf-8", List [String "a"]]]]);
   t "files, .. after the conversion" (if has_utf7 then "refused" else utf7 ^ " last")
     (fun () -> files ~encoding:"UTF-7" [[utf7]])
 let test_other_host () =
