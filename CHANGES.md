@@ -4,6 +4,51 @@ at https://github.com/ygrek/mldonkey/issues
 Changelog
 =========
 
+3.2.2 - unreleased
+------------------
+
+This release fixes security issues, some of them remotely exploitable: everybody should update.
+
+Changes that may need your attention
+
+* commands that can run programs, read or write files, show secrets or affect all the users are now only for admins
+* `useradd <user> <passwd>` without a group doesn't create an admin anymore, use `useradd <user> <passwd> mldonkey` for that; the command line option `-useradd` still does
+* the web interface asks for a confirmation when a request that changes something doesn't say which page it comes from: scripts must send a Referer header (`curl -e http://127.0.0.1:4080/ ...`), or set `http_check_origin` to false
+* the web interface only answers to IP addresses, localhost and the name of the computer: add any other name to `http_allowed_hosts`
+* `shell://` URLs in web_infos and RSS feeds are disabled: set `allow_shell_urls` in downloads.ini, while the core is stopped, to use them
+* after 5 failed logins of a user from an IP address, its next logins from there are refused for a while, see `login_max_delay`
+
+Security
+
+* eDonkey: fix stack overflow with a long public key of a peer, limit the size of compressed parts
+* BitTorrent: keep the names and paths of a torrent inside the download directories
+* BitTorrent: check the metadata received for a magnet link against its info hash
+* BitTorrent: ignore trackers and peers with an address of this host
+* Direct Connect: keep file lists in their directory, fix overflows in the he3 decoder
+* Kad/Overnet: limit the size of published items and the number of results in a reply
+* Gnutella: check pushes, alternate locations and web cache URLs received from peers
+* FileTP: check host names, paths and passwords before giving them to ssh and ftp
+* limit the size of HTTP downloads and of decompressed data, fix endless loop with truncated zlib data
+* don't send cookies and passwords to another host after an HTTP redirect
+* mails: file names and addresses can't add SMTP commands
+* web interface: escape the text that comes from the network (XSS), refuse requests made by other sites (CSRF, DNS rebinding, clickjacking)
+* check the user's permissions in all the commands and GUI messages about downloads
+* fix possible crashes in the hasher thread, asynchronous DNS, select/poll, bzip2 and FastTrack stubs
+
+Other changes
+
+* GUI protocol 42: tell how many seconds are left when a login is refused
+* GUI protocol 43: tell the GUI which request was refused, and why
+* tell the users why a request was refused, with the name of the download
+* when a GUI saves several options and one is wrong, save the other ones
+* fix crash at startup when the limit of open files is huge
+* fix crash caused by threads unknown to the OCaml runtime (Luca Carlon)
+* fix downloading URLs without a file name (#126, Luca Carlon)
+* fix build with GCC 15 (C23)
+* fix Gnutella build with newer (safe-string) OCaml (#108)
+* use the CryptoPP library of the system instead of the bundled one
+* pthreads are now required, drop the i386 assembler version of md4
+
 3.2.1 - 2024/08/19
 ------------------
 
