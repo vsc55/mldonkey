@@ -6,7 +6,7 @@ MLDonkey is a multi-network peer-to-peer daemon (`mlnet`) written in OCaml with 
 
 ## Build
 
-Requires OCaml >= 4.03 and < 5.0, camlp4, ocamlfind, m4 and zlib. `num` is needed for BitTorrent and Crypto++ for eDonkey SecureUserIdent. CI builds every minor version from 4.03 to 4.14, so avoid stdlib functions added after 4.03.
+Requires OCaml >= 4.03 and < 5.0, camlp4, ocamlfind, m4 and zlib. `num` is needed for BitTorrent and Crypto++ for eDonkey SecureUserIdent. CI only builds with the last 4.14; versions from 4.03 are accepted but not tested, so avoid stdlib functions added after 4.03.
 
 ```sh
 opam install . --deps-only                          # dependencies
@@ -22,7 +22,7 @@ make maintainerclean                                # also generated sources, co
 - `--enable-dev` turns on more warnings and generates annotations. There is no separate linter.
 - Gnutella and Gnutella2 are off by default (`--enable-gnutella`, `--enable-gnutella2`). The other networks can be switched off individually (`--disable-bittorrent`, ...) or with `--disable-multinet` (eDonkey only). Unknown configure options are fatal.
 - The GUI is off by default. `--enable-gui=newgui2` only builds with system-packaged OCaml and lablgtk2 (see README.md), not with opam.
-- C stubs must compile as C23 (GCC 15 default) as well as older standards; CI has a `-std=gnu2x` job and a Gentoo job for this. Use full prototypes.
+- C stubs must compile as C23 (GCC 15 default) as well as older standards; CI has a Gentoo job for this. Use full prototypes.
 
 ## Tests
 
