@@ -10,6 +10,7 @@ info = bencode({'name': 'magnet-ok.bin', 'piece length': PIECE, 'length': PIECE 
                 'pieces': os.urandom(20 * 1000)})
 info_hash = hashlib.sha1(info).digest()
 asked = {FALSE: [], GOOD: []}
+connections = {FALSE: [], GOOD: []}      # [start, end]
 
 def receive(sock, n):
     data = b''
@@ -23,6 +24,8 @@ def receive(sock, n):
 def client(sock, port):
     def extended(n, payload):
         sock.sendall(struct.pack('>IBB', len(payload) + 2, 20, n) + payload)
+    times = [time.monotonic(), None]
+    connections[port].append(times)
     try:
         receive(sock, 68)
         # the false one is always the first
@@ -43,6 +46,7 @@ def client(sock, port):
                                      'total_size': len(info)}) + data)
     except (EOFError, OSError):
         pass
+    times[1] = time.monotonic()
 
 def listen(port):
     server = socket.create_server((IP, port))
@@ -73,6 +77,10 @@ found = until(lambda: 'magnet-ok.bin' in core.admin('vd'), 120, 2)
 check('the torrent arrives', found, (asked, core.log()[-300:]))
 check('the false client was asked too', asked[FALSE], asked)
 check('its data is refused', 'does not match the info hash' in core.log(), core.log()[-600:])
+until(lambda: len(connections[GOOD]) > 1, 20)
+again = connections[GOOD][1][0] - connections[GOOD][0][1] if len(connections[GOOD]) > 1 else 0
+# a client that still has the other connection refuses this one
+check('some seconds later it connects again to the good one', 3 < again < 10, connections)
 check('with the tracker of the link', 'http://%s:%d/announce' % (IP, TRACKER) in
       open(core.path('bittorrent.ini')).read() or
       '%s:%d' % (IP, TRACKER) in core.admin('vd %s' % re.search(
@@ -115,6 +123,18 @@ check('twice in each connection', answers == [1, 1, 2, 2, 2, 2], answers)
 peer = Peer(info_hash)
 peer.send(0, bencode({'m': {'ut_metadata': 3}}))
 check('again in another one', peer.ask(1)[:2] == (3, 1))
+def empty_message():
+    """Transmission 4.0 needs it to read what arrived with the handshake"""
+    try:
+        while True:
+            size = struct.unpack('>I', receive(peer.sock, 4))[0]
+            if size == 0:
+                return True
+            receive(peer.sock, size)
+    except OSError:
+        return False
+peer.sock.settimeout(6)
+check('an empty message after the first ones', empty_message())
 
 private = {'name': 'private.bin', 'piece length': PIECE, 'length': PIECE, 'pieces': os.urandom(20),
            'private': 1}
