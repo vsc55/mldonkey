@@ -193,7 +193,7 @@ let connect_server h =
             decr nservers;
             try
               let ip = Ip.ip_of_addr h.host_addr in
-              if not (Ip.valid ip) then
+              if not (Ip.other_host ip) then
                 failwith "Invalid IP for server\n";
               let port = s.server_host.host_port in
               if !verbose_msg_servers then

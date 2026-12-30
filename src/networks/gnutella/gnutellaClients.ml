@@ -334,6 +334,9 @@ and client_parse_header c gconn sock (first_line, headers) =
           let y = Int64.of_string (
               String.sub range (dash_pos+1) (slash_pos - dash_pos - 1))
           in
+          if x < Int64.zero || y < x then
+            failwith "Bad range"
+          else
           if slash_pos = star_pos - 1 then 
             x, Int64.succ y (* "bytes x-y/*" *)
           else
@@ -580,15 +583,19 @@ and disconnect_client c r =
   if !verbose then
     lprintf_nl "DISCONNECT CLIENT";
   match c.client_sock with
-  | Connection sock -> 
+  | NoConnection -> ()
+  | Connection _ | ConnectionWaiting _ as client_sock ->
       (try
           if !verbose_msg_clients then
               lprintf_nl "Disconnected from source for %s" (string_of_reason r); 
           c.client_requests <- [];
           connection_failed c.client_connection_control;
           set_client_disconnected c r;
-          close sock r;
           c.client_sock <- NoConnection;
+          (match client_sock with
+            | Connection sock -> close sock r
+            | ConnectionWaiting token -> cancel_token token
+            | NoConnection -> ());
           List.iter (fun d ->
               let file = d.download_file in
               if not (List.memq file c.client_in_queues) then begin
@@ -623,7 +630,6 @@ and disconnect_client c r =
         with e -> 
             lprintf "Exception %s in disconnect_client\n"
               (Printexc2.to_string e))
-  | _ -> ()
 
 (*************************************************************************)
 (*                                                                       *)
@@ -632,9 +638,15 @@ and disconnect_client c r =
 (*************************************************************************)
 
 and connect_client c =
-  match c.client_sock with
-  | Connection _ | ConnectionWaiting _ -> ()
-  | NoConnection ->
+  match c.client_sock, c.client_user.user_kind with
+  | (Connection _ | ConnectionWaiting _), _ -> ()
+(* Not counted: if the client doesn't answer, nobody would tell us *)
+  | NoConnection, Indirect_location (_, uid, _, _) ->
+      GnutellaProto.ask_for_push uid
+(* The address comes from the other peers *)
+  | NoConnection, Known_location (ip, port)
+      when not (Ip.other_host ip) || port <= 0 || port > 65535 -> ()
+  | NoConnection, Known_location (ip, port) ->
 
 (* Count this connection in the first file counter. Here, we assume
 that the connection will not be aborted (otherwise, disconnect_client
@@ -657,11 +669,6 @@ should clearly be called). *)
                 end
           ) c.client_downloads with _ -> ());
       begin
-        
-        match c.client_user.user_kind with
-          Indirect_location (_, uid, _, _) -> 
-            GnutellaProto.ask_for_push uid 
-        | Known_location (ip, port) ->
             let token =
               add_pending_connection connection_manager (fun token ->
                   try
@@ -733,6 +740,19 @@ G I V   8 1 : 9 7 4 3 2 1 3 F B 4 8 6 2 3 D 0 F F D F A B B 3 8 0 E C 6 C 0 0 / 
 (*                                                                       *)
 (*************************************************************************)
 
+(* The client that we have asked to connect to us. Its port is not the one of the
+   connection, and a client that we don't know has nothing for us *)
+let find_pushed_client uid =
+  let found = ref None in
+  Hashtbl.iter (fun kind c ->
+      match kind, c.client_downloads with
+      | Indirect_location (_, client_uid, _, _), _ :: _
+          when Md4.equal client_uid uid -> found := Some c
+      | _ -> ()) clients_by_uid;
+  match !found with
+  | Some c -> c
+  | None -> raise Not_found
+
 let push_handler cc gconn sock (first_line, headers) = 
   if !verbose_msg_clients then begin
       lprintf "PUSH";
@@ -750,18 +770,7 @@ let push_handler cc gconn sock (first_line, headers) =
     if !verbose_msg_clients then begin
         lprintf "PARSED\n";
       end;
-    let c = try
-        Hashtbl.find clients_by_uid (Indirect_location ("", uid, ip, port)) 
-      with _ ->
-          try
-            Hashtbl.find clients_by_uid (Known_location (ip,port))
-          with _ ->
-              let c = new_client  (Indirect_location ("", uid, ip, port)) in
-              if String.length c.client_user.user_nick == 0 then
-                c.client_user.user_nick <- (Md4.to_string uid);
-              c
-            
-    in
+    let c = find_pushed_client uid in
     c.client_host <- Some (ip, port);
     check_client_country_code c;
     match c.client_sock with
@@ -771,10 +780,13 @@ let push_handler cc gconn sock (first_line, headers) =
           end;
         close sock (Closed_for_error "already connected");
         raise End_of_file
-    | _ ->
+    | client_sock ->
         if !verbose_msg_clients then begin
             lprintf "NEW CONNECTION\n";
           end;
+        (match client_sock with
+          | ConnectionWaiting token -> cancel_token token
+          | _ -> ());
         cc := Some c;
         c.client_sock <- Connection sock;
         connection_ok c.client_connection_control;
@@ -833,9 +845,10 @@ let read_request url headers gconn sock =
     with _ -> false,  (Int64.zero, size)
   
   in
+  let chunk_end = min chunk_end size in
+  if chunk_pos < Int64.zero || chunk_pos > chunk_end then
+    failwith "Range out of the file";
   let chunk_len = chunk_end -- chunk_pos in
-(* TODO: assert that the the range is inside the file *)
-  
   
   let header =           
     let s = 
@@ -918,6 +931,9 @@ let find_slot sock =
 (*                                                                       *)
 (*************************************************************************)
 
+(* requests of a connection that wait for the end of the first one *)
+let max_waiting_requests = 20
+
 let get_handler get_request cc gconn sock (first_line, headers) = 
   if !verbose_msg_clients then begin
       lprintf "[GUP] GET";
@@ -945,6 +961,8 @@ let get_handler get_request cc gconn sock (first_line, headers) =
 (* "/get/num/filename" *)
 
 (* First of all, can we accept this request ???? *)
+    if List.length gconn.gconn_refill >= max_waiting_requests then
+      failwith "Too many requests";
     find_slot sock;    
     let uc = read_request url headers gconn sock in
     let header_sent = ref false in
@@ -1048,6 +1066,11 @@ let listen () =
                   (Ip.to_string (Ip.of_inet_addr from_ip))
                     "*********** CONNECTION ***********\n";
               
+              let ip = Ip.of_inet_addr from_ip in
+              if not (can_open_connection connection_manager)
+                || !Ip.banned (ip, Geoip.get_country_code_option ip) <> None then
+                Unix.close s
+              else
               let token = create_token connection_manager in
               let sock = TcpBufferedSocket.create token
                   "gnutella client connection" s 
@@ -1094,6 +1117,7 @@ let listen () =
 (*************************************************************************)
       
 let push_connection guid index ip port =
+  if can_open_connection connection_manager then
   let _ =
     add_pending_connection connection_manager (fun token ->
         let sh =Hashtbl.find shareds_by_id index in
