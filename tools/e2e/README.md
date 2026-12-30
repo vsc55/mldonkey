@@ -18,6 +18,7 @@ make e2e                               # the same as the first, without sudo
 
 | Test | What it checks |
 | --- | --- |
+| `startup` | `run_as_user`, a `mlnet.pid` of another start, and downloads that do not fit in the disk |
 | `permissions` | what an admin, the owner of a download, a member of its group and other users can do in the three interfaces; the refusals of GUI protocol 43; names of torrents and trackers with addresses of this host |
 | `sessions` | which open sessions end when a password changes or a user is removed |
 | `accounts` | users and groups in GUI protocol 44: who can change what, the results, the lists sent again, and what is on disk after a crash |

@@ -230,6 +230,10 @@ let () =
       in
       try
         lprintf_nl "Checking whether PID %d is still used..." pid;
+(* the number of this process: the file is of another start. In a container the
+   core always has the same number, it would never start again after a crash *)
+        if pid = Unix.getpid () then
+          raise (Unix.Unix_error (Unix.ESRCH, "kill", ""));
         Unix.kill pid 0;
         lprintf "%s" (exit_message pid_filename);
         exit 2
