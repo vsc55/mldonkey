@@ -110,6 +110,30 @@ let read_response ic =
   in
   iter ()
 
+(* Addresses are sent in SMTP commands: with an end of line in them, the rest
+   would be another command *)
+let valid_address s =
+  let ok = ref true in
+  String.iter (fun c -> if c < ' ' || c = '\127' then ok := false) s;
+  !ok
+
+(* The text sent after DATA, which can have file names that come from the network.
+   A line with only a dot ends it, and what follows are commands:
+   double the first dot of the lines (RFC 5321, 4.5.2), whatever their ends. *)
+let smtp_data s =
+  let len = String.length s in
+  let buf = Buffer.create (len + 100) in
+  let start = ref true in
+  String.iteri (fun i c ->
+    match c with
+    | '\r' when i + 1 < len && s.[i+1] = '\n' -> ()
+    | '\r' | '\n' -> Buffer.add_string buf "\r\n"; start := true
+    | c ->
+        if !start && c = '.' then Buffer.add_char buf '.';
+        Buffer.add_char buf c;
+        start := false) s;
+  Buffer.contents buf
+
 let mail_address new_style s = if new_style then "<"^s^">" else s
 
 let make_mail mail new_style =
@@ -165,6 +189,8 @@ let hmac_md5 =
 let sendmail smtp_server smtp_port new_style mail =
 (* a completely synchronous function (BUG) *)
   try
+    if not (List.for_all valid_address (mail.mail_from :: mail.mail_to)) then
+      failwith "Invalid mail address";
     let s = simple_connect smtp_server smtp_port in
     (try Unix.setsockopt_float s Unix.SO_RCVTIMEO 30. with _ -> ());
     (try Unix.setsockopt_float s Unix.SO_SNDTIMEO 30. with _ -> ());
@@ -240,7 +266,7 @@ let sendmail smtp_server smtp_port new_style mail =
       if read_response ic <> 354 then bad_response ();
 
       let body = make_mail mail new_style in
-      send oc body;
+      send oc (smtp_data body);
       send oc ".";
       if read_response ic <> 250 then bad_response ();
 

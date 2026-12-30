@@ -175,6 +175,22 @@ let test_other_host () =
 (* private trackers of the local network are allowed *)
   List.iter (t true) ["192.0.2.1"; "126.0.0.1"; "128.0.0.1"; "192.168.1.1"; "10.0.0.1"]
 
+let test_mail () =
+  let t s expected r =
+    test ~s:("mail: " ^ s) (fun () ->
+      if r <> expected then failwith (sprintf "got %S, expected %S" r expected)) in
+  let data = Mailer.smtp_data in
+  t "text" "a.b\r\n\r\nc" (data "a.b\r\n\r\nc");
+  t "end of the text" "a\r\n..\r\nMAIL FROM:<x>" (data "a\r\n.\r\nMAIL FROM:<x>");
+  t "LF" "a\r\n..\r\nb" (data "a\n.\nb");
+  t "CR" "a\r\n..\r\nb" (data "a\r.\rb");
+  t "first dot" "..a" (data ".a");
+  t "last CR" "a\r\n" (data "a\r");
+  let valid s = string_of_bool (Mailer.valid_address s) in
+  t "address" "true" (valid "Some One <a.b+c@example.com>");
+  t "address with CR LF" "false" (valid "a@example.com\r\nRCPT TO:<x@example.com>");
+  t "address with LF" "false" (valid "a@example.com\nx")
+
 let test_login () =
   let module U = CommonUserDb in
   let ip = Ip.of_string "192.0.2.1" and other_ip = Ip.of_string "192.0.2.2" in
@@ -347,6 +363,11 @@ let test_permissions () =
     U.user2_user_remove "perm_gone";
     ignore (run_as gone ["useradd"; "perm_gone"; "x"]);
     string_of_bool (U.user2_user_exists "perm_gone"));
+  t "usermail" "a@example.com a@example.com" (fun () ->
+    String.concat " " (List.map (fun mail ->
+      ignore (run "perm_owner" ["usermail"; "perm_owner"; mail]);
+      (U.user2_user_find "perm_owner").user_mail)
+      ["a@example.com"; "b@example.com\r\nRCPT TO:<c@example.com>"]));
   t "torrent from a local file" "true" (fun () ->
     let name = Filename.temp_file "mldonkey_test" ".torrent" in
     let r = run "perm_other" ["dllink"; name] in
@@ -368,6 +389,7 @@ let () =
   test_permissions ();
   test_torrent_names ();
   test_other_host ();
+  test_mail ();
   test_login ();
   test_bad_password_message ();
   pr "Tests finished";
