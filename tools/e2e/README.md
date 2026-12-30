@@ -30,3 +30,10 @@ make e2e                               # the same as the first, without sudo
 | `slow_peer` | BitTorrent uploads to clients that read slowly, and to a fast one at the same time |
 | `natpmp` | the ports that a router with NAT-PMP opens, renews and closes |
 | `transfers` | downloads from one core to another: eDonkey, BitTorrent (also with a magnet link) and HTTP, comparing the files |
+
+These ones use other programs, so they only run if they are named:
+
+| Test | What it checks | Packages (Debian, Ubuntu) |
+| --- | --- | --- |
+| `amule` | downloads in both directions with aMule, with a simulated eDonkey server | `amule-daemon` `amule-utils` |
+| `torrent_clients` | torrents and magnet links in both directions with libtorrent (qBittorrent, Deluge) and Transmission | `python3-libtorrent` `transmission-daemon` `transmission-cli` |

@@ -6,13 +6,16 @@ here = os.path.dirname(os.path.abspath(__file__))
 TESTS = ['startup', 'permissions', 'sessions', 'accounts', 'passwords', 'web',
          'mails_and_peers', 'same_md4', 'magnet', 'slow_peer', 'natpmp', 'transfers']
 
+# with programs that have to be installed: only if they are named
+OTHERS = ['amule', 'torrent_clients']
+
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('tests', nargs='*', metavar='test', help=', '.join(TESTS))
+parser.add_argument('tests', nargs='*', metavar='test', help=', '.join(TESTS + OTHERS))
 parser.add_argument('--mlnet', default=os.path.join(here, '..', '..', 'mlnet'))
 parser.add_argument('--keep', action='store_true', help='keep the directories of the cores')
 args = parser.parse_args()
 for t in args.tests:
-    if t not in TESTS:
+    if t not in TESTS + OTHERS:
         parser.error('unknown test %s' % t)
 if not os.access(args.mlnet, os.X_OK):
     parser.error('%s not found: run make first' % args.mlnet)
