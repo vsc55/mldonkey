@@ -253,6 +253,7 @@ let disconnect_client c reason =
           (try if !!log_clients_on_console && c.client_name <> "" then 
                 log_client_info c sock with _ -> ());
           c.client_connect_time <- 0;
+          c.client_unproved <- None;
           remove_connected_client c;
           (try CommonUploads.remove_pending_slot (as_client c) with _ -> ());
           (try TcpBufferedSocket.close sock reason with _ -> ());
@@ -842,11 +843,15 @@ let query_view_files c =
     c.client_files_asked <- true
   end
 
-(* client is valid if it's not us or if it's not yet connected *)
-let is_valid_client md4 =
+(* client is valid if it's not us or if it's not yet connected. If there is
+   another one with its MD4, it has to prove that it is its own *)
+let is_valid_client c md4 =
   md4 <> !!client_md4 &&
   md4 <> overnet_md4 &&
-  not (Hashtbl.mem connected_clients md4)
+  match (try Some (Hashtbl.find connected_clients md4) with Not_found -> None), c with
+  | None, _ -> true
+  | Some old, Some c when old == c -> false
+  | Some _, _ -> sec_ident_enabled ()
 
 (*Do what's need to be done when client has a file we want:
   - register it in sources
@@ -1080,6 +1085,72 @@ let verify_ident c =
     E.challenge = challenge;
   })
 
+(* Two clients with the same MD4: one of them uses the MD4 of the other, or is
+   the same one with a new connection. The second one waits until it proves its
+   identity with SecureUserIdent: only then takes_md4 says who stays. What it
+   asks in the meantime waits too. *)
+
+let when_proved c f =
+  match c.client_unproved with
+  | None -> f ()
+  | Some waiting -> c.client_unproved <- Some (f :: waiting)
+
+let accept_md4 c =
+  let waiting = match c.client_unproved with Some l -> List.rev l | None -> [] in
+  c.client_unproved <- None;
+  add_connected_client c c.client_md4;
+  List.iter (fun f ->
+    match c.client_source.DonkeySources.source_sock with
+    | Connection _ -> (try f () with _ -> ())
+    | _ -> () (* closed by the previous one *)) waiting
+
+let client_with_md4 md4 =
+  try Some (Hashtbl.find connected_clients md4) with Not_found -> None
+
+(* the MD4 of its first message *)
+let claim_md4 c sock md4 =
+  if client_with_md4 md4 = None then begin
+    c.client_unproved <- None;
+    add_connected_client c md4
+  end else begin
+    remove_connected_client c;
+    set_client_md4 c md4;
+    c.client_unproved <- Some [];
+    add_timer 20. (fun _ ->
+      match c.client_source.DonkeySources.source_sock with
+      | Connection s when s == sock && c.client_unproved <> None ->
+          if client_with_md4 md4 = None then
+            accept_md4 c
+          else
+            close sock (Closed_for_error "MD4 of another client")
+      | _ -> ())
+  end
+
+(* once its options are known *)
+let ask_identity c =
+  if c.client_unproved <> None && c.client_emule_proto.emule_secident > 0
+    && c.client_sent_challenge = Int64.zero then verify_ident c
+
+let identity_checked c sock =
+  let verified = c.client_sui_verified = Some true in
+  if c.client_unproved <> None then begin
+    match client_with_md4 c.client_md4 with
+    | _ when not verified ->
+        close sock (Closed_for_error "MD4 of another client");
+        raise Exit
+    | None -> accept_md4 c
+    | Some old when takes_md4 c old ->
+        if !verbose then
+          lprintf_nl "%s proved its identity, disconnecting %s with the same MD4"
+            (full_client_identifier c) (full_client_identifier old);
+        disconnect_client old (Closed_for_error "MD4 of another client");
+        accept_md4 c
+    | Some _ ->
+        close sock (Closed_for_error "MD4 of another client");
+        raise Exit
+  end;
+  remember_md4_key c
+
 let send_public_key c =
   if !verbose_msg_clients then begin
     lprintf_nl "%s [send_public_key] [keyLen: %d]" (full_client_identifier c) (String.length !client_public_key);
@@ -1144,9 +1215,10 @@ let max_say_length = 2000
 let max_captcha_length = 16384 (* images of about 1 KB *)
 
 let check_stolen_hash c sock md4 =
-  if not (DonkeyThieves.register_client_hash (peer_ip sock) md4) then
-    if !!ban_identity_thieves then
-      ban_client c sock "is probably using stolen client hashes"
+  when_proved c (fun () ->
+    if not (DonkeyThieves.register_client_hash (peer_ip sock) md4)
+      && c.client_sui_verified <> Some true && !!ban_identity_thieves then
+      ban_client c sock "is probably using stolen client hashes")
 
 let string_of_client_addr c =
     try
@@ -1160,7 +1232,18 @@ let string_of_client_addr c =
       | Direct_address (ip,port) -> ((Ip.to_string ip) ^ ":" ^ string_of_int port)
       | Indirect_address _ | Invalid_address _ -> "Indirect"
 
-let client_to_client for_files c t sock = 
+let rec client_to_client for_files c t sock = 
+  let module M = DonkeyProtoClient in
+  match c.client_unproved, t with
+  | None, _
+  | _, (M.EmuleClientInfoReq _ | M.EmuleClientInfoReplyReq _ | M.EmuleSignatureReq _
+      | M.EmulePublicKeyReq _ | M.EmuleSecIdentStateReq _) ->
+      client_message for_files c t sock
+  | Some waiting, _ when List.length waiting >= 50 ->
+      close sock (Closed_for_error "MD4 of another client")
+  | Some _, _ -> when_proved c (fun () -> client_message for_files c t sock)
+
+and client_message for_files c t sock =
   let module M = DonkeyProtoClient in
   
   if !verbose_msg_clients || c.client_debug then begin
@@ -1182,7 +1265,7 @@ let client_to_client for_files c t sock =
       
       let module CR = M.Connect in
 
-      if not (is_valid_client t.CR.md4) then
+      if not (is_valid_client (Some c) t.CR.md4) then
         begin
           TcpBufferedSocket.close sock (Closed_for_error "Reply of Invalid Client");
           raise Exit
@@ -1190,9 +1273,7 @@ let client_to_client for_files c t sock =
       
       if (is_black_address t.CR.ip t.CR.port c.client_country_code) then raise Exit;
       
-      check_stolen_hash c sock t.CR.md4; 
-
-      add_connected_client c t.CR.md4;
+      claim_md4 c sock t.CR.md4;
       c.client_tags <- t.CR.tags;
 
       List.iter (fun tag ->
@@ -1221,9 +1302,11 @@ let client_to_client for_files c t sock =
       
       check_stolen_hash c sock t.CR.md4;
 
-      finish_client_handshake c sock;
-      (* We initiated the connection so we know which files to ask *)
-      DonkeySources.query_files c.client_source
+      when_proved c (fun () ->
+        finish_client_handshake c sock;
+        (* We initiated the connection so we know which files to ask *)
+        DonkeySources.query_files c.client_source);
+      ask_identity c
   
   | M.EmuleQueueRankingReq rank
   | M.QueueRankReq rank ->
@@ -1851,6 +1934,7 @@ is checked for the file.
       if !verbose_msg_clients then begin
         lprintf_nl "%s [ESigReq] [verify_signature: %s]" (full_client_identifier c) (if verified then "passed" else "failed");
       end;
+      identity_checked c sock
 
       end else
       if !verbose_msg_clients then begin
@@ -1902,7 +1986,7 @@ is checked for the file.
         end;
 
         c.client_req_challenge <- t.Q.challenge;
-        if (not (has_pubkey c)) && (c.client_sent_challenge = Int64.zero) 
+        if c.client_sui_verified = None && (c.client_sent_challenge = Int64.zero) 
           then verify_ident c;
         if (t.Q.state == 2)
           then send_public_key c;
@@ -2252,7 +2336,12 @@ let init_client sock c =
   c.client_rank <- 0;
   c.client_requests_received <- 0;
   c.client_requests_sent <- 0;
-  c.client_slot <- SlotNotAsked
+  c.client_slot <- SlotNotAsked;
+(* the client of another connection can be a different one *)
+  c.client_sui_verified <- None;
+  c.client_sent_challenge <- Int64.zero;
+  c.client_req_challenge <- Int64.zero;
+  c.client_unproved <- None
         
 let read_first_message overnet server cc m sock =
   let module M = DonkeyProtoClient in
@@ -2275,7 +2364,7 @@ let read_first_message overnet server cc m sock =
       
       let module CR = M.Connect in
       
-      if not (is_valid_client t.CR.md4 ) then
+      if not (is_valid_client None t.CR.md4) then
         begin
           TcpBufferedSocket.close sock (Closed_for_error "Connect of Invalid Client");
           raise Exit
@@ -2324,8 +2413,6 @@ let read_first_message overnet server cc m sock =
           close sock (Closed_for_error "already connected");
           raise Not_found);
 
-      add_connected_client c t.CR.md4;
-
       set_client_name c !name t.CR.md4;
       c.client_tags <- t.CR.tags;
       identify_client_brand c;
@@ -2349,6 +2436,7 @@ let read_first_message overnet server cc m sock =
         
         | Connection _ -> ()
       end;
+      claim_md4 c sock t.CR.md4;
 
       check_stolen_hash c sock t.CR.md4;
       
@@ -2410,7 +2498,8 @@ let read_first_message overnet server cc m sock =
       
       check_stolen_hash c sock t.CR.md4;
       
-      finish_client_handshake c sock;
+      when_proved c (fun () -> finish_client_handshake c sock);
+      ask_identity c;
       Some c
       
   | M.NewUserIDReq _ ->
