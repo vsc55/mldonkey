@@ -97,6 +97,12 @@ let valid t =
   l >= 0 && l <= 255 &&
   i >= 0 && i <= 255
 
+(* can be the address of another host: not this one (127/8, 0/8), nor a
+   multicast, reserved or broadcast address *)
+let other_host t =
+  let (a, _, _, _) = to_ints t in
+  valid t && a <> 127
+
 let local_ip t =
   let ip = to_ints t in
   match ip with

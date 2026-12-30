@@ -197,10 +197,11 @@ let talk_to_udp_tracker host port args file t need_sources =
       lprintf_nl "udpt start with %s:%d" host port;
     Ip.async_ip host (fun ip ->
 (*         lprintf_nl "udpt resolved %s to ip %s" host (Ip.to_string ip); *)
-        if not (Ip.equal Ip.localhost ip) then
+        (* a torrent must not make us send packets to our own services *)
+        if Ip.other_host ip then
           try interact ip with exn -> lprintf_nl ~exn "udpt interact with %s" host
         else if !verbose_msg_servers then
-          lprintf_nl "udpt ignoring tracker %s (resolves to localhost)" host)
+          lprintf_nl "udpt ignoring tracker %s (resolves to %s)" host (Ip.to_string ip))
       (fun () -> 
         if !verbose_msg_servers then
           lprintf_nl "udpt failed to resolve %s" host)
@@ -343,10 +344,9 @@ let connect_trackers file event need_sources f =
                   H.req_user_agent = get_user_agent ();
                   (* #4541 [egs]  supports redirect *)
                   H.req_max_retry = !!max_tracker_redirect;
-                  (* not this host (127/8, 0/8): a tracker URL or redirect
-                     must not reach our own web interface *)
-                  H.req_filter_ip = (fun ip ->
-                    let (a, _, _, _) = Ip.to_ints ip in a <> 127 && a <> 0);
+                  (* a tracker URL or redirect must not reach our own web
+                     interface *)
+                  H.req_filter_ip = Ip.other_host;
                   (* tracker replies are small *)
                   H.req_max_size = 8 * 1024 * 1024;
                 } in
