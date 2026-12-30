@@ -87,6 +87,7 @@ Phase 3: networks and downloads
 | 3.7 | List of a network that is off | the hub list ends with "exec closed : unexpected exn Not_found" when Direct Connect is off | don't download it | clean log in a first start | S |
 | 3.8 | Two eDonkey clients with the same MD4 | the first one keeps the connection | keep the one that proves its identity with SecureUserIdent | tests with two simulated clients | M |
 | 3.9 | `os_ftruncate` | the result of a write is ignored | check it, and report the error | test with a small full file system | S |
+| 3.10 | `mlnet.pid` after a crash | in a container the core is always process 1, the number in the old file: it thinks that another core is running, and never starts again | ignore the file if it has the number of the core itself | start with a file that has its own number | S |
 
 Phase 4: other programs and code not reviewed
 ---------------------------------------------
