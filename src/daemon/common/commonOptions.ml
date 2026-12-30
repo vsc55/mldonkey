@@ -1064,6 +1064,7 @@ let web_infos = define_option current_section ["web_infos"]
   'ocl' for file in the ocl format containing overnet peers, or
   'contact.dat' for an contact.dat file containing overnet peers,
   'nodes.gzip' for a fasttrack nodes.gzip,
+  'geoip.dat' for a database of countries (the old format of MaxMind, GeoIP.dat),
   'hublist' for DirectConnect hubs list,
   and period is the period between updates (in hours),
   a period of zero means the file is only loaded once on startup,
@@ -1072,11 +1073,8 @@ let web_infos = define_option current_section ["web_infos"]
   EXAMPLE:
     web_infos = [
     (\"server.met\", 0, \"http://www.gruk.org/server.met.gz\");
-    (\"hublist\", 0, \"http://dchublist.com/hublist.xml.bz2\");
+    (\"hublist\", 0, \"http://dchublist.org/hublist.xml.bz2\");
     (\"guarding.p2p\", 96, \"http://upd.emule-security.org/ipfilter.zip\");
-    (\"ocl\", 24, \"http://members.lycos.co.uk/appbyhp2/FlockHelpApp/contact-files/contact.ocl\");
-    (\"contact.dat\", 168, \"http://download.overnet.org/contact.dat\");
-    (\"geoip.dat\", 168, \"http://www.maxmind.com/download/geoip/database/GeoLiteCountry/GeoIP.dat.gz\");
     ]
   "
     (list_option (tuple3_option (string_option, int_option, string_option)))
@@ -1085,12 +1083,8 @@ let web_infos = define_option current_section ["web_infos"]
         "http://upd.emule-security.org/ipfilter.zip");
       ("server.met", 0,
         "http://www.gruk.org/server.met.gz");
-      ("geoip.dat", 0,
-        "http://www.maxmind.com/download/geoip/database/GeoLiteCountry/GeoIP.dat.gz");
-      ("nodes.gzip", 0,
-        "http://update.kceasy.com/update/fasttrack/nodes.gzip");
       ("hublist", 0,
-        "http://dchublist.com/hublist.config.bz2");
+        "http://dchublist.org/hublist.xml.bz2");
 (*
     ("slsk_boot", 0,
       "http://www.slsknet.org/slskinfo2");
@@ -1126,7 +1120,7 @@ let ip_blocking_countries_block = define_expert_option current_section ["ip_bloc
     bool_option false
 
 let geoip_dat = define_expert_option current_section ["geoip_dat"]
-  "Location of GeoIP.dat (Get one from http://www.maxmind.com/download/geoip/database/)"
+  "Location of GeoIP.dat, the old format of MaxMind: they don't publish it anymore"
     string_option ""
 
 let _ =
