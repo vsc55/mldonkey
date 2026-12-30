@@ -1307,6 +1307,11 @@ and client_to_client c sock msg =
 
     | Unchoke ->
         begin
+          (* Choke removed the pieces of this client from the swarmer *)
+          (match c.client_uploader, c.client_bitmap with
+          | Some up, Some bitmap when c.client_choked ->
+              CommonSwarming.update_uploader_intervals up (AvailableBitv bitmap)
+          | _ -> ());
           c.client_choked <- false;
           (* remote peer cleared our request : re-request *)
           for i = 1 to max_range_requests -
