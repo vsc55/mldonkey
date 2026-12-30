@@ -713,6 +713,8 @@ OCAMLDEP_OPTIONS
 OCAMLLIB
 CONFIG_INCLUDES
 FIX_BROKEN_CPP
+HARDENING_PIE_LDFLAGS
+HARDENING_LDFLAGS
 GTK_CONFIG
 NEWCXX
 ac_ct_CXX
@@ -818,6 +820,7 @@ enable_fasttrack
 enable_batch
 enable_mingw
 enable_checks
+enable_hardening
 enable_profile
 enable_debug
 enable_dev
@@ -1483,6 +1486,8 @@ Optional Features:
   --enable-batch          reply YES to all queries in this script
   --enable-mingw          force compilation with MINGW on Cygwin
   --enable-checks         enable bounds-checking for array/string accesses
+  --disable-hardening     don't add the options of the C compiler against
+                          exploits
   --enable-profile        compile with gprof profiling support (enables debug)
   --enable-debug          compile with debugging information
   --enable-dev            development mode (enables debug and annot
@@ -4555,6 +4560,7 @@ MAGIC=yes
 ICONV=yes
 UPNP_NATPMP=no
 UPNP_NATPMP_FORCE=no
+HARDENING=yes
 
 # **********
 
@@ -4681,6 +4687,12 @@ fi
 
 if test "$CHECKBOUNDS" = "yes"; then
   CHECKBOUNDS=true
+fi
+
+# Check whether --enable-hardening was given.
+if test ${enable_hardening+y}
+then :
+  enableval=$enable_hardening; HARDENING="$enableval"
 fi
 
 # Check whether --enable-profile was given.
@@ -11396,6 +11408,201 @@ if test "$OS_FILES" = "mingw"; then
    OCAMLDEP_OPTIONS="-slash"
 fi
 
+# **********                                                                                  **********
+# **********             Options of the C compiler and linker against exploits                **********
+# **********                                                                                  **********
+
+# They go before the options of the user, that win. Some systems have them on
+# by default: nothing is added there. Not tried on Windows.
+
+HARDENING_LDFLAGS=
+HARDENING_PIE_LDFLAGS=
+HARDENING_LIST=
+if test "$OS_FILES2" != "unix"; then
+  HARDENING=no
+fi
+
+if test "$HARDENING" != "no"; then
+  SAVE_CFLAGS=$CFLAGS
+  SAVE_LDFLAGS=$LDFLAGS
+  ALL_FLAGS="$CFLAGS $CPPFLAGS $CXXFLAGS"
+  HARDENING_CFLAGS=
+
+  case "$ALL_FLAGS" in
+    *stack-protector*);;
+    *)
+      { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for -fstack-protector-strong" >&5
+printf %s "checking for -fstack-protector-strong... " >&6; }
+      CFLAGS="-Werror -fstack-protector-strong"
+      cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+#include <string.h>
+int
+main (void)
+{
+char b[100]; memset(b, 0, sizeof(b)); return b[1];
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_link "$LINENO"
+then :
+  HARDENING_CFLAGS="$HARDENING_CFLAGS -fstack-protector-strong"
+         HARDENING_LIST="$HARDENING_LIST stack-protector"
+         { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+printf "%s\n" "yes" >&6; }
+else $as_nop
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf "%s\n" "no" >&6; }
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam \
+    conftest$ac_exeext conftest.$ac_ext
+      ;;
+  esac
+
+  # it only works with optimization, and ocamlc compiles with -O2 or -O
+  case "$ALL_FLAGS" in
+    *_FORTIFY_SOURCE*);;
+    *)
+      { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for -D_FORTIFY_SOURCE=2" >&5
+printf %s "checking for -D_FORTIFY_SOURCE=2... " >&6; }
+      CFLAGS="-O2"
+      cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+#ifdef _FORTIFY_SOURCE
+#error on by default
+#endif
+
+int
+main (void)
+{
+
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_compile "$LINENO"
+then :
+  CFLAGS="-Werror -O2 -D_FORTIFY_SOURCE=2"
+         cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+#include <string.h>
+int
+main (void)
+{
+char b[100]; memset(b, 0, sizeof(b)); return b[1];
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_link "$LINENO"
+then :
+  HARDENING_CFLAGS="$HARDENING_CFLAGS -D_FORTIFY_SOURCE=2"
+            HARDENING_LIST="$HARDENING_LIST fortify"
+            { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+printf "%s\n" "yes" >&6; }
+else $as_nop
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf "%s\n" "no" >&6; }
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam \
+    conftest$ac_exeext conftest.$ac_ext
+else $as_nop
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: on by default" >&5
+printf "%s\n" "on by default" >&6; }
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam conftest.$ac_ext
+      ;;
+  esac
+
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for -Wl,-z,relro,-z,now" >&5
+printf %s "checking for -Wl,-z,relro,-z,now... " >&6; }
+  CFLAGS=$SAVE_CFLAGS
+  LDFLAGS="-Wl,-z,relro,-z,now $SAVE_LDFLAGS"
+  cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+int
+main (void)
+{
+
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_link "$LINENO"
+then :
+  HARDENING_LDFLAGS="-Wl,-z,relro,-z,now"
+     HARDENING_LIST="$HARDENING_LIST relro"
+     { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+printf "%s\n" "yes" >&6; }
+else $as_nop
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf "%s\n" "no" >&6; }
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam \
+    conftest$ac_exeext conftest.$ac_ext
+
+  # the code of OCaml has to allow it too: -z text makes the linker refuse
+  # it if not
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for -fPIE -pie" >&5
+printf %s "checking for -fPIE -pie... " >&6; }
+  CFLAGS=$SAVE_CFLAGS
+  LDFLAGS=$SAVE_LDFLAGS
+  cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+#if !defined(__PIE__) && !defined(__pie__)
+#error not by default
+#endif
+
+int
+main (void)
+{
+
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_compile "$LINENO"
+then :
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: on by default" >&5
+printf "%s\n" "on by default" >&6; }
+else $as_nop
+  HARDENING_PIE=no
+     if test "$TARGET_TYPE" = "opt"; then
+       case "$ALL_FLAGS $LDFLAGS" in
+         *-no-pie*|*-fno-PIE*|*-fno-pie*|*-static*);;
+         *)
+           echo 'let () = print_string (String.concat "" ["y"; "es"])' > conftest_pie.ml
+           if $OCAMLOPT -ccopt "-pie -Wl,-z,text" -o conftest_pie conftest_pie.ml > /dev/null 2>&1; then
+             HARDENING_PIE=`./conftest_pie`
+           fi
+           rm -f conftest_pie conftest_pie.*
+           ;;
+       esac
+     fi
+     if test "$HARDENING_PIE" = "yes"; then
+       HARDENING_CFLAGS="$HARDENING_CFLAGS -fPIE"
+       HARDENING_PIE_LDFLAGS="-pie"
+       HARDENING_LIST="$HARDENING_LIST pie"
+       { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+printf "%s\n" "yes" >&6; }
+     else
+       { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf "%s\n" "no" >&6; }
+     fi
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam conftest.$ac_ext
+
+  CFLAGS="$HARDENING_CFLAGS $SAVE_CFLAGS"
+  CXXFLAGS="$HARDENING_CFLAGS $CXXFLAGS"
+  LDFLAGS=$SAVE_LDFLAGS
+fi
+
+
+
 
 
 
@@ -12942,6 +13149,12 @@ echo " - OCaml version     $OCAMLVERSION $OCAML_TYPE"
 echo " - $CC version       $CC_VERSION"
 if test "x$CXX" != "x"; then
   echo " - $CXX version       $CXX_VERSION"
+fi
+
+if test "$HARDENING" = "no"; then
+  echo " - hardening         disabled"
+else
+  echo " - hardening        ${HARDENING_LIST:- nothing to add}"
 fi
 
 echo ""

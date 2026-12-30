@@ -1281,7 +1281,7 @@ $1_CMAS=$(foreach file, $($1_CMXA),   build/$(basename $(file)).cma)
 TMPSOURCES += $($1_ML4:.ml4=.ml) $($1_MLC4:.mlc4=.ml) $($1_MLT:.mlt=.ml) $($1_MLP:.mlcpp=.ml) $($1_MLL:.mll=.ml) $($1_MLY:.mly=.ml) $($1_MLY:.mly=.mli) $($1_ZOG:.zog=.ml) 
  
 $2: $($1_OBJS) $($1_CMXS) $($1_CMXAS)
-	$(OCAMLOPT) -linkall -o $[[@]] \
+	$(OCAMLOPT) -linkall -ccopt "$(HARDENING_PIE_LDFLAGS) $(HARDENING_LDFLAGS)" -o $[[@]] \
 	$($1_OBJS) $(LIBS_opt) $(LIBS_flags) \
 	$($3_LIBS_opt) $($3_LIBS_flags) \
 	$($5_LIBS_opt) $($5_LIBS_flags) \
@@ -1292,7 +1292,7 @@ $2: $($1_OBJS) $($1_CMXS) $($1_CMXAS)
 	-I build $($1_CMXAS) $($1_CMXS) 
  
 $2.byte: $($1_OBJS) $($1_CMOS) $($1_CMAS)
-	$(OCAMLC) -linkall -o $[[@]] \
+	$(OCAMLC) -linkall -ccopt "$(HARDENING_LDFLAGS)" -o $[[@]] \
 	$($1_OBJS) $(LIBS_byte) $(LIBS_flags) \
 	$($3_LIBS_byte) $($3_LIBS_flags) \
 	$($5_LIBS_byte) $($5_LIBS_flags) \
@@ -1303,7 +1303,7 @@ $2.byte: $($1_OBJS) $($1_CMOS) $($1_CMAS)
 	-I build $($1_CMAS) $($1_CMOS) 
  
 $2.static: $($1_OBJS) $($1_CMXS) $($1_CMXAS)
-	$(OCAMLOPT) -linkall -ccopt -static -o $[[@]] \
+	$(OCAMLOPT) -linkall -ccopt "-static $(HARDENING_LDFLAGS)" -o $[[@]] \
 	$($1_OBJS) $(LIBS_opt) $(LIBS_flags) \
 	$($3_LIBS_flags) $($3_STATIC_LIBS_opt) \
 	$($5_LIBS_flags) $($5_STATIC_LIBS_opt) \
@@ -1314,7 +1314,7 @@ $2.static: $($1_OBJS) $($1_CMXS) $($1_CMXAS)
 	-I build $($1_CMXAS) $($1_CMXS)
 
 $2.byte.static: $($1_OBJS) $($1_CMOS) $($1_CMAS)
-	$(OCAMLC) -linkall -ccopt -static -o $[[@]] \
+	$(OCAMLC) -linkall -ccopt "-static $(HARDENING_LDFLAGS)" -o $[[@]] \
 	$($1_OBJS) $(LIBS_byte) $(LIBS_flags) \
 	$($3_LIBS_flags) $($3_STATIC_LIBS_opt) \
 	$($5_LIBS_flags) $($5_STATIC_LIBS_opt) \
