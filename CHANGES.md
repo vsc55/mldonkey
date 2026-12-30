@@ -36,6 +36,7 @@ Core
 * `cancel` also cancels a finished download that is not in the incoming directory yet, and says why when it can't. A file that got there before the confirmation is not deleted
 * new installations don't download the lists that don't exist anymore (`geoip.dat` of MaxMind, `nodes.gzip` of FastTrack), and have another URL for the hubs of Direct Connect. The others keep their `web_infos`: remove the old URLs with `urlremove`
 * the lists of a network that is off (servers, hubs, nodes) are not downloaded
+* eDonkey: a new download that doesn't fit in the disk is refused with the reason, when the option `create_file_sparse` is off or nothing more fits
 
 Build
 

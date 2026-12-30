@@ -392,19 +392,28 @@ let new_file file_diskname file_state md4 file_size filename writable user group
         else file_size
       in
 
+      let had_data = try Unix32.getsize file_diskname > zero with _ -> false in
       if file_size <> zero && writable then (* do not truncate if not writable *)
         begin
     try
             Unix32.ftruncate64 t file_size !!create_file_sparse
-    with e ->
+    with
+    | e when had_data ->
+(* not a new download: keep what it has *)
+        lprintf_nl "Can't set the size of %s: %s" file_diskname
+          (match e with Unix.Unix_error (error, _, _) -> Unix.error_message error
+           | e -> Printexc2.to_string e)
+    | e ->
       (try
         Unix32.remove t
        with e ->
          lprintf_nl "Unix32.remove %s exception %s"
            (file_diskname) (Printexc2.to_string e));
       Unix32.destroy t;
-      failwith (Printf.sprintf "file size %s is too big, exception: %s"
-        (size_of_int64 file_size) (Printexc2.to_string e))
+      failwith (Printf.sprintf "can't create a file of %s: %s"
+        (size_of_int64 file_size)
+        (match e with Unix.Unix_error (error, _, _) -> Unix.error_message error
+         | e -> Printexc2.to_string e))
   end;
 
       let md4s = if file_size < block_size then [md4] else [] in

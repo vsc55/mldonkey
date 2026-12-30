@@ -47,4 +47,36 @@ p = subprocess.run([EXE, '-stdout'], env=dict(os.environ, MLDONKEY_DIR=core.dir)
 check('it does not start with the number of another process', p.returncode == 2,
       (p.returncode, p.stdout[-300:]))
 
+print('--- full disk')
+core = Core('full', create_file_sparse='true')
+temp = core.path('temp')
+os.mkdir(temp)
+subprocess.run(['mount', '-t', 'tmpfs', '-o', 'size=2m', 'tmpfs', temp], check=True)
+core.start()
+def link(name, size, n):
+    return 'dllink ed2k://|file|%s|%d|%s|/' % (name, size, '%032X' % n)
+def refused(answer):
+    return "can't create a file of" in answer and 'No space left' in answer
+check('a sparse file bigger than the disk',
+      not refused(core.admin(link('sparse.bin', 5000000, 1))) and 'sparse.bin' in core.admin('vd'))
+core.admin('set create_file_sparse false')
+answer = core.admin(link('big.bin', 5000000, 2))
+check('not sparse: refused, with the reason', refused(answer), answer)
+check('not sparse: one that fits', not refused(core.admin(link('small.bin', 100000, 3)))
+      and 'small.bin' in core.admin('vd'))
+core.admin('set create_file_sparse true')
+with open(temp + '/fill', 'wb', 0) as f:
+    try:
+        while f.write(b'x' * 4096):
+            pass
+    except OSError:
+        pass
+answer = core.admin(link('more.bin', 5000000, 4))
+check('full disk: refused, with the reason', refused(answer), answer)
+vd = core.admin('vd')
+check('only the other two are there', 'sparse.bin' in vd and 'small.bin' in vd
+      and 'big.bin' not in vd and 'more.bin' not in vd, vd)
+check('no files of the refused ones', len(os.listdir(temp)) == 3, os.listdir(temp))
+os.remove(temp + '/fill')
+core.stop()
 finish()

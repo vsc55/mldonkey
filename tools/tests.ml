@@ -1054,6 +1054,24 @@ let test_web_kinds () =
   CommonOptions.web_infos_remove url;
   CommonOptions.enable_directconnect =:= old
 
+let test_ftruncate () =
+  let t s expected name sparse size =
+    test ~s:("size of a file: " ^ s) (fun () ->
+      let fd = Unix.openfile name [Unix.O_RDWR; Unix.O_CREAT] 0o600 in
+      let r = try Unix2.c_ftruncate64 fd size sparse; Int64.to_string (Unix2.c_getfdsize64 fd)
+        with Unix.Unix_error (e, _, _) -> Unix.error_message e in
+      Unix.close fd;
+      if r <> expected then failwith r) in
+  let name = Filename.temp_file "mldonkey_test" "" in
+  List.iter (fun (sparse, s) ->
+    t ("longer" ^ s) "100000" name sparse 100000L;
+    t ("the same" ^ s) "100000" name sparse 100000L;
+    t ("shorter" ^ s) "10" name sparse 10L) [true, ", sparse"; false, ""];
+  Sys.remove name;
+  (* always full *)
+  if Sys.file_exists "/dev/full" then
+    t "disk full" (Unix.error_message Unix.ENOSPC) "/dev/full" true 1000L
+
 let test_tigertree () =
   let module C = CommonUploads in
   let t s expected f = test ~s:("tigertree: " ^ s) (fun () ->
@@ -1160,6 +1178,7 @@ let () =
   test_donkey ();
   test_give_root_file ();
   test_web_kinds ();
+  test_ftruncate ();
   test_tigertree ();
   test_fasttrack_cipher ();
   test_other_host ();
