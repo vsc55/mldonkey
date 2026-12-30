@@ -35,6 +35,7 @@ Interfaces and users
 | 29084370 | `driverInteractive.ml` 1195-1657, `driverCommands.ml` 512 and next, `dcInteractive.ml` 148-294, `bTInteractive.ml` 616, 1151, `fileTPInteractive.ml` 171 | texts of others written raw in the pages | scripts in the web interface | escape them |
 | b5cbddf1 | `driverInterface.ml`, `driverControlers.ml`, `driverCommands.ml`, `driverMain.ml` 615-638, `guiDecoding.ml` | checks missing in some messages, no limits before the login | options, searches and files of other users; passwords in the log; groups of root with `run_as_user` | the same checks everywhere, limits, `initgroups` |
 | c40867db | `commonInteractive.ml` 214-330, `driverCommands.ml` 3269, `driverInterface.ml` 238-1443 | the error of a commit was only in the log | the user believed that the file was saved | tell why, in the console and in the answer |
+| 4ba5ecb2 | `commonInteractive.ml` 89-345, `commonComplexOptions.ml` 983-1042, `unix2.ml` 99-245 | with `auto_commit`, an impossible commit was logged every 10 seconds; some errors had the random name of a temporary file | the log grew without end; the message of the GUIs was repeated with a read-only file system | log only a new reason, errors without that name |
 
 Networks
 --------
@@ -78,8 +79,9 @@ Checks
   streams, two thirds of them wrong.
 
 The changes in Direct Connect, Gnutella, Gnutella2 and FastTrack have tests only for their
-functions, and the ones in Kademlia, Overnet and the DHT too. Nothing was tried with other
-programs or in the real networks.
+functions, and the ones in Kademlia, Overnet and the DHT too. In the real networks,
+only the connection to three eDonkey servers was tried, with a low ID: no download. Nothing
+was tried with other clients.
 
 Not done
 --------
