@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # only the last supported version, in its last release. The C code is
+        # only the last 4.x, the stable one in Gentoo too. The C code is
         # compiled as C23 by the gentoo job
         ocaml-version:
           - "4.14"
@@ -23,6 +23,10 @@ jobs:
           - ocaml-version: "4.14"
             required: false
             os: windows-latest
+          # not supported yet: to know what is missing
+          - ocaml-version: "5"
+            required: false
+            os: ubuntu-24.04
 
     runs-on: ${{ matrix.os }}
 
@@ -86,6 +90,7 @@ jobs:
       - run: opam exec -- make utils
 
       - name: Upload the build artifact
+        if: ${{ matrix.ocaml-version == '4.14' }}
         uses: actions/upload-artifact@v5
         with:
           name: mlnet-${{ matrix.os }}.exe
