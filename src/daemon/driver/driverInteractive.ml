@@ -1158,13 +1158,14 @@ let display_active_file_list buf o list =
   simple_print_file_list false buf list o
 
 let display_file_list buf o l =
+  let done_files = user2_filter_files !!done_files o.conn_user.ui_user in
   display_active_file_list buf o l;
   if not (use_html_mods o) then
-    Printf.bprintf buf "%0sDownloaded %d files\n" (if !!term_ansi then "$n" else "") (List.length !!done_files);
-  if !!done_files <> [] then begin
+    Printf.bprintf buf "%0sDownloaded %d files\n" (if !!term_ansi then "$n" else "") (List.length done_files);
+  if done_files <> [] then begin
 (*      List.iter (fun file -> CommonFile.file_print file o)   !!done_files; *)
       simple_print_file_list true buf
-        (List2.tail_map file_info !!done_files) o;
+        (List2.tail_map file_info done_files) o;
       if not (use_html_mods o) then
         if !!auto_commit then
           if o.conn_output = HTML then

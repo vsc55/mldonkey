@@ -437,6 +437,10 @@ let test_permissions () =
      9, P.RemoveServer_query 1, 1, "", "remove servers";
      22, P.DisconnectServer 1, 1, "", "disconnect servers";
      54, P.AddServer_query (1, Ip.of_string "192.0.2.1", 4661), 1, "", "add servers";
+     14, P.AddClientFriend 1, 1, "", "add friends";
+     15, P.AddUserFriend 1, 1, "", "add friends";
+     16, P.RemoveFriend 1, 1, "", "remove friends";
+     17, P.RemoveAllFriends, -1, "", "remove friends";
      66, P.ServerRename (1, "x"), 1, "", "rename servers";
      67, P.ServerSetPreferred (1, true), 1, "", "change preferred status"];
   let failed opcode message reason num option text =
@@ -503,6 +507,24 @@ let test_permissions () =
   t "vd of a finished file" "false true true true" (fun () -> all_users (fun user ->
     string_of_bool (String2.contains (run user ["vd"; num]) "the file")));
   C.done_files =:= old_done;
+  t "page of the users" "false true" (fun () ->
+    let user = U.user2_user_find "perm_owner" in
+    U.user2_user_set_mail user "\\<b\\>\"";
+    let r = Http_server.html_escaped (run_as ~output:HTML (U.find_ui_user "admin") ["users"]) in
+    U.user2_user_set_mail user "";
+    sprintf "%b %b" (String2.contains r "<b>") (String2.contains r "&lt;b"));
+  t "log without passwords" "useradd (hidden)|set smtp_login x|set (hidden)|vd 1" (fun () ->
+    String.concat "|" (List.map DriverCommands.line_for_log
+      ["useradd a secret"; "set smtp_login x"; "set smtp_password secret"; "vd 1"]));
+  t "release: no name of the others" "false" (fun () ->
+    string_of_bool (String2.contains (run "perm_other" ["release"; num]) "name"));
+  t "session of a removed user" "true false" (fun () ->
+    U.user2_user_add "perm_gone" (Md4.Md4.string "x") ~groups:[] ~default_group:None ();
+    let gone = U.find_ui_user "perm_gone" in
+    let there () = string_of_bool (U.refresh_ui_user gone <> None) in
+    let a = there () in
+    U.user2_user_remove "perm_gone";
+    a ^ " " ^ there ());
   t "usercommit" "a/b a/b a/b a/b" (fun () ->
     String.concat " " (List.map (fun dir ->
       ignore (run "perm_owner" ["usercommit"; "perm_owner"; dir]);

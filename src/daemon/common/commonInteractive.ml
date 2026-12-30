@@ -948,6 +948,8 @@ let set_fully_qualified_options name value ?(user = None) ?(ip = None) ?(port = 
     (fun opfile old_name old_value -> set_simple_option opfile old_name value);
   if !verbose && old_value <> get_fully_qualified_options name then
     begin
+      let for_log value =
+        if String2.contains (String.lowercase name) "pass" then "(hidden)" else value in
       let ip_port_text =
         match ip with
         | None -> "IP unknown"
@@ -961,7 +963,7 @@ let set_fully_qualified_options name value ?(user = None) ?(ip = None) ?(port = 
         (match gui_type with
         | None -> "GUI type unknown"
         | Some gt -> Printf.sprintf "using %s interface" (connection_type_to_text gt))
-        old_value (get_fully_qualified_options name)
+        (for_log old_value) (for_log (get_fully_qualified_options name))
     end
 
 let keywords_of_query query =

@@ -555,6 +555,12 @@ let find_ui_user user =
   in
   iter !ui_users
 
+(* A session can last longer than its user. Update the user of a session, whose
+   groups can have changed; None if it was removed *)
+let refresh_ui_user ui_user =
+  try Some (find_ui_user ui_user.ui_user.user_name)
+  with Not_found -> None
+
 let _ =
 (* these functions are called before ini files are read
    user "admin" is always needed in !!users, so create a

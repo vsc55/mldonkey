@@ -25,3 +25,9 @@ val execute_command :
     (string * 'a * arg_kind * string) list ->
   CommonTypes.ui_conn -> string -> 
   string list -> unit
+
+(* a command line for the log, without its passwords *)
+val line_for_log : string -> string
+
+(* the search with this number, if the user can see it *)
+val find_search : CommonTypes.ui_conn -> int -> search

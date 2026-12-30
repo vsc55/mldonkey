@@ -361,9 +361,14 @@ let check_calendar () =
   List.iter (fun (days, hours, command) ->
       if (List.mem tm.Unix.tm_wday days || days = []) &&
         (List.mem tm.Unix.tm_hour hours || hours = []) then begin
-          lprintf_nl "Calendar execute: %s" command;
-          eval (ref true) command calendar_options;
-          lprintf_nl "Calendar result: %s" (Buffer.contents calendar_options.conn_buf);
+          (* a command that fails must not stop the next ones *)
+          (try
+            lprintf_nl "Calendar execute: %s" (DriverCommands.line_for_log command);
+            calendar_options.conn_user <- find_ui_user CommonUserDb.admin_user_name;
+            eval (ref true) command calendar_options;
+            lprintf_nl "Calendar result: %s" (Buffer.contents calendar_options.conn_buf)
+          with e ->
+            lprintf_nl "Calendar: exception %s" (Printexc2.to_string e));
           Buffer.reset calendar_options.conn_buf;
         end
   ) !!calendar
@@ -436,6 +441,7 @@ let user_reader o telnet sock nread  =
     (try
        shutdown sock "user quit";
      with _ -> ());
+  | Exit when closed sock -> ()
   | e ->
       before_telnet_output o sock;
       TcpBufferedSocket.write_string sock
@@ -465,6 +471,11 @@ type telnet_conn = {
 
 let iac_will_8bit = "\255\253\000"
 let iac_will_naws = "\255\253\031"
+
+let max_telnet_line = 65536
+
+(* time to log in *)
+let telnet_login_timeout = 120.
 
 let user_reader o telnet sock nread =
   let b = TcpBufferedSocket.buf sock in
@@ -529,12 +540,23 @@ let user_reader o telnet sock nread =
           Buffer.add_char telnet.telnet_buffer c;
           telnet.telnet_wait <- telnet.telnet_wait - 1;
         end else
-      if is_normal_char then
+      if is_normal_char then begin
+        if Buffer.length telnet.telnet_buffer >= max_telnet_line then begin
+          Buffer.reset telnet.telnet_buffer;
+          shutdown sock Closed_for_overflow;
+          raise Exit
+        end;
         Buffer.add_char telnet.telnet_buffer c
-      else begin
+      end else begin
 (* evaluate the command *)
           let cmd = Buffer.contents telnet.telnet_buffer in
           Buffer.reset telnet.telnet_buffer;
+          if !(telnet.telnet_auth) then begin
+            (* the user can have been removed, or be in other groups *)
+            match refresh_ui_user o.conn_user with
+            | Some user -> o.conn_user <- user
+            | None -> telnet.telnet_auth := false
+          end;
           if cmd <> "" then begin
               before_telnet_output o sock;
               let buf = o.conn_buf in
@@ -558,6 +580,7 @@ let user_reader o telnet sock nread =
     (try
        shutdown sock Closed_by_user;
      with _ -> ());
+  | Exit when closed sock -> ()
   | e ->
       before_telnet_output o sock;
       TcpBufferedSocket.write_string sock
@@ -600,6 +623,10 @@ let telnet_handler t event =
         TcpBufferedSocket.set_max_output_buffer sock !!interface_buffer;
         TcpBufferedSocket.set_reader sock (user_reader o telnet);
         TcpBufferedSocket.set_closer sock user_closed;
+        TcpBufferedSocket.set_handler sock (BASIC_EVENT LTIMEOUT) (fun _ ->
+          if !(telnet.telnet_auth) then set_lifetime sock infinite_timeout
+          else close sock Closed_for_lifetime);
+        set_lifetime sock telnet_login_timeout;
         user_socks := sock :: !user_socks;
 
         TcpBufferedSocket.write_string sock iac_will_8bit;
@@ -622,8 +649,7 @@ let telnet_handler t event =
         in
         TcpBufferedSocket.write_string sock (dollar_escape o false reject_message);
         shutdown sock Closed_connect_failed;
-        if not !verbose_no_login then lprintf_n "%s" reject_message;
-        Unix.close s)
+        if not !verbose_no_login then lprintf_n "%s" reject_message)
 
   | _ -> ()
 
@@ -1028,7 +1054,8 @@ let http_handler o t r =
     lprintf_nl "received URL %s %s"
       r.get_url.Url.short_file
       (let b = Buffer.create 100 in
-         List.iter (fun (arg, value) -> Printf.bprintf b " %s %s" arg value) r.get_url.Url.args;
+         List.iter (fun (arg, value) ->
+             Printf.bprintf b " %s %s" arg (DriverCommands.line_for_log value)) r.get_url.Url.args;
          if Buffer.contents b <> "" then Printf.sprintf "(%s)" (Buffer.contents b) else "");
 
   let user = if r.options.login = "" then (admin_user ()).CommonTypes.user_name else r.options.login in
@@ -1059,7 +1086,8 @@ let http_handler o t r =
     begin
       let user = find_ui_user user  in
       let o = match user.ui_http_conn with
-          Some oo -> oo.conn_buf <- o.conn_buf;
+          (* the command auth of a previous request can have changed the user *)
+          Some oo -> oo.conn_buf <- o.conn_buf; oo.conn_user <- user;
             oo.conn_info <- Some (WEB, peer_addr t); oo
         | None -> let oo = { o with conn_user = user;
                                     conn_info = Some (WEB, peer_addr t)} in
@@ -1343,7 +1371,7 @@ let http_handler o t r =
                   )  args;
 
                   let num = int_of_string num in
-                  let s = search_find num in
+                  let s = DriverCommands.find_search o num in
 
                   DriverInteractive.print_search b s
                     { o with conn_filter = !filter };

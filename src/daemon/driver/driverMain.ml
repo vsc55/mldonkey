@@ -612,9 +612,18 @@ or getting a binary compiled with glibc %s.\n\n")
           exit 67
     end;
 
+(* Changing only the uid keeps the groups of root: take the groups of the user *)
+  let drop_groups pw =
+    if Unix.geteuid () = 0 then begin
+      if !!run_as_group = "" && !!run_as_groupgid = 0 then
+        MlUnix.setgid pw.Unix.pw_gid;
+      MlUnix.initgroups pw.Unix.pw_name (Unix.getegid ())
+    end in
+
   if !!run_as_user <> "" then begin
       try
         let new_pw = Unix.getpwnam !!run_as_user in
+        drop_groups new_pw;
         MlUnix.setuid new_pw.Unix.pw_uid;
         let pw = Unix.getpwuid (Unix.getuid()) in
         lprintf_nl (_b "mldonkey is now running as user %s") pw.Unix.pw_name;
@@ -626,6 +635,9 @@ or getting a binary compiled with glibc %s.\n\n")
 
   if !!run_as_useruid <> 0 then begin
       try
+        (match (try Some (Unix.getpwuid !!run_as_useruid) with Not_found -> None) with
+        | Some pw -> drop_groups pw
+        | None -> ());
         MlUnix.setuid !!run_as_useruid;
         lprintf_nl (_b "mldonkey is now running as uid %d")  !!run_as_useruid;
       with e ->

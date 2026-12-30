@@ -101,6 +101,10 @@ let admin_only_commands = [
   "html_theme"; "html_mods"; "html_mods_style"; "reload_messages"; "save";
 (* servers *)
   "n"; "x"; "rem"; "remove_old_servers"; "dcn"; "dcautoconnect"; "dcremclient";
+(* friends: the same list for all the users *)
+  "friend_add"; "friend_remove"; "afr";
+(* commands and URLs that can have passwords *)
+  "vcal"; "vwi";
 (* state of the core and its networks *)
   "close_all_sockets"; "close_fds"; "use_poll"; "debug_upnp"; "recover_temp";
   "reshare"; "reset_md4"; "reset_stats"; "reset_costats"; "gdremove";
@@ -129,9 +133,27 @@ let with_visible_file o num f =
       ""
     end
 
+(* for the log: the arguments can have passwords *)
+let args_for_log cmd args =
+  let secret s = String2.contains (String.lowercase s) "pass" in
+  if List.mem cmd ["passwd"; "useradd"; "auth"]
+    || (cmd = "set" && List.exists secret args)
+  then [ "(hidden)" ] else args
+
+let line_for_log line =
+  match String2.tokens line with
+  | cmd :: args -> String.concat " " (cmd :: args_for_log cmd args)
+  | [] -> ""
+
+(* search num, if the user can see it *)
+let find_search o num =
+  if user2_is_admin o.conn_user.ui_user then search_find num
+  else List.find (fun s -> s.search_num = num) o.conn_user.ui_user_searches
+
 let execute_command arg_list output cmd args =
   if !verbose then
-    lprintf_nl "execute command %S %s" cmd (String.concat " " (List.map (Printf.sprintf "%S") args));
+    lprintf_nl "execute command %S %s" cmd
+      (String.concat " " (List.map (Printf.sprintf "%S") (args_for_log cmd args)));
   let buf = output.conn_buf in
   if List.mem cmd admin_only_commands
     && not (user2_is_admin output.conn_user.ui_user) then
@@ -148,7 +170,7 @@ let execute_command arg_list output cmd args =
               lprintf_nl "user %s issued command %s%s"
                 output.conn_user.ui_user.user_name
                 cmd
-                (if args = [] then "" else ", args " ^ String.concat " " args);
+                (if args = [] then "" else ", args " ^ String.concat " " (args_for_log cmd args));
             Buffer.add_string buf (
               match arg_kind, args with
                 Arg_none f, [] -> f output
@@ -1486,10 +1508,10 @@ let _ =
             let output = File.to_string tmp in
             Sys.remove tmp;
             Printf.sprintf (_b "%s\n---------------- Exited with code %d") output ret
-            with e -> "For arbitrary commands, you must set 'allowed_any_command'")
+            with e -> "For arbitrary commands, you must set 'allow_any_command'")
         | [] ->
             _s "no command given"
-        | _ -> "For arbitrary commands, you must set 'allowed_any_command'"
+        | _ -> "For arbitrary commands, you must set 'allow_any_command'"
     ), "<cmd> :\t\t\t\tstart command <cmd>\n\t\t\t\t\tmust be allowed in 'allowed_commands' option or by 'allow_any_command' if arguments";
 
 
@@ -1632,7 +1654,7 @@ let _ =
           | _ ->
               List.iter (fun arg ->
                   let num = int_of_string arg in
-                  CommonSearch.search_forget user (CommonSearch.search_find num)
+                  CommonSearch.search_forget user (find_search o num)
               ) args;
         end;
         ""
@@ -1645,7 +1667,7 @@ let _ =
           num :: _ ->
             List.iter (fun num ->
                 let num = int_of_string num in
-                let s = search_find num in
+                let s = find_search o num in
                 DriverInteractive.print_search buf s o) args;
             ""
         | [] ->
@@ -3232,8 +3254,7 @@ let () =
     resume_alias "continue";
 
     "release", Arg_one (fun arg o ->
-        let num = int_of_string arg in
-        let file = file_find num in
+        with_visible_file o (int_of_string arg) @@ fun file ->
         let old_state = file_release file in
         set_file_release file (not (file_release file)) o.conn_user.ui_user;
         Printf.sprintf "%s, file: %s"
@@ -3419,9 +3440,10 @@ let _ =
                 let n = user2_num_user_dls u in
                 if n <> 0 then print_command_result o
                   (Printf.sprintf "User %s has %d downloads, can not delete" user n)
-                else
+                else begin
                   user2_user_remove user;
                   print_command_result o (Printf.sprintf "User %s removed" user)
+                end
               with
                 Not_found -> print_command_result o (Printf.sprintf "User %s does not exist" user)
           else
