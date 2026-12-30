@@ -20,6 +20,7 @@ Security
 * the links and forms of the web interface have a token of the user, and a request without it asks for a confirmation: another site can't do anything with the login of the browser
 * the passwords of the users are saved with PBKDF2-SHA256 and a salt instead of MD4
 * `sysinfo` and `diskinfo` only show the paths of the directories to admins
+* the consoles of telnet and of the GUIs don't repeat the passwords of the commands
 * a new password ends the other telnet and GUI sessions of that user, the one that changed it continues
 
 Build

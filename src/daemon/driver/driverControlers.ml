@@ -577,7 +577,8 @@ let user_reader o telnet sock nread =
               before_telnet_output o sock;
               let buf = o.conn_buf in
               Buffer.reset buf; 
-              if o.conn_output = ANSI then Printf.bprintf buf "> $c%s$n\n" cmd;
+              if o.conn_output = ANSI then
+                Printf.bprintf buf "> $c%s$n\n" (DriverCommands.line_for_console cmd);
               eval telnet.telnet_auth cmd o;
               (* a login, or this session changed its own password *)
               telnet.telnet_session <- user_session o.conn_user.ui_user.CommonTypes.user_name;

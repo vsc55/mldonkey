@@ -759,6 +759,9 @@ let test_permissions () =
   t "log without passwords" "useradd (hidden)|set smtp_login x|set (hidden)|vd 1" (fun () ->
     String.concat "|" (List.map DriverCommands.line_for_log
       ["useradd a secret"; "set smtp_login x"; "set smtp_password secret"; "vd 1"]));
+  t "console without passwords" "passwd (hidden)|useradd (hidden)|auth (hidden)|set (hidden)|rename 1 \"a  b\"|" (fun () ->
+    String.concat "|" (List.map DriverCommands.line_for_console
+      ["passwd secret"; "useradd a secret"; "auth a secret"; "set smtp_password secret"; "rename 1 \"a  b\""; ""]));
   t "release: no name of the others" "false" (fun () ->
     string_of_bool (String2.contains (run "perm_other" ["release"; num]) "name"));
   t "session of a removed user" "true false" (fun () ->
