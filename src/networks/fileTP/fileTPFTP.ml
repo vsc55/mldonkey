@@ -126,6 +126,12 @@ lprintf "READ: buf_used %d\n" to_read_int;
           close sock Closed_by_user
     end
 
+(* close_on_timeout is the handler of the sockets that have no other *)
+let close_on_timeout sock event =
+  match event with
+  | BASIC_EVENT (RTIMEOUT | LTIMEOUT) -> close sock Closed_for_timeout
+  | _ -> ()
+
 let download_on_port c d (x,y) ip port =
   if !verbose then 
     lprintf_nl "download_on_port: %Ld %Ld %s %d" x y (Ip.to_string ip) port;
@@ -135,7 +141,7 @@ let download_on_port c d (x,y) ip port =
 
   let token = create_token unlimited_connection_manager in
   let sock = TcpBufferedSocket.connect token "filetp passive"
-      (Ip.to_inet_addr ip) port (fun _ e -> ())
+      (Ip.to_inet_addr ip) port close_on_timeout
   in
   TcpBufferedSocket.set_reader sock (range_reader c d (ref x) y);
   init_client c sock; 
@@ -388,7 +394,7 @@ let ftp_check_size file url start_download_file =
 (*        lprintf "IP done %s:%d\n" (Ip.to_string ip) port; *)
       let token = create_token unlimited_connection_manager in
       let sock = TcpBufferedSocket.connect token "ftp client check size"
-          (Ip.to_inet_addr ip) port (fun _ e -> ())
+          (Ip.to_inet_addr ip) port close_on_timeout
       in
 (*      write_reqs sock reqs; *)
       TcpBufferedSocket.set_reader sock (fun sock nread ->

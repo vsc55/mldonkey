@@ -347,6 +347,7 @@ let manage_hosts () =
                   if d.download_file == file then
                     let url = d.download_url in
                     proto.proto_check_size file url (fun size ->
+                        if size < 0L then failwith "invalid file size";
                         set_file_size file size;
                       connect_client c;
                     );
