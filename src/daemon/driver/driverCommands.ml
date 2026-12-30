@@ -3042,19 +3042,30 @@ let parse_filter args =
   | ["all"] -> `All
   | l -> `Files (List.map int_of_string l)
 
-let filter_files args k =
+(* f on download num if the user can change it, for commands with several
+   downloads: a refusal has its own line. False if it was refused. *)
+let try_own_file o num f =
+  let allowed = ref false in
+  ignore (with_own_file o num (fun file -> allowed := true; f file; ""));
+  if not !allowed then Buffer.add_char o.conn_buf '\n';
+  !allowed
+
+(* k on the downloads of args that the user can change. "all" and the filters
+   skip the other ones, but a download given by its number gets an answer.
+   False if one was refused. *)
+let filter_own_files o args k =
+  let own file = user2_allow_file_admin file o.conn_user.ui_user in
   match parse_filter args with
-  | `All -> List.iter k !!files
-  | `Filter filter -> List.iter (fun file -> if filter file then k file) !!files
-  | `Files l -> List.iter begin fun num ->
-      match try Some (file_find num) with _ -> None with
-      | None -> ()
-      | Some file -> k file
-    end l
+  | `All -> List.iter (fun file -> if own file then k file) !!files; true
+  | `Filter filter ->
+      List.iter (fun file -> if own file && filter file then k file) !!files; true
+  | `Files l ->
+      List.fold_left (fun ok num ->
+        (try try_own_file o num k with Not_found -> true) && ok) true l
 
 let () =
   let resume_alias s = s, Arg_multiple (fun args o ->
-    filter_files args (fun file -> file_resume file o.conn_user.ui_user);
+    ignore (filter_own_files o args (fun file -> file_resume file o.conn_user.ui_user));
     ""
     ), "<nums|all|where filter> :\t\t\tresume a paused download (use arg 'all' for all files)"
   in
@@ -3069,16 +3080,15 @@ let () =
                 true, int_of_string (String2.after p 1)
               else false, int_of_string p
             in
-            filter_files files begin fun file ->
-              if user2_allow_file_admin file o.conn_user.ui_user then
+            let all_allowed = filter_own_files o files begin fun file ->
               let priority = if absolute then p else file_priority file + p in
               let priority = max (-100) (min 100 priority) in
               set_file_priority file priority;
               Printf.bprintf buf "Setting priority of %s to %d\n"
                 (file_best_name file) (file_priority file)
-            end;
+            end in
             force_download_quotas ();
-            _s "done"
+            if all_allowed then _s "done" else ""
         | [] -> "Bad number of args"
 
     ), "<priority> <nums|all|where filter> :\tchange file priorities";
@@ -3146,7 +3156,7 @@ let () =
               List.iter (fun file ->
                   if (as_file_impl file).impl_file_num = num then begin
                       lprintf "TRY TO CANCEL FILE\n";
-                      file_cancel file
+                      ignore (try_own_file o num file_cancel)
                     end
               ) !!files) args;
         files_to_cancel o
@@ -3191,29 +3201,28 @@ let () =
 
     "verify_chunks", Arg_multiple (fun args o ->
         let buf = o.conn_buf in
-        let own_files () = List.filter (fun file ->
-          user2_allow_file_admin file o.conn_user.ui_user) !!files in
         match args with
         | [] -> ""
         | "all"::[] ->
             Printf.bprintf buf "Verifying chunks of all files";
-            List.iter file_check (own_files ());
+            List.iter (fun file ->
+              if user2_allow_file_admin file o.conn_user.ui_user then
+                file_check file) !!files;
             _s "done"
         | l ->
             let l = List.map int_of_string l in
             List.iter
               (fun file ->
                 if List.mem (file_num file) l then
-                begin
-                  Printf.bprintf  buf "Verifying chunks of file %d : %s" (file_num file) (file_best_name file);
-                  file_check file;
-                end)
-              (own_files ());
+                  ignore (try_own_file o (file_num file) (fun file ->
+                    Printf.bprintf  buf "Verifying chunks of file %d : %s" (file_num file) (file_best_name file);
+                    file_check file)))
+              !!files;
             ""
     ), "<num|all> :\t\t\tverify chunks of file <num> (use 'all' for all files)";
 
     "pause", Arg_multiple (fun args o ->
-      filter_files args (fun file -> file_pause file o.conn_user.ui_user);
+      ignore (filter_own_files o args (fun file -> file_pause file o.conn_user.ui_user));
       ""
     ), "<nums|all|where priority < prio> :\t\t\tpause a download (use arg 'all' for all files)";
 
@@ -3265,6 +3274,9 @@ let () =
               let list = List.filter ( fun f -> f.file_state = FileDownloading ) filelist in
               DriverInteractive.display_file_list buf o list;
               ""
+          | [arg] when (try not (user2_allow_file_view (file_find (int_of_string arg))
+              o.conn_user.ui_user) with _ -> false) ->
+              with_visible_file o (int_of_string arg) (fun _ -> "")
           | [arg] ->
             let num = int_of_string arg in
             if o.conn_output = HTML then
