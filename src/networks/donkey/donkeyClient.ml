@@ -944,6 +944,14 @@ different instances of the file for each proposed size ?
             end else chunks 
     in
 
+    (* files of an exact number of blocks have one more part, that is empty: the
+       swarmer doesn't have it *)
+    let chunks =
+      match file.file_swarmer with
+      | Some swarmer when Bitv.length chunks > CommonSwarming.partition_size swarmer ->
+          Bitv.sub chunks 0 (CommonSwarming.partition_size swarmer)
+      | _ -> chunks in
+
     if is_useful_client file chunks then client_is_useful c file chunks
 
 let send_pending_messages c sock =
@@ -1476,17 +1484,11 @@ other one for unlimited sockets.  *)
           add_file_filenames (as_file file) t.Q.name;
 
           update_best_name file;
-          if file_size file <= block_size then begin
-              client_is_useful c file (Bitv.create 1 true)
-            end else begin
-              
-              if file.file_computed_md4s = [||] then begin
-                  client_send c (
-                    let module M = DonkeyProtoClient in
-                    let module C = M.QueryChunkMd4 in
-                    M.QueryChunkMd4Req file.file_md4);
-                end
-            end
+          (* a file of exactly one block also needs the MD4 of its block *)
+          if file.file_computed_md4s = [||] then
+            client_send c (M.QueryChunkMd4Req file.file_md4);
+          if file_size file <= block_size then
+            client_is_useful c file (Bitv.create 1 true)
         with _ -> ()
       end  
   
@@ -2016,8 +2018,9 @@ end else *)
                     Bitv.create file.file_nchunks true
               | Some swarmer ->
                   let bitmap = CommonSwarming.chunks_verified_bitmap swarmer in
-                  Bitv.init (VB.length bitmap) 
-                    (fun i -> VB.get bitmap i = VB.State_verified)
+                  (* the empty part at the end of some files is never complete *)
+                  Bitv.init (max file.file_nchunks (VB.length bitmap))
+                    (fun i -> i < VB.length bitmap && VB.get bitmap i = VB.State_verified)
                   (* This is not very smart, as we might get banned for this request.
                      TODO We should probably check if we don't know already this source...
 
@@ -2687,8 +2690,9 @@ let _ =
             | Some swarmer ->
                 let bitmap = CommonSwarming.chunks_verified_bitmap swarmer in
                 let chunks = 
-                  Bitv.init (VB.length bitmap) 
-                    (fun i -> VB.get bitmap i = VB.State_verified)
+                  (* the empty part at the end of some files is never complete *)
+                  Bitv.init (max file.file_nchunks (VB.length bitmap))
+                    (fun i -> i < VB.length bitmap && VB.get bitmap i = VB.State_verified)
                 in
                 let ncompletesources = if extendedrequest > 1 then
                     0 else -1 in
