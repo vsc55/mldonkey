@@ -175,6 +175,25 @@ let test_other_host () =
 (* private trackers of the local network are allowed *)
   List.iter (t true) ["192.0.2.1"; "126.0.0.1"; "128.0.0.1"; "192.168.1.1"; "10.0.0.1"]
 
+let test_ip_of_string () =
+  let t expected s =
+    test ~s:("IP of " ^ s) (fun () ->
+      let ip = try Some (Ip.to_string (Ip.of_string s)) with Not_found -> None in
+      assert (ip = expected)) in
+  List.iter (fun ip -> t (Some ip) ip) ["0.0.0.0"; "192.0.2.1"; "255.255.255.255"];
+  t (Some "192.0.2.1") " 192.0.2.1 \r\n";
+  t (Some "1.2.3.4") "001.02.003.4";
+  List.iter (t None) [""; "."; "1.2.3"; "1.2.3."; "1.2.3.4."; "1.2.3.4.5"; "1..3.4";
+    "256.0.0.1"; "126.256.0.1"; "1.2.3.999"; "1.2.3.0004"; "-1.2.3.4"; "1.2.3.4x";
+    "10.0.0.1.example.com"; "1.2.3.4:80"; "1.2.3.4\0005"; "1 .2.3.4"];
+  test ~s:"a name that starts like an IP" (fun () ->
+    assert (Ip.addr_of_string "10.0.0.1.example.com" = Ip.AddrName "10.0.0.1.example.com"));
+  let mask n = Ip.to_string (Ip.mask_of_shift n) in
+  test ~s:"network masks" (fun () ->
+    assert (List.map mask [0; 1; 8; 24; 32; 33; 64; 100; -1] =
+      ["0.0.0.0"; "128.0.0.0"; "255.0.0.0"; "255.255.255.0"; "255.255.255.255";
+       "255.255.255.255"; "255.255.255.255"; "255.255.255.255"; "0.0.0.0"]))
+
 let test_mail () =
   let t s expected r =
     test ~s:("mail: " ^ s) (fun () ->
@@ -529,6 +548,7 @@ let () =
   test_permissions ();
   test_torrent_names ();
   test_other_host ();
+  test_ip_of_string ();
   test_mail ();
   test_valid_peer ();
   test_login ();

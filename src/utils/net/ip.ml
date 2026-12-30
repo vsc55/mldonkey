@@ -154,7 +154,9 @@ let banned = ref (fun (ip:t * int option) -> None)
 
 let localhost = of_string "127.0.0.1"
 
+(* "/33" is a typing error: it must not match all the addresses *)
 let mask_of_shift shift =
+  let shift = max 0 (min 32 shift) in
   of_int64 (Int64.logand 0xffffffffL (Int64.shift_left 0xffffffffL (32 - shift)))
 
 let network_address ip mask =

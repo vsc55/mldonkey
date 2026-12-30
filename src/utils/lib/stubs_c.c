@@ -460,58 +460,32 @@ value ml_strstr(value s_v, value sub_v)
 *******************************************************************/
 
 
+/* "a.b.c.d", with spaces around it. Anything else raises Not_found: a name
+   such as "10.0.0.1.example.com" is not an address, and numbers above 255
+   would change the other ones. The string is not modified. */
 value ml_ints_of_string(value s_v)
 {
-  char *s = String_val(s_v);
-  uint a1,a2,a3,a4;
+  const char *curs = String_val(s_v);
+  int a[4];
+  int i;
   value res;
-  char *curs = s;
-  char *first;
-  char c;
 
   while(*curs == ' ') curs++;
-  first = curs;
-  while(isdigit(*curs)) curs++;
-  if(*curs != '.' || curs == first || curs - first > 3) goto error;
-  *curs = 0;
-  a1 = atoi(first);
-  *curs++ = '.';
+  for(i = 0; i < 4; i++){
+    int digits = 0;
+    if(i > 0 && *curs++ != '.') raise_not_found();
+    a[i] = 0;
+    while(*curs >= '0' && *curs <= '9' && digits < 4){
+      a[i] = a[i] * 10 + (*curs++ - '0');
+      digits++;
+    }
+    if(digits == 0 || digits > 3 || a[i] > 255) raise_not_found();
+  }
+  while(*curs == ' ' || *curs == '\t' || *curs == '\r' || *curs == '\n') curs++;
+  if(curs != String_val(s_v) + caml_string_length(s_v)) raise_not_found();
 
-  first = curs;
-  while(isdigit(*curs)) curs++;
-  if(*curs != '.' || curs == first || curs - first > 3) goto error;
-  *curs = 0;
-  a2 = atoi(first);
-  *curs++ = '.';
-
-  first = curs;
-  while(isdigit(*curs)) curs++;
-  if(*curs != '.' || curs == first || curs - first > 3) goto error;
-  *curs = 0;
-  a3 = atoi(first);
-  *curs++ = '.';
-
-  first = curs;
-  while(isdigit(*curs)) curs++;
-  if(curs == first || curs - first > 3) goto error;
-  c = *curs;  *curs = 0;
-  a4 = atoi(first);
-  *curs++ = c;
-
-/*   sscanf(s, "%d.%d.%d.%d", &a1, &a2, &a3, &a4); */
-  goto ok;
-
-  error:
-/*   printf("Error while parsing[%s]\n",s); */
-  raise_not_found();
-/*  a1 = a2 = a3 = a4 = 0; */
-
-  ok:
   res = alloc(4,0);
-  Field(res, 0) = Val_int(a1);
-  Field(res, 1) = Val_int(a2);
-  Field(res, 2) = Val_int(a3);
-  Field(res, 3) = Val_int(a4);
+  for(i = 0; i < 4; i++) Field(res, i) = Val_int(a[i]);
   return res;
 }
 
