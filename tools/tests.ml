@@ -122,6 +122,51 @@ let test_shell_urls () =
     assert (not (Options.(!!) CommonOptions.allow_shell_urls))
   end
 
+let test_torrent_names () =
+  let open Bencode in
+  let torrent ?encoding ?(info = []) name =
+    let info = Dictionary (List.sort compare (info @
+      ["name", String name; "piece length", Int 262144L; "pieces", String (String.make 20 'x')])) in
+    info, encode (Dictionary ((match encoding with
+      | None -> []
+      | Some e -> ["encoding", String e]) @ ["info", info])) in
+  let decode ?encoding ?info name =
+    let info, s = torrent ?encoding ?info name in
+    let id, t = BTTorrent.decode_torrent s in
+    if id <> Md4.Sha1.string (encode info) then failwith "wrong info hash";
+    t in
+  let t s expected f =
+    test ~s:("torrent names: " ^ s) (fun () ->
+      let r = f () in
+      if r <> expected then failwith (sprintf "got %S, expected %S" r expected)) in
+  let name ?encoding ?(info = []) s =
+    (decode ?encoding ~info:(("length", Int 1L) :: info) s).BTTypes.torrent_name in
+  t "normal" "Some name.v1..iso" (fun () -> name "Some name.v1..iso");
+  t "parent directory" ".._.._etc_passwd" (fun () -> name "../../etc/passwd");
+  t "absolute" "_etc_passwd" (fun () -> name "/etc/passwd");
+  t "backslash" ".._x" (fun () -> name "..\\x");
+  t "only .." "__" (fun () -> name "..");
+  t "only ." "_" (fun () -> name ".");
+  t "NUL" "a_b" (fun () -> name "a\000b");
+  t "name.utf-8" ".._x" (fun () -> name ~info:["name.utf-8", String "../x"] "good");
+(* "../x" after the conversion; without iconv the name isn't converted *)
+  let utf7 = "+AC4ALgAv-x" in
+  let has_utf7 = Charset.safe_convert "UTF-7" utf7 = "../x" in
+  if not has_utf7 then pr "no iconv: names with a charset not tested";
+  t "charset" (if has_utf7 then ".._x" else utf7) (fun () -> name ~encoding:"UTF-7" utf7);
+  let files ?encoding paths =
+    try
+      let file path = Dictionary ["length", Int 1L; "path", List (List.map (fun s -> String s) path)] in
+      let t = decode ?encoding ~info:["files", List (List.map file (paths @ [["last"]]))] "dir" in
+      String.concat " " (List.map fst t.BTTypes.torrent_files)
+    with Failure _ -> "refused" in
+  t "files" "a/b c last" (fun () -> files [["a"; "b"]; ["c"]]);
+  t "files, .." "refused" (fun () -> files [["a"; ".."; "b"]]);
+  t "files, separator" "a_.._b last" (fun () -> files [["a/../b"]]);
+  t "files, charset" "a/b last" (fun () -> files ~encoding:"UTF-8" [["a"; "b"]]);
+  t "files, .. after the conversion" (if has_utf7 then "refused" else utf7 ^ " last")
+    (fun () -> files ~encoding:"UTF-7" [[utf7]])
+
 let test_login () =
   let module U = CommonUserDb in
   let ip = Ip.of_string "192.0.2.1" and other_ip = Ip.of_string "192.0.2.2" in
@@ -191,6 +236,7 @@ let () =
   test_hmac_md5 ();
   test_http_origin ();
   test_shell_urls ();
+  test_torrent_names ();
   test_login ();
   test_bad_password_message ();
   pr "Tests finished";
