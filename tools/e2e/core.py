@@ -216,6 +216,22 @@ def bencode(v):
         return b'l' + b''.join(map(bencode, v)) + b'e'
     return b'd' + b''.join(bencode(k) + bencode(v[k]) for k in sorted(v)) + b'e'
 
+def bdecode(data, pos=0):
+    """the value at that position, and where it ends"""
+    c = data[pos:pos + 1]
+    if c == b'i':
+        end = data.index(b'e', pos)
+        return int(data[pos + 1:end]), end + 1
+    if c in b'ld':
+        values, pos = [], pos + 1
+        while data[pos:pos + 1] != b'e':
+            value, pos = bdecode(data, pos)
+            values.append(value)
+        return (values if c == b'l' else dict(zip(values[::2], values[1::2]))), pos + 1
+    start = data.index(b':', pos) + 1
+    end = start + int(data[pos:start - 1])
+    return data[start:end], end
+
 def torrent(file, name, announce='http://192.0.2.1/a', files=None, data=b'x' * 1000, **fields):
     """write a torrent of one piece"""
     info = {'name': name, 'piece length': 262144, 'pieces': hashlib.sha1(data).digest()}

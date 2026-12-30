@@ -39,6 +39,7 @@ Core
 * eDonkey: a new download that doesn't fit in the disk is refused with the reason, when the option `create_file_sparse` is off or nothing more fits
 * NAT-PMP: open the UDP ports too, as soon as the core starts instead of after some minutes, and renew them in the time that the router says
 * UPnP and NAT-PMP: close the ports of the router when the core ends (`clear_upnp_port_at_exit`), it only did it if some network needed more time to stop
+* BitTorrent: give the torrent to the clients that have a magnet link (not the private ones), and keep the trackers of the link when the torrent arrives
 
 Build
 

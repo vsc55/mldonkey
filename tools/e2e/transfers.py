@@ -6,7 +6,7 @@ inside, other_host = two_hosts()
 BLOCK = 9728000
 # files of an exact number of eDonkey blocks have one more hash, of an empty block
 SIZES = {'small': 1000, 'one_block': BLOCK, 'two_blocks': 2 * BLOCK,
-         'two_and_a_part': 2 * BLOCK + 12345, 'torrent': 5000000, 'web': 700000}
+         'two_and_a_part': 2 * BLOCK + 12345, 'torrent': 5000000, 'magnet': 3000000, 'web': 700000}
 
 def core(name, ip, inside=()):
     return Core(name, ip, inside, client_ip='"%s"' % ip, force_client_ip='true',
@@ -35,10 +35,14 @@ threading.Thread(target=http.server.ThreadingHTTPServer(
 
 seller.start()
 buyer.start()
-seller.admin('compute_torrent incoming/files/torrent.bin')
-torrents = until(lambda: glob.glob(seller.path('torrents/seeded/*.torrent')), 20)
-check('the torrent is made', torrents)
-shutil.copy(torrents[0], web_dir + '/torrent.torrent')
+def make_torrent(name):
+    seller.admin('compute_torrent incoming/files/%s.bin' % name)
+    found = until(lambda: glob.glob(seller.path('torrents/seeded/*%s*.torrent' % name)), 20)
+    check('the torrent of %s is made' % name, found, os.listdir(seller.path('torrents/seeded')))
+    return found[0]
+shutil.copy(make_torrent('torrent'), web_dir + '/torrent.torrent')
+with open(make_torrent('magnet'), 'rb') as f:
+    info_hash = hashlib.sha1(bencode(bdecode(f.read())[0][b'info'])).hexdigest()
 shared = lambda: seller.log().count('New shared file') >= len(SIZES) - 1
 check('the files are shared', until(shared, 60), seller.log()[-600:])
 
@@ -50,6 +54,7 @@ for name in 'small', 'one_block', 'two_blocks', 'two_and_a_part':
         name, SIZES[name], re.findall('[0-9A-Fa-f]{32}', out)[-1], IP))
 start = time.monotonic()
 buyer.admin(*links, 'startbt http://%s:8099/torrent.torrent' % IP,
+            'dllink magnet:?xt=urn:btih:%s&tr=http://%s:6881/announce' % (info_hash, IP),
             'http http://%s:8099/web.bin' % IP)
 
 def arrived():

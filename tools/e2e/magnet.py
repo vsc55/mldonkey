@@ -1,4 +1,5 @@
-"""The torrent of a magnet link: one client sends false data, and the other the good one"""
+"""The torrent of a magnet link: one client sends false data, and the other the good one.
+Then this core gives it to others"""
 import hashlib, http.server, os, re, socket, struct, threading, time
 from core import *
 
@@ -64,7 +65,7 @@ for port in FALSE, GOOD:
 threading.Thread(target=http.server.ThreadingHTTPServer((IP, TRACKER), Tracker).serve_forever,
                  daemon=True).start()
 
-core = Core('core', files={'bittorrent.ini': {'enable_dht': 'false',
+core = Core('core', files={'bittorrent.ini': {'enable_dht': 'false', 'client_port': '6882',
                                               'min_tracker_reask_interval': '30'}}).start()
 core.admin('dllink magnet:?xt=urn:btih:%s&dn=wrong-name&tr=http://%s:%d/announce'
            % (info_hash.hex(), IP, TRACKER))
@@ -72,5 +73,58 @@ found = until(lambda: 'magnet-ok.bin' in core.admin('vd'), 120, 2)
 check('the torrent arrives', found, (asked, core.log()[-300:]))
 check('the false client was asked too', asked[FALSE], asked)
 check('its data is refused', 'does not match the info hash' in core.log(), core.log()[-600:])
+check('with the tracker of the link', 'http://%s:%d/announce' % (IP, TRACKER) in
+      open(core.path('bittorrent.ini')).read() or
+      '%s:%d' % (IP, TRACKER) in core.admin('vd %s' % re.search(
+          r'\[\w+ *(\d+) *\]', [l for l in core.admin('vd').splitlines()
+                                  if 'magnet-ok' in l][0]).group(1)), core.admin('vd'))
+
+class Peer:
+    """a client that connects to the core, and asks for the torrent"""
+    def __init__(self, hash):
+        self.sock = socket.create_connection((IP, 6882), 5)
+        self.sock.sendall(b'\x13BitTorrent protocol\0\0\0\0\0\x10\0\0' + hash +
+                          b'-XX0002-' + os.urandom(12))
+        receive(self.sock, 68)
+        self.handshake = self.extended()
+    def extended(self):
+        """the next extended message: the number, and its data"""
+        while True:
+            message = receive(self.sock, struct.unpack('>I', receive(self.sock, 4))[0])
+            if message[:1] == b'\x14':
+                return message[1], message[2:]
+    def send(self, n, payload):
+        self.sock.sendall(struct.pack('>IBB', len(payload) + 2, 20, n) + payload)
+    def ask(self, piece):
+        self.send(1, bencode({'msg_type': 0, 'piece': piece}))
+        n, data = self.extended()
+        return n, int(re.search(rb'8:msg_typei(\d)e', data).group(1)), data
+
+print('--- as the one that has the torrent')
+peer = Peer(info_hash)
+check('it says that it has the torrent', peer.handshake[0] == 0
+      and b'13:metadata_sizei%de' % len(info) in peer.handshake[1], peer.handshake)
+peer.send(0, b'not a dictionary')
+peer.send(0, bencode({'m': {'ut_metadata': 7}}))
+a, b = peer.ask(0), peer.ask(1)
+check('the torrent is the good one', a[2][-PIECE:] + b[2][-(len(info) - PIECE):] == info
+      and (a[:2], b[:2]) == ((7, 1), (7, 1)), (a, b))
+check('after the end: refused', [peer.ask(n)[:2] for n in (2, -1, 2 ** 60)] == [(7, 2)] * 3)
+answers = [peer.ask(n % 2)[1] for n in range(6)]
+check('twice in each connection', answers == [1, 1, 2, 2, 2, 2], answers)
+peer = Peer(info_hash)
+peer.send(0, bencode({'m': {'ut_metadata': 3}}))
+check('again in another one', peer.ask(1)[:2] == (3, 1))
+
+private = {'name': 'private.bin', 'piece length': PIECE, 'length': PIECE, 'pieces': os.urandom(20),
+           'private': 1}
+with open(core.path('private.torrent'), 'wb') as f:
+    f.write(bencode({'announce': 'http://%s:%d/announce' % (IP, TRACKER), 'info': private}))
+core.admin('startbt ' + core.path('private.torrent'))
+check('a private torrent', until(lambda: 'private.bin' in core.admin('vd'), 10), core.admin('vd'))
+peer = Peer(hashlib.sha1(bencode(private)).digest())
+check('it does not say that it has it', b'metadata' not in peer.handshake[1], peer.handshake)
+peer.send(0, bencode({'m': {'ut_metadata': 3}}))
+check('it does not give it', peer.ask(0)[:2] == (3, 2))
 core.stop()
 finish()

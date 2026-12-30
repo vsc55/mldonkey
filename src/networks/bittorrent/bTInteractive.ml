@@ -1000,7 +1000,8 @@ let op_network_parse_url url user group =
                      | [] -> "");
                   torrent_announce_list = magnet#trackers;
                 }  in
-                ignore(new_download ~metadata:true btih torrent "" user group);
+                let file = new_download ~metadata:true btih torrent "" user group in
+                BTClients.talk_to_tracker file true;
                 magnet#name, true; 
               )
           | `Exn _ ->

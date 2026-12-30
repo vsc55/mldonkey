@@ -289,6 +289,8 @@ type client = {
     mutable client_azureus_messaging_protocol : bool;
 
     mutable client_ut_metadata_msg : int64;
+    (* parts of the torrent sent in this connection *)
+    mutable client_metadata_sent : int;
   }
 
 and tracker_info = {
