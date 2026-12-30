@@ -1477,7 +1477,7 @@ tmpclean:
 moreclean: clean tmpclean
 
 releaseclean: clean moreclean
-	rm -f .depend
+	rm -f .depend $(SUBDIRS:=/*.mlp.depend)
 	rm -rf patches/build
 	rm -f config/Makefile.config
 	rm -f config/mldonkey.rc
@@ -1552,11 +1552,13 @@ endif
 resfile.o:
 	windres -o resfile.o config/mldonkey.rc
 
+# the .ml of a .mlp does not exist yet: without the synonym, the modules that use it
+# would have no dependency on it
 depend:   $(RESFILE) \
 	$(PA_ZOG) $(LIB)/http_lexer.ml $(TMPSOURCES)
-	@$(OCAMLDEP) $(OCAMLDEP_OPTIONS) $(patsubst -I +labl$(GTK),,$(INCLUDES)) *.ml *.mli > .depend
+	@$(OCAMLDEP) $(OCAMLDEP_OPTIONS) -ml-synonym .mlp $(patsubst -I +labl$(GTK),,$(INCLUDES)) *.ml *.mli > .depend
 	@(for i in $(SUBDIRS); do \
-		$(OCAMLDEP) $(OCAMLDEP_OPTIONS) $(patsubst -I +labl$(GTK),,$(INCLUDES)) $$i/*.ml $$i/*.mli  >> .depend; \
+		$(OCAMLDEP) $(OCAMLDEP_OPTIONS) -ml-synonym .mlp $(patsubst -I +labl$(GTK),,$(INCLUDES)) $$i/*.ml $$i/*.mli  >> .depend; \
 		$(OCAMLPP) $$i/*.mlt  >> .depend; \
 	done)
 	@if test "$(GUI)" = "newgui2"; then \
@@ -1765,6 +1767,10 @@ rpm: sourcedist
 
 -include .depend
 
+# "make depend" runs before the .mlp can be processed: their dependencies are
+# written when that is done, and are used from the next make on
+-include $(wildcard $(SUBDIRS:=/*.mlp.depend))
+
 .SUFFIXES: .mli .ml .cmx .cmo .o .c .cmi .mll .mly .zog .plugindep .xpm .ml .cc .ml_icons .ml4 .mlc4 .mlt .mlii .mlcpp .svg
 
 .mli.cmi :
@@ -1802,6 +1808,7 @@ rpm: sourcedist
 
 %.ml: %.mlp $(BITSTRING)/pa_bitstring.cmo
 	$(CAMLP4OF) build/bitstring.cma $(BITSTRING)/bitstring_persistent.cmo $(BITSTRING)/pa_bitstring.cmo -impl $< -o $@
+	@$(OCAMLDEP) $(OCAMLDEP_OPTIONS) $(patsubst -I +labl$(GTK),,$(INCLUDES)) $@ > $<.depend
 
 .mll.ml :
 	@$(OCAMLLEX) -q $<

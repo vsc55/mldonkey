@@ -9,6 +9,10 @@ Changelog
 
 See docs/developers/Plan-3.3.0.md for what is planned.
 
+Build
+
+* fix `make` after a change in the sources: some files were not built again, "inconsistent assumptions over interface"
+
 3.2.2 - unreleased
 ------------------
 
