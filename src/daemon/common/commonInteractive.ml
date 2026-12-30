@@ -537,7 +537,7 @@ let clean_exit n =
   if (upnp_port_forwarding ()) then
     begin
     if !!clear_upnp_port_at_exit then
-      UpnpClient.remove_all_maps 0 ;
+      UpnpClient.remove_all_maps 5 ;
     UpnpClient.job_stop 3;
     end;
   end
