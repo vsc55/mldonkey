@@ -1586,9 +1586,9 @@ let _ =
 
 let _ =
   CommonWeb.add_web_kind "hublist" "DirectConnect hublist"
+    ~not_used:(fun () ->
+      if !!enable_directconnect then None else Some "Direct Connect is off")
     (fun url filename ->
-      if !!enable_directconnect then
-        begin
           try
             dc_hublist := (
               match List.rev (String2.split filename '.') with
@@ -1602,10 +1602,4 @@ let _ =
           with e -> 
             lprintf_nl "Exception while parsing hublist from %S : %s" url (Printexc2.to_string e);
             raise Not_found
-        end
-      else
-        begin
-          lprintf_nl "DirectConnect module is disabled, ignoring...";
-          raise Not_found
-        end
     )

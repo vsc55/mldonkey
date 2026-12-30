@@ -1016,7 +1016,8 @@ type country_stats =
 
 type kind_type = {
   f : string -> string -> unit;
-  description : string
+  description : string;
+  not_used : unit -> string option; (* why the core has no use for it now *)
 }
 
 type slot_kind =

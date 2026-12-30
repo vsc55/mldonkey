@@ -74,6 +74,7 @@ let unpack_nodes_gzip filename url =
 
 let _ =
     CommonWeb.add_web_kind "nodes.gzip" "List of fasttrack nodes"
+    ~not_used:(fun () -> if !!enable_fasttrack then None else Some "FastTrack is off")
     (fun url filename -> 
         lprintf_nl "nodes.gzip loaded from %s" url;
         let f = unpack_nodes_gzip filename url in
