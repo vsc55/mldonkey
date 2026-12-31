@@ -325,7 +325,9 @@ Pending
 
 ### To decide
 
-Nothing but the dates.
+- The options of Overnet and Kademlia for the GUIs: if they go in 3.3.0 or later. See "Options of Overnet and
+  Kademlia" below.
+- The dates.
 
 Decided on 2026-12-31: the version 2 of Kademlia and Overnet are for a later version. 3.3.0 says that Kademlia
 only speaks the version 1, and finds only a part of the network (the text of the option and `CHANGES.md`).
@@ -463,6 +465,28 @@ the versions up to 44 don't change: older interfaces can fail with a type of uid
   changed come with another number. The core sees the change in the next look at the directories.
 - BitTorrent: no SHA-256 in this version. Its `urn:sha1:` is the info hash of the torrent, not the SHA-1 of a file.
 - The uids of the downloads and of the results of searches don't change.
+
+### Options of Overnet and Kademlia
+
+Asked by Sancho on 2026-12-31. A proposal, nothing is written. No message changes its format, so it doesn't need a new
+version of the GUI protocol.
+
+`donkey.ini` has the sections `Overnet` and `Kademlia`, but no interface shows their options: their names have two
+parts (`["Overnet"; "port"]`), and `strings_of_option` drops them.
+
+- Names: `ED2K-Overnet-port`, `ED2K-Kademlia-port`... in the messages 1, 28 and 38, in `set` and in the web interface,
+  with the description "Overnet port", because "port" alone looks like the one of eDonkey.
+- A name of two parts is only sent if the first one is the name of its section. The lists of peers of Gnutella,
+  Gnutella2 and FastTrack (`["cache"; "peers"]`) stay out.
+- `get_option` and `simple_args` in `options.ml4` only find names of one part: they have to change too.
+- Sent: `port`, `search_keyword` and `update_nodes` of both, `protocol_connect_version` and
+  `protocol_connectreply_version` of Overnet.
+- Not sent: `md4`, because a change breaks the table of peers, and `store_size` and `republish`, because nothing
+  reads them.
+- The mark of restart is missing in the port of Kademlia (the core announces the new port and listens on the old
+  one) and in the two versions of the protocol. The port of Kademlia accepts any number: it should be a `port_option`.
+- Found on the way: `enable_overnet` turned on or off while the core runs opens or closes the UDP port, but not the TCP
+  one. Seen in the code, not tested.
 
 ### Restart pending
 
