@@ -378,13 +378,30 @@ How (proposal):
   download is not read again for ed2k, so its SHA-256 needs a complete read.
 - It is saved with the name, size and date of the file in one place for all the networks. Today there is none:
   eDonkey has `shared_files_new.ini`, and BitTorrent nothing.
-- An option to turn it off, for slow computers or disks.
+- An option to turn it off, for slow computers or disks: `share_compute_sha256`, on by default. When it is off,
+  the ones already saved are still sent.
 - Torrents with several files: one SHA-256 for each file, that the message of a shared file can't carry.
   First only the shares that are one file.
-- Interfaces: one more uid (`urn:sha256:`) in the message 48 of the GUI protocol, only from version 45. Older
-  interfaces can fail with a type of uid that they don't know, and 44 is closed. To agree with Sancho.
+- Interfaces: version 45 of the GUI protocol, see below.
 - Tests: known values, a file that changes, the core stopped in the middle, a download that is verified at the
   same time, and the value after a restart without reading the file again.
+
+#### Version 45 of the GUI protocol
+
+The format was agreed with Sancho and approved on 2026-12-31. Nothing is written yet. It has no new messages, and
+the versions up to 44 don't change: older interfaces can fail with a type of uid that they don't know.
+
+- Message 48 (a shared file): the same fields. If the SHA-256 is known, the list of uids has one more at the end,
+  `urn:sha256:` and 64 hexadecimal digits in lower case. If it is not known, nothing is added: a 48 without it
+  means that there is none.
+- When a SHA-256 is ready, the core sends the complete 48 of that file by itself, to the users that can see the
+  uploads. Until now a 48 is only sent after the login and as an answer to 49. The event for it
+  (`Shared_info_event`) exists, but nothing uses it.
+- Message 35 (`Shared_file_unshared`, the number of the shared file): sent when a file is not shared anymore,
+  because it changed or was removed. It is in the protocol, but no core sends it. The new contents of a file that
+  changed come with another number. The core sees the change in the next look at the directories.
+- BitTorrent: no SHA-256 in this version. Its `urn:sha1:` is the info hash of the torrent, not the SHA-1 of a file.
+- The uids of the downloads and of the results of searches don't change.
 
 Order
 -----
