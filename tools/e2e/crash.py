@@ -32,7 +32,7 @@ def core(name, ip, inside=(), **options):
                 allowed_ips='["%s";]' % IP, auto_commit='true',
                 files={'donkey.ini': {'port': '4662', 'update_server_list_server': 'false'},
                        'bittorrent.ini': {'enable_dht': 'false'}}, **options)
-seller, buyer = core('from', IP), core('to', OTHER_IP, inside, max_hard_download_rate='700', save_progress_delay='5')
+seller, buyer = core('from', IP), core('to', OTHER_IP, inside, max_hard_download_rate='700', save_progress_delay='5.0')
 data = os.urandom(SIZE)
 with open(seller.path('incoming/files/film.bin'), 'wb') as f:
     f.write(data)
