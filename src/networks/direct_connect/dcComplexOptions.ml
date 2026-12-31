@@ -125,14 +125,16 @@ let value_to_server  assocs =
   in *)
   let server_addr = get_value "server_addr" Ip.value_to_addr in
   let server_port = get_value "server_port" value_to_int in
-  let t = Ip.ip_of_addr server_addr in (* DNS *)
-  if (Ip.valid t) && (server_port>0) && (server_port<65536) then begin
+  let t = try Ip.ip_of_addr server_addr with _ -> Ip.null in (* DNS *)
+  (* a name can be resolved later, when it connects *)
+  let by_name = match server_addr with Ip.AddrName name -> name <> "" | Ip.AddrIp _ -> false in
+  if (by_name || Ip.valid t) && (server_port>0) && (server_port<65536) then begin
     let h = new_server server_addr t server_port in
   h.server_name <- get_value "server_name" value_to_string;
   h.server_info <- get_value "server_info" value_to_string;
     h.server_autoconnect <- get_value "server_autoconnect" value_to_bool;
   as_server h.server_server
-  end else failwith "Bad Server DNS" 
+  end else failwith "Bad server address"
 
 let server_to_value h =
   let list = [

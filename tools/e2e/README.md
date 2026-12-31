@@ -30,6 +30,7 @@ make e2e                               # the same as the first, without sudo
 | `slow_peer` | BitTorrent uploads to clients that read slowly, and to a fast one at the same time |
 | `missing_network` | a configuration with downloads, servers and friends of a network that is not in this core: it starts, and they stay in the files |
 | `merged_state` | two merged downloads with a saved state that is not right: the core starts, and forgets what is not verified |
+| `hub_names` | hubs of Direct Connect whose name can't be resolved when the core starts |
 | `natpmp` | the ports that a router with NAT-PMP opens, renews and closes |
 | `transfers` | downloads from one core to another: eDonkey, BitTorrent (also with a magnet link) and HTTP, comparing the files |
 | `recheck` | `verify_chunks` with the data of some blocks in the disk: which blocks and how many bytes the core has after it |
