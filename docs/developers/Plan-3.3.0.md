@@ -191,6 +191,7 @@ Since f65c32c1 it has other addresses.
 | `make mlnet.static` did not link with libmagic, because it needs more libraries, nor without iconv | 6cd504bc |
 | `make mldonkeytop` did not link with UPnP | 6cd504bc |
 | The end-to-end test `magnet` could fail when the computer was very busy, and the tests turned off DHT with an option that does not exist | dd9285a4 |
+| FileTP: no download by SSH started, and several from one host stopped each other. By FTP they worked | e806f903 |
 
 Not done, all of them checked again on 2026-12-31. None stops the release by itself:
 
