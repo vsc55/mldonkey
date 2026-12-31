@@ -48,7 +48,7 @@ threading.Thread(target=socketserver.ThreadingTCPServer(
 
 # aMule 2.3.3 sometimes stops reading a connection that is much faster than this: its socket
 # stays full of data that it never takes
-core = Core('core', IP, client_ip='"%s"' % IP, force_client_ip='true', max_hard_upload_rate='3000',
+core = Core('core', IP, client_ip='"%s"' % IP, force_client_ip='true', max_hard_upload_rate='1500',
             allowed_ips='["%s";]' % IP, auto_commit='true',
             files={'donkey.ini': {'port': '4662', 'update_server_list_server': 'false'}})
 home = os.path.join(os.path.dirname(core.dir), 'amule')
@@ -108,15 +108,17 @@ def amule(*commands):
         stderr=subprocess.STDOUT).stdout.decode(errors='replace') for c in commands)
 check('aMule starts', until(lambda: 'eD2k' in amule('status'), 30), amule('status'))
 def offers(owner, address):
-    """all of its files: aMule asks for the sources when a link is added, and then not for a long time"""
+    """has it announced all of its files?"""
     messages = list(offered.get(address, []))
     return all(any(bytes.fromhex(links[n].split('|')[4]) in m for m in messages)
                for n in links if n.startswith(owner))
 core.start()
 core.admin('n %s %d' % (SERVER_IP, SERVER_PORT))
-until(lambda: core.admin('c') and offers('mldonkey', IP), 60, 2)
 amule('add ed2k://|server|%s|%d|/' % (SERVER_IP, SERVER_PORT), 'connect ed2k')
-check('both offer their files', until(lambda: offers('mldonkey', IP) and offers('amule', OTHER_IP), 60),
+# each of them announces its new files once a minute
+connected = time.monotonic()
+check('both offer their files', until(lambda: core.admin('c') and offers('mldonkey', IP)
+                                      and offers('amule', OTHER_IP), 100, 2),
       ({a: len(m) for a, m in offered.items()}, amule('status'), core.admin('vma')))
 
 def here(directory, owner):
@@ -131,9 +133,14 @@ def here(directory, owner):
                 pass
     return done
 start = time.monotonic()
-# the core asks the server for sources only once a minute: its links have the source
-core.admin(*['dllink %s|sources,%s:4662|/' % (links[n], OTHER_IP) for n in sums if n.startswith('amule')])
-amule(*['add ' + links[n] for n in sums if n.startswith('mldonkey')])
+print('     %d s until the files are announced' % (start - connected))
+# The links have the source. The core asks the server only once a minute. And aMule asks it for one
+# file every 20 seconds or so: if the core has finished and closes the connection between the answer
+# and the request of the file, aMule forgets the source, and doesn't ask the server again in time
+def with_source(owner, address):
+    return ['%s|sources,%s:4662|/' % (links[n], address) for n in sums if n.startswith(owner)]
+core.admin(*['dllink ' + l for l in with_source('amule', OTHER_IP)])
+amule(*['add ' + l for l in with_source('mldonkey', IP)])
 from_amule = lambda: here(core.path('incoming/files'), 'amule')
 from_mldonkey = lambda: here(home + '/.aMule/Incoming', 'mldonkey')
 until(lambda: len(from_amule() + from_mldonkey()) == len(sums), 150, 1)
