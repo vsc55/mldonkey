@@ -1482,7 +1482,8 @@ Optional Features:
   --disable-filetp        disable support for fileTP
   --disable-gnutella      disable support for Gnutella
   --disable-gnutella2     disable support for Gnutella2
-  --disable-fasttrack     disable support for FastTrack
+  --enable-fasttrack      enable support for FastTrack (obsolete, the next
+                          version will not have it)
   --enable-batch          reply YES to all queries in this script
   --enable-mingw          force compilation with MINGW on Cygwin
   --enable-checks         enable bounds-checking for array/string accesses
@@ -4541,9 +4542,12 @@ DONKEY=yes
 BITTORRENT=yes
 GNUTELLA=no
 GNUTELLA2=no
-FASTTRACK=yes
 FILETP=yes
 DIRECT_CONNECT=yes
+
+# **********   obsolete Networks, disabled by default and to be removed
+
+FASTTRACK=no
 
 # **********   predefined configure variations
 
@@ -13021,9 +13025,9 @@ fi
 
 printf " - Fasttrack         "
 if test "$FASTTRACK" = "yes"; then
-  echo "enabled"
+  echo "enabled (warning: obsolete, the next version will not have it)"
 else
-  echo "        disabled"
+  echo "        disabled - obsolete"
 fi
 
 printf " - Gnutella          "

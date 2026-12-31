@@ -601,7 +601,11 @@ MLNET_CMXA=extlib.cmxa $(CDK_CMXA) $(BITSTRING_CMXA) magic.cmxa common.cmxa clie
 
 TESTS_CMXA=extlib.cmxa $(CDK_CMXA) $(BITSTRING_CMXA) magic.cmxa common.cmxa client.cmxa core.cmxa
 # without driverMain, that starts the core as soon as it is linked
-TESTS_SRCS=$(filter-out $(DRIVER)/driverMain.ml, $(DRIVER_SRCS)) tools/tests.ml
+TESTS_SRCS=$(filter-out $(DRIVER)/driverMain.ml, $(DRIVER_SRCS))
+ifeq ("$(FASTTRACK)", "yes")
+TESTS_SRCS += tools/tests_fasttrack.ml
+endif
+TESTS_SRCS += tools/tests.ml
 
 ifeq ("$(GUI)", "newgui2")
 mlnet+gui_CMXA= \

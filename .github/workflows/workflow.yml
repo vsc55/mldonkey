@@ -132,7 +132,8 @@ jobs:
           ocamlfind ocamlopt -version
         continue-on-error: true
 
-      - run: ./configure --enable-debug --enable-upnp-natpmp
+      # FastTrack is off by default: build and test it here until it is removed
+      - run: ./configure --enable-debug --enable-upnp-natpmp --enable-fasttrack
 
       - run: make
 

@@ -229,9 +229,12 @@ DONKEY=yes
 BITTORRENT=yes
 GNUTELLA=no
 GNUTELLA2=no
-FASTTRACK=yes
 FILETP=yes
 DIRECT_CONNECT=yes
+
+# **********   obsolete Networks, disabled by default and to be removed
+
+FASTTRACK=no
 
 # **********   predefined configure variations
 
@@ -319,7 +322,7 @@ AC_ARG_ENABLE(gnutella2,
   AS_HELP_STRING([--disable-gnutella2], [disable support for Gnutella2]),
   [GNUTELLA2="$enableval"])
 AC_ARG_ENABLE(fasttrack,
-  AS_HELP_STRING([--disable-fasttrack], [disable support for FastTrack]),
+  AS_HELP_STRING([--enable-fasttrack], [enable support for FastTrack (obsolete, the next version will not have it)]),
   [FASTTRACK="$enableval"])
 
 AC_ARG_ENABLE(batch,
@@ -1481,9 +1484,9 @@ fi
 
 printf " - Fasttrack         "
 if test "$FASTTRACK" = "yes"; then
-  echo "enabled"
+  echo "enabled (warning: obsolete, the next version will not have it)"
 else
-  echo "        disabled"
+  echo "        disabled - obsolete"
 fi
 
 printf " - Gnutella          "
