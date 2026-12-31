@@ -17,3 +17,14 @@ Networks
 * eDonkey: the keys of SecureUserIdent are remembered only until the core stops. A
   client without it can lose its connection if another one, with its MD4, proves an
   identity.
+
+Windows
+-------
+
+For a later version. The branch `fix-windows-native` builds with current tools.
+
+* CI: bring the branch up to date and finish the job, that fails for now.
+
+* Review the stubs of `src/config/mingw`, as it was done with the ones of Unix.
+
+* Tests: `tools/tests.ml` and a download between two cores on Windows.
