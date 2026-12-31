@@ -425,6 +425,7 @@ or getting a binary compiled with glibc %s.\n\n")
     lprintf_nl (_b "Self-test failed, charset conversion disabled.");
 
   load_config ();
+  turn_off_networks_not_built ();
 
   (* another program can have them, or another core *)
   if not !find_other_port then begin

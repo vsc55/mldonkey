@@ -21,7 +21,7 @@ def server(network, ip, **fields):
     return ('{ server_network = %s server_addr = ("%s", 4661) server_name = "name-%s" %s }'
             % (network, ip, ip, ' '.join('%s = "%s"' % f for f in fields.items())))
 
-core = Core('old', enable_fasttrack='true', enable_openft='true', enable_opennap='true', files={
+core = Core('old', enable_fasttrack='true', enable_openft='true', enable_opennap='true', enable_soulseek='true', files={
     'files.ini': {
         'swarmers': '[%s; %s; %s]' % (swarmer(A, '1048576', '9728000'), swarmer('B' * 32, '1048576'),
                                       swarmer(B, '9728000')),
@@ -66,6 +66,26 @@ for start in 'first', 'second':
           log.count('network OldNetwork: its 2 servers are not loaded') == 1, log[-1500:])
     check('%s start: says it' % start, log.count('no support for the network OldNetwork') == 5
           and 'merged.bin is merged with a download that is not loaded' in log, log[-1500:])
+    # no core has Soulseek, see docs/developers/Unbuilt-modules.md
+    off = 'enable_soulseek is turned off: this core was built without this network'
+    options = core.admin('voo enable_soulseek')
+    check('%s start: its switch is off' % start, re.search(r'enable_soulseek\W.*false', options), options)
+    check('%s start: the log says it only the first time' % start, log.count(off) == (start == 'first'), log[-1500:])
+    if start == 'second':
+        text = "Can't set enable_soulseek: this core was built without this network"
+        check('console: it is not turned on', text in core.admin('set enable_soulseek true'))
+        page = core.web('admin', '/submit?setoption=q&option=enable_soulseek&value=true')
+        check('web: it is not turned on', text in page, page)
+        for version in 42, 44:
+            gui = core.gui('admin', version)
+            messages = gui.send(gui_message(28, string('enable_soulseek'), string('true')))
+            check('GUI %d: it is not turned on' % version, 'Failure: ' + text in console(messages)
+                  and refusals(messages) == ([(28, 3, -1, 'enable_soulseek', text)] if version == 44 else []), messages)
+            gui.sock.close()
+        check('it can be set to false', 'value changed' in core.admin('set enable_soulseek false'))
+        check('a network that is built is turned on', 'value changed' in core.admin('set enable_directconnect true'))
     core.stop()
     saved()
+    with open(core.path('downloads.ini')) as f:
+        check('%s start: the switch is saved' % start, re.search(r'^ *enable_soulseek = false', f.read(), re.M))
 finish()
