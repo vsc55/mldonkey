@@ -10,7 +10,7 @@ def download(name, md4, primary, chunks):
     return ('{ file_network = Donkey file_size = %d file_state = Downloading file_filename = "%s" '
             'file_md4 = "%s" file_diskname = "temp/%s" file_swarmer = "temp/%s" file_primary = %s '
             'file_chunks = "%s" file_present_chunks = [(0, %d)] }'
-            % (SIZE, name, md4, A, A, primary, chunks, CHUNK))
+            % (SIZE, name, md4, md4, A, primary, chunks, CHUNK))
 
 core = Core('merged', enable_directconnect='true', files={'files.ini': {
     'swarmers': '[{ file_size = %d file_name = "temp/%s" file_chunk_sizes = [%d] }]' % (SIZE, A, CHUNK),
