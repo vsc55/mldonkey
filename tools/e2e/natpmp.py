@@ -46,7 +46,7 @@ if not until(lambda: os.path.getsize(log), 20, .1):
 core = Core('core', upnp_port_forwarding='true', clear_upnp_port_at_exit='true',
             files={'donkey.ini': {'port': '4662'},
                    'bittorrent.ini': {'client_port': '6882', 'tracker_port': '6881',
-                                      'enable_dht': 'false'}}).start()
+                                      'dht_port': '0'}}).start()
 core.admin('debug_upnp add 4012 4012 0 x', 'debug_upnp add 4013 4013 0 x')
 
 def requests():

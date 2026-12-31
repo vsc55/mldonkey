@@ -4,7 +4,7 @@ from core import *
 
 one_host()
 SIZE, PART = 8000000, 16384
-core = Core('core', files={'bittorrent.ini': {'enable_dht': 'false', 'client_port': '6882'}})
+core = Core('core', files={'bittorrent.ini': {'dht_port': '0', 'client_port': '6882'}})
 data = os.urandom(SIZE)
 with open(core.path('incoming/files/slow.bin'), 'wb') as f:
     f.write(data)

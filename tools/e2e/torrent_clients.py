@@ -10,7 +10,7 @@ TRACKER = 'http://%s:6881/announce' % IP
 core = Core('core', IP, client_ip='"%s"' % IP, force_client_ip='true', verbosity='"ms"',
             allowed_ips='["%s";]' % IP, auto_commit='true',
             files={'bittorrent.ini': {'client_port': '6882', 'tracker_port': '6881',
-                                      'enable_dht': 'false', 'use_trackers': 'true',
+                                      'dht_port': '0', 'use_trackers': 'true',
                                       'min_tracker_reask_interval': '30',
                                       'tracker_force_local_torrents': 'false'}})
 top = os.path.dirname(core.dir)

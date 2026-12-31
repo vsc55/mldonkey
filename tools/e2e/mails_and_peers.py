@@ -97,7 +97,7 @@ serve(('127.0.0.1', SMTP), Smtp)
 serve((IP, WEB_FILES), Web)
 serve((IP, SEED), Seed)
 core = Core('core', smtp_server='"127.0.0.1"', smtp_port=str(SMTP), auto_commit='true',
-            files={'bittorrent.ini': {'enable_dht': 'false'}}).start()
+            files={'bittorrent.ini': {'dht_port': '0'}}).start()
 admin, telnet, web = core.admin, core.telnet, core.web
 
 print('-- useradd')

@@ -5,7 +5,7 @@ from core import *
 one_host()
 core = Core('core', files={
     'donkey.ini': {'update_server_list_server': 'false'},
-    'bittorrent.ini': {'enable_dht': 'false', 'use_trackers': 'false'}})
+    'bittorrent.ini': {'dht_port': '0', 'use_trackers': 'false'}})
 with open(core.path('incoming/files/picture.bin'), 'wb') as f:
     f.write(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk'
                              '+A8AAQUBAScY42YAAAAASUVORK5CYII=') + os.urandom(300000))
