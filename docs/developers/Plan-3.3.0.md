@@ -174,14 +174,18 @@ in this network (one doesn't answer, the other is blocked by the DNS). It starte
 | With Direct Connect built, `dcComplexOptions.ml` replaced the function that `CommonSwarming` runs after loading `files.ini`: the swarmers were never checked. A download merged with another one could say that it had chunks that were not verified. The check also stopped the core when it found something: now it fixes it and goes on | 41095ce9 |
 | The servers of a network that is not built were lost from `servers.ini` | 26058a0c |
 | An address with a protocol that FileTP doesn't know, like `https`, left a download of 0 bytes without sources | 6f14dd54 |
+| A hub of Direct Connect was lost if its name could not be resolved when the core started. The lists of servers don't wait for the DNS anymore | c732d2b4 |
+| Users and groups changed with commands were only saved every 15 minutes | 4819ac33 |
+| The progress of the downloads was only saved every 15 minutes: after a crash, all of that was downloaded again. Now it is one or two minutes (`save_progress_delay`). `files.ini` is written one minute before it is used, so that after a power cut it doesn't say that there is data that the system had not written yet | 425b3beb |
+| After `verify_chunks`, the speed of that download was too high for some time | 94e227c0 |
+| The links to Bitzi in the web interface | 85dfc9e3 |
 
 Not done. None stops the release by itself:
 
 | Problem | Effect |
 | --- | --- |
-| The options, the sources, and the users and groups changed with commands are only saved every 15 minutes (`save_options_delay`), and when the core ends well | after a crash or a power cut, the changes of that time are lost. The list of downloads had the same problem, fixed in b620cc59. The changes of users and groups with GUI protocol 44 are saved at once |
-| After `verify_chunks`, the speed of that download | it is too high for less than two minutes. Only the number |
-| The links to Bitzi in the web interface | they go to a site that doesn't work |
+| The options and the sources are only saved every 15 minutes (`save_options_delay`), and when the core ends well | after a crash or a power cut, the changes of that time are lost |
+| Other links of the web interface: FileDonkey, eMugle, and "T1" in the uploads | the first two are domains for sale, and the last one goes to a page that has nothing to do with it (seen on 2026-12-31) |
 | The core sends its tigertrees without the DIME format | gtk-gnutella ignores them, and downloads the file without them |
 | `make mlnet.static` on Linux with glibc | it doesn't link: `charsetstubs.c` defines `setlocale` again, and with libmagic `-llzma` is missing |
 | `mldonkeytop` with UPnP | it doesn't link |
@@ -305,16 +309,15 @@ Pending
 
 | # | Item | Waits for |
 | --- | --- | --- |
-| R2 | Kademlia: what to do in 3.3.0 | a decision, see below |
 | R3 | CI with the last changes. With b308c0ef all that is required passes (Ubuntu and Gentoo). OCaml 5 and Windows fail, as expected | the branch in GitHub, with what came after |
-| R4 | Phase 5, or move it to 3.3.1 | R2 and R3 |
+| R4 | Phase 5, or move it to 3.3.1 | a decision, and R3 |
 | R5 | Release 3.2.2, as it is now | a date |
 | R6 | Release 3.3.0: date in `CHANGES.md`, tag of the version, and `pre-3.3.0-protocol-cleanup` with it | the rest |
 
 ### To decide
 
-- Kademlia: the proposal is to say in 3.3.0 that it only speaks the version 1, and finds only a part of the
-  network (the text of the option and `CHANGES.md`), and write the version 2 in a later version. It is a big
+- Kademlia: 3.3.0 says that it only speaks the version 1, and finds only a part of the network (the text of
+  the option and `CHANGES.md`). The proposal is to write the version 2 in a later version. It is a big
   change (L): new messages, keys, and packets with obfuscation, with tests against aMule.
 - Overnet: together with Kademlia, see its proposal.
 
@@ -351,9 +354,8 @@ Order
 
 Phases 1 to 3 and most of 4 are done. What is left:
 
-1. Kademlia, what is decided for 3.3.0.
-2. Phase 5. It can go in parallel with the others.
-3. The releases: 3.2.2 first.
+1. Phase 5, or move it to 3.3.1.
+2. The releases: 3.2.2 first.
 
 Decisions
 ---------
