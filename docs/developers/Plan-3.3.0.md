@@ -190,7 +190,7 @@ Not done. None stops the release by itself:
 | The core sends its tigertrees without the DIME format | gtk-gnutella ignores them, and downloads the file without them |
 | `make mlnet.static` on Linux with glibc | it doesn't link: `charsetstubs.c` defines `setlocale` again, and with libmagic `-llzma` is missing |
 | `mldonkeytop` with UPnP | it doesn't link |
-| aMule 2.3.3 sometimes stops reading a connection with data in its socket | the download of aMule waits until the connection is closed. It is a problem of aMule, seen with 3 MB/s in the test `amule`, that now uses the half |
+| aMule 2.3.3 sometimes stops reading a connection with data in its socket | the download of aMule waits until the connection is closed. It is a problem of aMule, seen when it has no speed limit (`MaxDownload`). The test `amule` gives it one, and a failure says how many bytes aMule has not read |
 | The end-to-end test `magnet` | it can fail when the computer is very busy |
 
 Protocols
