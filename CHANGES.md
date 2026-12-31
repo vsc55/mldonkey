@@ -54,6 +54,7 @@ Core
 * Gnutella and Gnutella2 (they need `--enable-gnutella` and `--enable-gnutella2`) connect again: they didn't understand the answers of the web caches, and all the caches of the list were gone. The connections are compressed, most Gnutella clients refuse the others. If you already have a gnutella.ini or gnutella2.ini, remove `hostfiles`, `redirectors` and `deflate_connections` from them, while the core is stopped, to have the new values
 * Gnutella and Gnutella2: downloads and uploads work again. The core refused all the uploads (also in FastTrack), the other clients ignored its searches, and it closed the connection of a source that sends the tigertree in the DIME format, that answers with the complete file, or that has more than one of our downloads. Gnutella2 also lost the hashes of the results
 * eDonkey: the search results of more than 4 GB have the right size. With some servers and clients the core lost the high part of it, and the download started with a wrong size
+* `verify_chunks`, and the recovery of the files of the temp directory that are not in the list of downloads, count the bytes well: the progress stayed at 100%, or more, with most of the file missing
 * a result that no network can download says "could not start download" instead of "download started"
 
 Build
