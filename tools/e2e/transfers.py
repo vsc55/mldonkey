@@ -13,7 +13,7 @@ def core(name, ip, inside=()):
                 allowed_ips='["%s";]' % IP, auto_commit='true',
                 files={'donkey.ini': {'port': '4662', 'update_server_list_server': 'false'},
                        'bittorrent.ini': {'client_port': '6882', 'tracker_port': '6881',
-                                          'enable_dht': 'false', 'use_trackers': 'true',
+                                          'dht_port': '0', 'use_trackers': 'true',
                                           'min_tracker_reask_interval': '30'}})
 seller, buyer = core('from', IP), core('to', OTHER_IP, inside)
 

@@ -28,8 +28,10 @@ def client(sock, port):
     connections[port].append(times)
     try:
         receive(sock, 68)
-        # the false one is always the first
-        time.sleep(.3 if port == GOOD else 0)
+        if port == GOOD:
+            # the false one is always the first: it gives the last piece before
+            until(lambda: (len(info) - 1) // PIECE in asked[FALSE], 20, .05)
+            time.sleep(.3)
         sock.sendall(b'\x13BitTorrent protocol\0\0\0\0\0\x10\0\0' + info_hash +
                      b'-XX0001-' + os.urandom(12))
         extended(0, bencode({'m': {'ut_metadata': 3}, 'metadata_size': len(info)}))
@@ -69,7 +71,7 @@ for port in FALSE, GOOD:
 threading.Thread(target=http.server.ThreadingHTTPServer((IP, TRACKER), Tracker).serve_forever,
                  daemon=True).start()
 
-core = Core('core', files={'bittorrent.ini': {'enable_dht': 'false', 'client_port': '6882',
+core = Core('core', files={'bittorrent.ini': {'dht_port': '0', 'client_port': '6882',
                                               'min_tracker_reask_interval': '30'}}).start()
 core.admin('dllink magnet:?xt=urn:btih:%s&dn=wrong-name&tr=http://%s:%d/announce'
            % (info_hash.hex(), IP, TRACKER))

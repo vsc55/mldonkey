@@ -10,7 +10,7 @@ data = os.urandom(SIZE)
 pieces = [data[i:i + PIECE] for i in range(0, SIZE, PIECE)]
 info = {b'length': SIZE, b'name': b'recheck.bin', b'piece length': PIECE,
         b'pieces': b''.join(hashlib.sha1(p).digest() for p in pieces)}
-core = Core('core', files={'bittorrent.ini': {'enable_dht': 'false', 'use_trackers': 'false'}})
+core = Core('core', files={'bittorrent.ini': {'dht_port': '0', 'use_trackers': 'false'}})
 core.start()
 with open(core.path('a.torrent'), 'wb') as f:
     f.write(bencode({b'announce': b'http://%s:9/announce' % IP.encode(), b'info': info}))
