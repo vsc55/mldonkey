@@ -17,6 +17,10 @@ def friend(network, name):
     return ('{ client_network = %s client_name = %s client_addr = ("198.51.100.1", 4662) '
             'client_md4 = "%s" }' % (network, name, C))
 
+def server(network, ip, **fields):
+    return ('{ server_network = %s server_addr = ("%s", 4661) server_name = "name-%s" %s }'
+            % (network, ip, ip, ' '.join('%s = "%s"' % f for f in fields.items())))
+
 core = Core('old', enable_fasttrack='true', enable_openft='true', enable_opennap='true', files={
     'files.ini': {
         'swarmers': '[%s; %s; %s]' % (swarmer(A, '1048576', '9728000'), swarmer('B' * 32, '1048576'),
@@ -28,6 +32,9 @@ core = Core('old', enable_fasttrack='true', enable_openft='true', enable_opennap
             download('Donkey', 'normal.bin', B, file_md4=B),
             # shares the data of the first one
             download('Donkey', 'merged.bin', A, 'false', file_md4=C))},
+    'servers.ini': {'known_servers': '[%s; %s; %s]' % (
+        server('OldNetwork', '198.51.100.11', server_other='text'), server('OldNetwork', '198.51.100.12'),
+        server('Donkey', '198.51.100.13'))},
     'friends.ini': {'friends': '[%s; %s]' % (friend('OldNetwork', 'oldfriend'), friend('Donkey', 'goodfriend'))}})
 
 def saved():
@@ -40,6 +47,9 @@ def saved():
     for name in A, 'B' * 32, B:
         check('swarmer %s... is saved once' % name[:4], swarmers.count('temp/' + name) == 1, swarmers)
     check('swarmers with their bitmaps', swarmers.count('0101') >= 2, swarmers)
+    servers = ''.join(open(core.path('servers.ini')))
+    check('servers are saved once', [servers.count('"198.51.100.1%d"' % n) for n in (1, 2, 3)] == [1, 1, 1]
+          and servers.count('server_network = OldNetwork') == 2 and 'server_other = text' in servers, servers)
     check('friends are saved', 'oldfriend' in friends and 'goodfriend' in friends, friends)
 
 for start in 'first', 'second':
@@ -48,8 +58,13 @@ for start in 'first', 'second':
     check('%s start: the downloads of its networks' % start,
           'normal.bin' in downloads and 'old.bin' not in downloads and 'merged' not in downloads, downloads)
     check('%s start: the friends of its networks' % start, 'goodfriend' in core.admin('friends'), core.admin('friends'))
+    servers = core.admin('vma')
+    check('%s start: the servers of its networks' % start,
+          '198.51.100.13' in servers and '198.51.100.11' not in servers, servers)
     log = core.log()
-    check('%s start: says it' % start, log.count('no support for the network OldNetwork') == 4
+    check('%s start: says it once for the servers' % start,
+          log.count('network OldNetwork: its 2 servers are not loaded') == 1, log[-1500:])
+    check('%s start: says it' % start, log.count('no support for the network OldNetwork') == 5
           and 'merged.bin is merged with a download that is not loaded' in log, log[-1500:])
     core.stop()
     saved()

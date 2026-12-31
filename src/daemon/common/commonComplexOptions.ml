@@ -369,6 +369,11 @@ let known_uids = define_option results_section ["known_uids"] ""
   
 module ServerOption = struct
     
+    (* how many of each network. There can be hundreds: only one message *)
+    let missing_servers = ref []
+
+    let kept = ref []
+
     let value_to_server v =
       match v with
         Options.Module assocs ->
@@ -378,9 +383,12 @@ module ServerOption = struct
             with _ -> "Donkey"
           in
           let network = 
-            try network_find_by_name network with e ->
-                lprintf_nl "Loading servers, network %s not supported, deleting server" network;
-                raise e
+            try network_find_by_name network with Not_found ->
+                incr (try List.assoc network !missing_servers with Not_found ->
+                  let n = ref 0 in
+                  missing_servers := (network, n) :: !missing_servers;
+                  n);
+                raise Missing_network
               in
           let server = network_server_of_option network assocs in
           server
@@ -394,14 +402,33 @@ module ServerOption = struct
         (server_to_option server)
       )
       
+    (* the same as keep_missing_option, for an Intmap *)
     let t =
-      define_option_class "Server" value_to_server server_to_value
+      let servers = intmap_option (fun s -> server_num s)
+          (define_option_class "Server" (fun v ->
+            try value_to_server v with Missing_network ->
+                kept := v :: !kept;
+                raise Missing_network) server_to_value) in
+      define_option_class "Server Intmap"
+        (fun v ->
+          kept := [];
+          missing_servers := [];
+          let map = Options.from_value servers v in
+          List.iter (fun (network, n) ->
+              lprintf_nl
+                "This core has no support for the network %s: its %d servers are not loaded, but they stay in %s"
+                network !n (options_file_name servers_ini)) !missing_servers;
+          map)
+        (fun map ->
+          list_to_value (function Loaded s -> server_to_value s | Kept v -> v)
+            (List.rev_append (Intmap.fold (fun _ s list -> Loaded s :: list) map [])
+              (List.rev_map (fun v -> Kept v) !kept)))
   end
 
 
 let servers = define_option servers_section
     ["known_servers"] "List of known servers"
-    (intmap_option (fun s -> server_num s) ServerOption.t) Intmap.empty
+    ServerOption.t Intmap.empty
 
 
 (*************************************************************************)
