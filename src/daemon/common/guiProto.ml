@@ -100,7 +100,8 @@ Version 44: users and groups. Integers are int32 if nothing else is said.
       none), mail, commit directory (strings), maximum number of downloads (0 is
       without a limit)
     71 [ACCOUNT_EDIT]: name, and the fields of 70 after the password. All of them
-      change, or none
+      change, or none. Users who are not admins can only change their own mail:
+      the other fields have to be the current ones
     72 [ACCOUNT_PASSWORD]: name, current password, new password (strings). The
       current one is only checked if it is the user of the connection
     73 [ACCOUNT_RENAME]: name, new name

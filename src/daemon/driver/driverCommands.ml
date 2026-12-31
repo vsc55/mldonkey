@@ -3513,8 +3513,7 @@ let _ =
     "usergroupdel", Arg_two (fun user group o ->
         let user = user2_stored_user_name user in
         let group = user2_stored_group_name group in
-        if user2_is_admin o.conn_user.ui_user
-          || o.conn_user.ui_user.user_name = user then
+        if user2_is_admin o.conn_user.ui_user then
           begin
             try
               let u = user2_user_find user in
@@ -3555,8 +3554,7 @@ let _ =
     "userdgroup", Arg_two (fun user group o ->
         let user = user2_stored_user_name user in
         let group = user2_stored_group_name group in
-        if user2_is_admin o.conn_user.ui_user
-          || o.conn_user.ui_user.user_name = user then
+        if user2_is_admin o.conn_user.ui_user then
           begin
             try
               let u = user2_user_find user in
@@ -3628,8 +3626,7 @@ let _ =
 
     "usercommit", Arg_two (fun user dir o ->
         let user = user2_stored_user_name user in
-        if user2_is_admin o.conn_user.ui_user
-          || (o.conn_user.ui_user.user_name = user && safe_commit_dir dir) then
+        if user2_is_admin o.conn_user.ui_user then
           begin
             try
               let u = user2_user_find user in
