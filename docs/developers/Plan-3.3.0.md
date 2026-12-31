@@ -195,6 +195,10 @@ Since f65c32c1 it has other addresses.
 | The options and the lists of servers, friends and shared files were only saved every 15 minutes, and the sources of eDonkey only when the core ended well. Now the files that change are saved some seconds later, and the sources every 5 minutes if there are downloads. The statistics and the table of DHT, that change all the time, are still saved every `save_options_delay` | 94b8aac6 |
 | A finished download of FileTP or Gnutella stayed at 100% forever if the core was killed before moving it to the incoming directory | ab8af885 |
 | gtk-gnutella ignored our tigertrees, because they were not in the DIME format: with a wrong part it downloaded all the file again. Now it only gets the wrong block | 228a9e0c |
+| Overnet turned on or off while the core runs opened and closed its UDP port, but not the TCP one | 8c1c4056 |
+| The port of Kademlia accepted any number, and neither it nor the protocol versions of Overnet had the mark of restart | ac58aeba |
+| No interface had the options of Overnet and Kademlia. Now 8 of them, `ED2K-Overnet-port` and so on; not `md4`, that breaks the table of peers, nor `store_size` and `republish`, that nothing uses. The GUI protocol doesn't change | 845cee54 |
+| A port in use could be set in the options, and the core didn't start the next time. Now the option keeps its value, and the interfaces say why | ee38f8ce |
 
 All the problems of this list are done.
 
@@ -325,9 +329,7 @@ Pending
 
 ### To decide
 
-- The parts 2 and 3 of the version 45 of the GUI protocol, see below: the options of Overnet and Kademlia, and the
-  notice of a pending restart. The part 1 (SHA-256) is approved.
-- The dates.
+Nothing but the dates.
 
 Decided on 2026-12-31: the version 2 of Kademlia and Overnet are for a later version. 3.3.0 says that Kademlia
 only speaks the version 1, and finds only a part of the network (the text of the option and `CHANGES.md`).
@@ -366,8 +368,9 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
   nothing. Don't send them, as the web interface does. The format doesn't change. `enable_overnet` and
   `enable_kademlia` stay if eDonkey is built, and `enable_servers` always. A GUI can already know which networks
   there are: the core sends a message 20 for each one.
-- The version 45 of the GUI protocol: the SHA-256, the options of Overnet and Kademlia, and the notice of a pending
-  restart. See below.
+- The version 45 of the GUI protocol: the SHA-256, and the notice of a pending restart. See below.
+- A network turned on while the core runs, with its port in use, ends the core: `TcpServerSocket.create` does it, for
+  the start. Overnet doesn't do it anymore (ee38f8ce), the others still do. Seen in the code, not tested.
 - HTTPS: in the trackers of BitTorrent, in the downloads of FileTP and in `web_infos`, and in the web
   interface. The same TLS library would be for all of them: see below.
 - SHA-256 of the shared files, computed once and saved: see below.
@@ -452,13 +455,12 @@ How (proposal):
 
 #### Version 45 of the GUI protocol
 
-For after 3.3.0. It has three parts, and nothing of them is written yet:
+For after 3.3.0. It has two parts, approved on 2026-12-31 and agreed with Sancho. Nothing of them is written yet:
 
-| Part | What changes in the protocol | State |
-| --- | --- | --- |
-| 1. SHA-256 of the shared files | one more uid in 48; 48 and 35 sent by the core by itself | approved on 2026-12-31 |
-| 2. Options of Overnet and Kademlia | 8 more options in 1 and 38, that 28 accepts | agreed with Sancho, waits for the approval |
-| 3. Pending restart | one more field in 36 and 38; new message 63 | agreed with Sancho, waits for the approval |
+| Part | What changes in the protocol |
+| --- | --- |
+| 1. SHA-256 of the shared files | one more uid in 48; 48 and 35 sent by the core by itself |
+| 2. Pending restart | one more field in 36 and 38; new message 63 |
 
 The versions up to 44 don't change: a GUI that speaks one of them gets the same as today.
 
@@ -478,38 +480,7 @@ Older interfaces can fail with a type of uid that they don't know, so they don't
 - BitTorrent: no SHA-256 in this version. Its `urn:sha1:` is the info hash of the torrent, not the SHA-1 of a file.
 - The uids of the downloads and of the results of searches don't change.
 
-##### Part 2: options of Overnet and Kademlia
-
-`donkey.ini` has the sections `Overnet` and `Kademlia`, but no interface shows their options: their names have two
-parts (`["Overnet"; "port"]`), and `strings_of_option` drops them.
-
-| Option | Overnet | Kademlia | A change is used |
-| --- | --- | --- | --- |
-| `port` | yes | yes | after a restart |
-| `search_keyword` | yes | yes | at once |
-| `update_nodes` | yes | yes | at once |
-| `protocol_connect_version` | yes | doesn't exist | after a restart |
-| `protocol_connectreply_version` | yes | doesn't exist | after a restart |
-| `md4` | no | no | not sent: a change breaks the table of peers |
-| `store_size`, `republish` | no | no | not sent: nothing reads them |
-
-- Names: `ED2K-Overnet-port`, `ED2K-Kademlia-port`... The plugin of 38 is "Donkey", as for the others of eDonkey, and
-  the description is "Overnet port", because "port" alone looks like the one of eDonkey.
-- Messages 1 and 38 have the same fields. They have these options only for the GUIs with version 45.
-- The web interface and the commands `set` and `voo` have them too: they don't depend on the version.
-- A name of two parts is only sent if the first one is the name of its section. The lists of peers of Gnutella,
-  Gnutella2 and FastTrack (`["cache"; "peers"]`) stay out.
-- `get_option` and `simple_args` in `options.ml4` only find names of one part: they have to change too.
-
-To fix with it, in commits of their own. They don't depend on the protocol:
-
-- The mark of restart is missing in the port of Kademlia (the core announces the new port and listens on the old
-  one) and in the two versions of the protocol.
-- The port of Kademlia accepts any number: it should be a `port_option`.
-- `enable_overnet` turned on or off while the core runs opens or closes the UDP port, but not the TCP one. Seen in
-  the code, not tested.
-
-##### Part 3: pending restart
+##### Part 2: pending restart
 
 Asked by the user on 2026-12-31. Some options are only used when the core starts: ports, addresses, `run_as_user`,
 some intervals. They have a mark in the code (`option_restart`), but only the web interface shows it.
@@ -535,8 +506,7 @@ some intervals. They have a mark in the code (`option_restart`), but only the we
 ##### Tests of the version 45
 
 - Each message is written and read again (`tools/tests.ml`), and a GUI with version 44 gets the same bytes as today.
-- End to end: the 8 options are read and changed from a GUI, the web interface and the console, and are still there
-  after a restart. The list of 63 after a change from each of them, after going back to the old value, after
+- End to end: the list of 63 after a change from a GUI, the web interface and the console, after going back, after
   connecting again, and empty after the restart. A user who is not an admin gets nothing.
 - With Sancho, before it is closed.
 
