@@ -240,7 +240,13 @@ let can_share dirname =
   !!CommonOptions.temp_directory
   
 let waiting_directories = ref []
-  
+
+(* The number of the last scan of all the shared directories, it can still be
+   in progress. A network that marks its files with it knows, when the scan
+   finishes, which ones are not shared anymore *)
+let last_scan = ref 0
+let scan_finished () = !waiting_directories = []
+
 let shared_add_directory shared_dir local_dir =
   waiting_directories := (shared_dir, local_dir) :: !waiting_directories
   
@@ -337,7 +343,8 @@ let shared_add_directory shared_dir =
 (* TODO: We need to be able to unshare whole directories that still exist ! *)
   
 let shared_check_files () =
-  if !waiting_directories = [] then begin
+  if scan_finished () then begin
+    incr last_scan;
     let list = ref [] in
     (* check shared files, store removed files in !list *)
     H.iter (fun s ->

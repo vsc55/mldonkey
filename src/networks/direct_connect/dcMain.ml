@@ -47,6 +47,7 @@ let do_once_after_start () =
 
 let hash_timer () =
   if !dc_config_files_loaded then begin
+    DcShared.dc_check_unshared_files ();
     DcShared.dc_check_hashed_files ();
   end
 
@@ -62,6 +63,10 @@ let half_hour_timer () =
   DcServers.send_myinfo_connected_servers ()
 
 let one_min_timer () =
+  (* while there are files to hash it would change again and again:
+     then only one_hour_timer creates it *)
+  if !filelist_is_old && !once_create_filelist && !dc_files_to_hash = [] then
+    DcShared.create_filelist ();
   DcClients.try_to_resume_files ()
 
 let five_min_timer () =
@@ -97,6 +102,7 @@ let enable () =
   if not !is_enabled then
   let enabler = ref true in
   is_enabled := true;
+  DcShared.first_scan := !CommonShared.last_scan + 1;
   network.op_network_disable <- disable enabler;
   
   if not !!enable_directconnect then enable_directconnect =:= true;

@@ -86,11 +86,20 @@ module SharedDcFileOption = struct
              value_to_int64 (List.assoc "size" assocs)
           with _ -> failwith "Bad DC shared file size" )
         in
+        (* the versions before 3.3.0 did not save it: take the one of the file,
+           to hash everything again can need days *)
+        let sh_mtime =
+          (try
+             value_to_float (List.assoc "mtime" assocs)
+          with _ -> try Unix32.mtime sh_fname with _ -> 0. )
+        in
         {
           dc_shared_fullname = sh_fname;
           dc_shared_codedname = sh_cname;
           dc_shared_searchname = sh_sname;
           dc_shared_size = sh_size;
+          dc_shared_mtime = sh_mtime;
+          dc_shared_scan = 0;
           dc_shared_tiger_list = [];
           dc_shared_tiger_root = sh_root;
           (*dc_shared_tiger_array = sh_tths;*)
@@ -106,6 +115,7 @@ module SharedDcFileOption = struct
       "root", string_to_value dcsh.dc_shared_tiger_root;
       (*"tths", array_to_value TigerTree.hash_to_value dcsh.dc_shared_tiger_array;*)
       "size", int64_to_value dcsh.dc_shared_size;
+      "mtime", float_to_value dcsh.dc_shared_mtime;
     ]     
 
   let t = define_option_class "SharedDcFile" value_to_shinfo shinfo_to_value
@@ -116,6 +126,21 @@ let dc_saved_shared_files = define_option dc_shared_section
     (list_option SharedDcFileOption.t) [] 
 
 (* End of shared file definition *)
+
+(* They are not shared anymore, or not with these contents *)
+let dc_unshare_files files =
+  if files <> [] then begin
+    List.iter (fun dcsh ->
+      if dc_is_shared dcsh then begin
+        if !verbose_share then lprintf_nl "Not shared anymore: %s" dcsh.dc_shared_fullname;
+        Hashtbl.remove dc_shared_files_by_fullname dcsh.dc_shared_fullname;
+        dc_unindex_codedname dcsh;
+        hashtbl_remove_value dc_shared_files_by_hash dcsh.dc_shared_tiger_root dcsh
+      end) files;
+    dc_files_to_hash := List.filter dc_is_shared !dc_files_to_hash;
+    dc_saved_shared_files =:= List.filter dc_is_shared !!dc_saved_shared_files;
+    filelist_is_old := true
+  end
 
 
 let value_to_server  assocs =
@@ -261,16 +286,16 @@ let _ =
         to_be_removed := n_dcsh :: !to_be_removed; 
       with _ ->
         if (Sys.file_exists n_dcsh.dc_shared_fullname) &&                                  (* if file exists ... *)
-           (Unix32.getsize n_dcsh.dc_shared_fullname = n_dcsh.dc_shared_size) then begin   (* and size matches   *)
+           (Unix32.getsize n_dcsh.dc_shared_fullname = n_dcsh.dc_shared_size) &&           (* and size matches   *)
+           (Unix32.mtime n_dcsh.dc_shared_fullname = n_dcsh.dc_shared_mtime) then begin    (* and date too       *)
           (*lprintf_nl "New shared file from option-file (%s)" n_dcsh.dc_shared_codedname;*)
           Hashtbl.add dc_shared_files_by_fullname n_dcsh.dc_shared_fullname n_dcsh;
-          Hashtbl.add dc_shared_files_by_codedname n_dcsh.dc_shared_codedname n_dcsh;
+          dc_index_codedname n_dcsh;
           if (n_dcsh.dc_shared_tiger_root = empty_string) (*|| (n_dcsh.dc_shared_tiger_array = [||])*) then begin 
             dc_files_to_hash := n_dcsh :: !dc_files_to_hash;
           end else begin
             Hashtbl.add dc_shared_files_by_hash n_dcsh.dc_shared_tiger_root n_dcsh;  
-          end;
-          dc_add_shared_file dc_shared_tree n_dcsh (String2.split n_dcsh.dc_shared_codedname '/') 
+          end
         end else to_be_removed := n_dcsh :: !to_be_removed )
     ) !!dc_saved_shared_files;
 

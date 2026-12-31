@@ -49,6 +49,8 @@ val shared_iter : (CommonTypes.shared -> unit) -> unit
 val can_share : string -> bool
 val shared_add_directory : CommonTypes.shared_directory -> unit
 val shared_check_files : unit -> unit
+val last_scan : int ref
+val scan_finished : unit -> bool
 val impl_shared_info : 'a shared_impl -> GuiTypes.shared_info
 val shared_info : CommonTypes.shared -> GuiTypes.shared_info
 val shared_state : CommonTypes.shared -> CommonTypes.ui_conn -> string

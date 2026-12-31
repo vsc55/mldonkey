@@ -44,7 +44,6 @@ exception Found_client of DcTypes.client
 exception Found_server of DcTypes.server
 exception Found_file of DcTypes.file
 exception Found_user of DcTypes.user  
-exception Wrong_file_size of Int64.t * Int64.t
 exception BreakIter
   
 let network = new_network "DC" "Direct Connect"  
@@ -73,6 +72,7 @@ let (client_ops : client CommonClient.client_ops) =
 let (shared_ops : CommonUploads.shared_file CommonShared.shared_ops) = 
   CommonShared.new_shared_ops network
 
+let filelist_is_old = ref false         (* something changed since it was created  *)
 let once_create_filelist = ref false    (* filelist creation one time on start     *)
 let once_connect_to_servers = ref false (* autoconnection done to servers on start *)
   
@@ -222,6 +222,38 @@ let rec dc_add_shared_file node dcsh dir_list =
             new_node
       in
       dc_add_shared_file node dcsh dir_tail
+
+(* and the directories that become empty *)
+let rec dc_remove_shared_file node dcsh dir_list =
+  match dir_list with
+  | [] -> ()
+  | [_] -> node.shared_files <- List2.removeq dcsh node.shared_files
+  | dirname :: dir_tail ->
+      match (try Some (List.assoc dirname node.shared_dirs) with Not_found -> None) with
+      | None -> ()
+      | Some dir ->
+          dc_remove_shared_file dir dcsh dir_tail;
+          if dir.shared_files = [] && dir.shared_dirs = [] then
+            node.shared_dirs <- List.remove_assoc dirname node.shared_dirs
+
+(* The other values of the key stay: two files can have the same hash *)
+let hashtbl_remove_value table key v =
+  let others = List2.removeq v (Hashtbl.find_all table key) in
+  while Hashtbl.mem table key do Hashtbl.remove table key done;
+  List.iter (Hashtbl.add table key) (List.rev others)
+
+let dc_index_codedname dcsh =
+  Hashtbl.add dc_shared_files_by_codedname dcsh.dc_shared_codedname dcsh;
+  dc_add_shared_file dc_shared_tree dcsh (String2.split dcsh.dc_shared_codedname '/')
+
+let dc_unindex_codedname dcsh =
+  hashtbl_remove_value dc_shared_files_by_codedname dcsh.dc_shared_codedname dcsh;
+  dc_remove_shared_file dc_shared_tree dcsh (String2.split dcsh.dc_shared_codedname '/')
+
+(* False when the file was removed or changed after making [dcsh] *)
+let dc_is_shared dcsh =
+  try Hashtbl.find dc_shared_files_by_fullname dcsh.dc_shared_fullname == dcsh
+  with Not_found -> false
 
 let open_slots () = !!dc_open_slots
 let current_slots () = open_slots () - !used_slots
