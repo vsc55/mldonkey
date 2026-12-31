@@ -182,6 +182,7 @@ in this network (one doesn't answer, the other is blocked by the DNS). It starte
 | The start of an encrypted BitTorrent connection could wait 30 seconds, because its first byte, that is random, was taken as a length. Transmission then didn't try again for a long time: 7 of 36 runs of the test `torrent_clients` failed for this | 9ea27f23 |
 | When a client closed our BitTorrent connection at once, it was forgotten until the next answer of the tracker. Transmission does it with the second connection from the same address, if the first one has not finished its handshake: with two downloads from it, one of them waited | d5473956 |
 | A shared file of eDonkey that changed was shared twice, with the old hash and with the new one, until the core was started again | fb0a3897 |
+| The torrents that were complete when the core started had no format (libmagic) in the interfaces | 51e5843f |
 
 Not done. None stops the release by itself:
 
