@@ -1902,11 +1902,41 @@ let check_port_network prefix =
   | { port_switches = (name, _) :: _ } :: _ -> check_port_switch name
   | _ -> ()
 
+(* The switches of the networks that this core was built without. They are off:
+   the interfaces show the networks as they are, and a network is not turned on
+   by surprise when a later version has it *)
+let switches_not_built =
+  let l = [
+      enable_donkey, Autoconf.donkey;
+      enable_bittorrent, Autoconf.bittorrent;
+      enable_directconnect, Autoconf.direct_connect;
+      enable_fileTP, Autoconf.filetp;
+      enable_fasttrack, Autoconf.fasttrack;
+      enable_gnutella, Autoconf.gnutella;
+      enable_gnutella2, Autoconf.gnutella2;
+      enable_soulseek, Autoconf.soulseek;
+    ] in
+  List.map (fun (o, _) -> (strings_of_option o).option_name, o)
+    (List.filter (fun (_, built) -> built <> "yes") l)
+
+let not_built = "this core was built without this network"
+
+(* when the core starts *)
+let turn_off_networks_not_built () =
+  List.iter (fun (name, o) ->
+      if !!o then begin
+          o =:= false;
+          lprintf_nl "%s is turned off: %s" name not_built
+        end) switches_not_built
+
 (* before the change of an option: raise Port_refused if it is a port that can't
-   be used, or if it turns on something with such a port. 0 is no port. *)
+   be used, or if it turns on something with such a port or a network that is not
+   built. 0 is no port. *)
 let check_port_option name value =
   (match String.lowercase (String.trim value) with
-   | "true" | "yes" | "y" -> check_port_switch name
+   | "true" | "yes" | "y" ->
+       if List.mem_assoc name switches_not_built then refuse_port name not_built;
+       check_port_switch name
    | _ -> ());
   match List.filter (fun u -> u.port_name = name) !port_users with
   | [] -> ()

@@ -14,7 +14,7 @@ Changes that may need your attention
 * the passwords of the users have a new hash in users.ini, from the next login of each one. Keep a copy of users.ini before updating: if you go back to an older version, those users can't log in without it. Or set their passwords again with `mlnet -useradd "<user> <passwd>"`
 * scripts that use the web interface must send the header X-MLDonkey-Request (`curl -H 'X-MLDonkey-Request: 1' ...`), the Referer of 3.2.2 is not enough now. The option `http_check_token` turns this off
 * a bookmark of a command of the web interface asks for a confirmation
-* FastTrack is not built by default, the network doesn't exist anymore: build with `--enable-fasttrack` to have it. The next version will not have it. Old configurations continue to work: its options are not used, and its downloads are not loaded but stay in files.ini and in the temp directory
+* FastTrack is not built by default, the network doesn't exist anymore: build with `--enable-fasttrack` to have it. The next version will not have it. Old configurations continue to work: `enable_fasttrack` is turned off, its other options are not used, and its downloads are not loaded but stay in files.ini and in the temp directory
 
 Security
 
@@ -34,6 +34,7 @@ Interfaces
 * the options of Overnet and Kademlia (the port, the use in the extended searches, if they accept new peers, and the protocol versions of Overnet) can be seen and changed in the GUIs, the web interface and the console: `ED2K-Overnet-port`, `ED2K-Kademlia-port`... Until now they were only in `donkey.ini`
 * a port of this host can't be changed while the core runs for one that is in use, by another program or by another option of the core, or that is not a valid port: the option keeps its value, and the GUIs, the web interface and the console get the reason. Until now it was accepted, and the core didn't start the next time. A wrong number was changed for a random port without saying it
 * a network with a port in use is not turned on while the core runs, and the GUIs, the web interface, the console and the log say which port it is. Until now that ended the core, or left the network half on
+* the switch of a network that is not built, like `enable_gnutella`, is turned off and saved when the core starts, and it can't be turned on: the GUIs, the web interface and the console say why. If you go back to a core with that network, turn it on again
 * if a port is in use when the core starts, it doesn't start, and the log says which port and which option. It checks all of them before it opens any, also the UDP ones: with one of these in use, it started without a part of the network
 
 Build
