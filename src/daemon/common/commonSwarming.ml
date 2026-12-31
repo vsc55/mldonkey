@@ -3411,7 +3411,10 @@ module SwarmerOption = struct
 let check_swarmer s =
   try
     match s.s_networks with
-    | [] -> lprintf_nl "found unused swarmer %s, discarding" s.s_filename;
+    | [] ->
+        (* the ones of downloads that are not loaded stay in files.ini *)
+        if not (List.mem s.s_filename (CommonComplexOptions.kept_swarmers ())) then
+          lprintf_nl "found unused swarmer %s, discarding" s.s_filename
     | tprim :: tail ->
         assert(tprim.t_primary);
 
@@ -3446,8 +3449,45 @@ let check_swarmer s =
           ) t.t_converted_verified_bitmap
         ) tail
   with e ->
-    print_s "ERROR" s;
+    if !verbose_swarming then print_s "ERROR" s;
     raise e
+
+(** The chunks of the secondary frontends that say that their data is there,
+    when the primary has not verified all of it. They will be completed again
+    when it does *)
+
+let forget_unverified_chunks s =
+  match s.s_networks with
+  | [] -> ()
+  | _ :: secondaries ->
+      List.iter (fun t ->
+        VB.iteri (fun j c ->
+          let some_block f =
+            List.exists (fun i -> f (VB.get s.s_verified_bitmap i)) t.t_blocks_of_chunk.(j) in
+          match c with
+          | VB.State_complete | VB.State_verified
+              when some_block (fun state -> state <> VB.State_verified) ->
+              t.t_ncomplete_chunks <- t.t_ncomplete_chunks - 1;
+              if c = VB.State_verified then
+                t.t_nverified_chunks <- t.t_nverified_chunks - 1;
+              VB.set t.t_converted_verified_bitmap j
+                (if some_block (fun state -> state <> VB.State_missing)
+                  then VB.State_partial else VB.State_missing)
+          | _ -> ()
+        ) t.t_converted_verified_bitmap
+      ) secondaries
+
+(** Check a swarmer that was loaded, and fix what can be fixed. The core has to
+    start anyway *)
+
+let check_loaded_swarmer s =
+  try check_swarmer s with e ->
+    lprintf_nl "The saved state of %s is not right (%s), its merged downloads will be checked again"
+      s.s_filename (Printexc2.to_string e);
+    forget_unverified_chunks s;
+    try check_swarmer s with e ->
+      lprintf_nl "The state of %s is still not right (%s): use verify_chunks with its download"
+        s.s_filename (Printexc2.to_string e)
 
 (*************************************************************************)
 (*                                                                       *)
@@ -3496,9 +3536,7 @@ let _ =
     CommonComplexOptions.files =:= primary_files @ secondary_files
   );
   set_after_load_hook files_ini (fun _ ->
-    List.iter (fun s ->
-      check_swarmer s;
-    ) !!swarmers;
+    List.iter check_loaded_swarmer !!swarmers;
     swarmers =:= []
   )
 

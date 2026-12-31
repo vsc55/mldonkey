@@ -278,10 +278,6 @@ let _ =
     ) !to_be_removed;
   ); 
 
-  set_after_load_hook files_ini (fun _ ->
-    lprintf_nl "LETS reverse clients list NOW";
-  );
-
   network.op_network_load_complex_options <- (fun _ -> load () );
   network.op_network_save_complex_options <- (fun _ -> save () );
   server_ops.op_server_sort <- (fun s ->
