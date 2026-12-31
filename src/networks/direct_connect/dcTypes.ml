@@ -148,6 +148,8 @@ and dc_shared_file = {
   mutable dc_shared_codedname : string;
   mutable dc_shared_searchname : string;
   mutable dc_shared_size : int64;
+  mutable dc_shared_mtime : float; (* of Unix32.mtime *)
+  mutable dc_shared_scan : int; (* the last scan that found it, see CommonShared.last_scan *)
   mutable dc_shared_tiger_list : TigerTree.t list;
   mutable dc_shared_tiger_root : string;
   (*mutable dc_shared_tiger_array : TigerTree.t array;*)

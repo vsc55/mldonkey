@@ -129,6 +129,8 @@ let string_to_che3_to_file str filename =
       if npos < slen then write npos
     in 
     write 0;
+    (* the one that was there can be longer *)
+    Unix32.ftruncate64 file_fd (Int64.of_int slen) false;
     Unix32.close file_fd;
     ()
   with e ->
@@ -196,6 +198,7 @@ let buffer_to_bz2_to_file buf filename =
 
 (* Create xml and mylist filelist *)
 let create_filelist () =
+  filelist_is_old := false;
   buffer_to_bz2_to_file (make_xml_mylist dc_shared_tree) (Filename.concat directconnect_directory mylistxmlbz2);
   if !verbose_upload then lprintf_nl "Created mylist.xml file";
   string_to_che3_to_file (make_mylist () ) (Filename.concat directconnect_directory mylist);
@@ -248,17 +251,42 @@ let find_dir_exn name =
 (*  add_shared_file shared_tree sh (String2.split dcsh.dc_shared_codedname '/');
   shared_counter := !shared_counter ++ dcsh.dc_shared_size *)
 
+(* The first scan of the shared directories since the network is enabled *)
+let first_scan = ref 0
+let finished_scan = ref 0
+
+(* Forget the files that the last scan did not find: they were removed, or
+   their directory is not shared anymore *)
+let dc_check_unshared_files () =
+  let scan = !CommonShared.last_scan in
+  if scan >= !first_scan && scan <> !finished_scan && CommonShared.scan_finished () then begin
+    finished_scan := scan;
+    DcComplexOptions.dc_unshare_files (Hashtbl.fold (fun _ dcsh files ->
+      if dcsh.dc_shared_scan <> scan then dcsh :: files else files)
+      dc_shared_files_by_fullname [])
+  end
+
+let dc_has_changed dcsh =
+  try
+    Unix32.getsize dcsh.dc_shared_fullname <> dcsh.dc_shared_size ||
+    Unix32.mtime dcsh.dc_shared_fullname <> dcsh.dc_shared_mtime
+  with _ -> true
+
 (* Compute (at most) one TigerTree chunk from unhashed shared files *)
 let dc_check_hashed_files () =
   let module M = CommonHasher in
+  let dont_hash dcsh = dc_files_to_hash := List2.removeq dcsh !dc_files_to_hash in
+  (* the next scan of the shared directories adds it again *)
+  let forget dcsh =
+    if !verbose_share || !verbose_upload || !verbose_unexpected_messages then
+      lprintf_nl "%s changed before its hash was finished" dcsh.dc_shared_fullname;
+    DcComplexOptions.dc_unshare_files [dcsh]
+  in
     match !dc_tiger_computing, !dc_files_to_hash with
     | _, [] | Some _, _ -> ()
-    | None, dcsh :: files ->
+    | None, dcsh :: _ when dc_has_changed dcsh -> forget dcsh
+    | None, dcsh :: _ ->
       try
-          if not (Sys.file_exists dcsh.dc_shared_fullname) then raise Not_found;
-          if Unix32.getsize dcsh.dc_shared_fullname <> dcsh.dc_shared_size then
-            raise (Wrong_file_size ((Unix32.getsize dcsh.dc_shared_fullname), dcsh.dc_shared_size));
-
           dc_tiger_computing := Some dcsh;
           let end_pos = dcsh.dc_shared_pos ++ CommonUploads.tiger_block_size in
           let end_pos = min end_pos dcsh.dc_shared_size in
@@ -268,10 +296,13 @@ let dc_check_hashed_files () =
 
           M.compute_tiger dcsh.dc_shared_fullname dcsh.dc_shared_pos len
             (fun job ->
-              if job.M.job_error then begin
+              dc_tiger_computing := None;
+              if not (dc_is_shared dcsh) then ()
+              else if job.M.job_error then begin
                 lprintf_nl "Error prevent hashing/sharing %s" dcsh.dc_shared_fullname;
-                dc_files_to_hash := files;
-              end else begin
+                dont_hash dcsh
+              end else if dc_has_changed dcsh then forget dcsh
+              else begin
                 let new_tiger = job.M.job_result in
                 (*lprintf_nl "  (%s)" (TigerTree.to_string new_tiger);*)
                 dcsh.dc_shared_tiger_list <- new_tiger :: dcsh.dc_shared_tiger_list;
@@ -285,21 +316,16 @@ let dc_check_hashed_files () =
                   dcsh.dc_shared_tiger_list <- [];
                   dcsh.dc_shared_tiger_root <- root;  
                   (*if !verbose_upload then*) lprintf_nl "New shared file (%s) (%s)" root dcsh.dc_shared_fullname;
-                  dc_files_to_hash := files;
+                  dont_hash dcsh;
                   Hashtbl.add dc_shared_files_by_hash root dcsh;
                   DcComplexOptions.dc_saved_shared_files =:= dcsh :: !!DcComplexOptions.dc_saved_shared_files;
+                  filelist_is_old := true
                 end
-              end;
-              dc_tiger_computing := None
+              end
           )
         with
-        | Wrong_file_size (real,computed) ->
-            dc_files_to_hash := files;
-            if !verbose_upload || !verbose_unexpected_messages then
-              lprintf_nl "Computed filesize %Ld does not match physical filesize %Ld, %s not shared"
-            computed real dcsh.dc_shared_fullname
         | e ->
-            dc_files_to_hash := files;
+            dont_hash dcsh;
             dc_tiger_computing := None;
             if !verbose_upload || !verbose_unexpected_messages then
               lprintf_nl "Exception %s prevents sharing of %s"
@@ -319,25 +345,32 @@ let () =
       | '/' -> codedname
       | c -> String2.replace_char codedname c '/'
     in
+    let mtime = Unix32.mtime fullname in
     (try
       let dcsh = Hashtbl.find dc_shared_files_by_fullname fullname in
-      if (dcsh.dc_shared_size = size) then begin            (* if size is correct... *)
+      if dcsh.dc_shared_size = size && dcsh.dc_shared_mtime = mtime then begin (* if it has not changed... *)
+        dcsh.dc_shared_scan <- !CommonShared.last_scan;
         if dcsh.dc_shared_codedname <> codedname then begin (* if codedname is different *) 
           (*lprintf_nl "  Changing codedname (%s) to (%s)" dcsh.dc_shared_codedname codedname;*)
           let old_cname = dcsh.dc_shared_codedname in
-          Hashtbl.remove dc_shared_files_by_codedname old_cname;
+          dc_unindex_codedname dcsh;
           dcsh.dc_shared_codedname <- codedname;
-          Hashtbl.add dc_shared_files_by_codedname codedname dcsh;
+          dc_index_codedname dcsh;
           if !verbose_upload then lprintf_nl "Changed codedname from (%s) to (%s)" old_cname codedname;
         end
-      end else raise Not_found                              (* create new shared *)
-    with _ ->
+      end else begin
+        DcComplexOptions.dc_unshare_files [dcsh];
+        raise Not_found                                     (* create new shared *)
+      end
+    with Not_found ->
       (* if file is moved it is recalculated *)
       let dcsh = {
         dc_shared_fullname = fullname;
         dc_shared_codedname = codedname;
         dc_shared_searchname = String.lowercase (List.nth (String2.splitn codedname '/' 1) 1);
         dc_shared_size = size;
+        dc_shared_mtime = mtime;
+        dc_shared_scan = !CommonShared.last_scan;
         dc_shared_tiger_root = empty_string;
         (*dc_shared_tiger_array = [||];*)
         dc_shared_tiger_list = [];
@@ -346,8 +379,7 @@ let () =
       } in
       (*lprintf_nl "New shared file (%s)" codedname;*)
       Hashtbl.add dc_shared_files_by_fullname fullname dcsh;
-      Hashtbl.add dc_shared_files_by_codedname codedname dcsh;
-      dc_add_shared_file dc_shared_tree dcsh (String2.split codedname '/');
+      dc_index_codedname dcsh;
       dc_files_to_hash := dcsh :: !dc_files_to_hash;
       ()
     );

@@ -185,13 +185,13 @@ in this network (one doesn't answer, the other is blocked by the DNS). It starte
 | The torrents that were complete when the core started had no format (libmagic) in the interfaces | 51e5843f |
 | All the shared files of eDonkey were hashed again at each start, because their dates were saved without all the decimals. With libmagic, the core also changed the date of the files. The SHA-256 of a later version needs this too | a88c3e72 |
 | The `https` addresses failed without an error, or got the request without encryption if they had a port. A torrent with only `https` trackers gave no warning. See HTTPS below | dedd5744 |
+| Direct Connect: a shared file that changed kept its old hash, or stayed twice in the list. Removed files, and the ones of a directory that is not shared anymore, were offered even after a restart. The files found while another one was hashed had no hash until the next start | 2b4f8469 |
 
 Not done, all of them checked again on 2026-12-31. None stops the release by itself:
 
 | Problem | Effect |
 | --- | --- |
 | The options, the sources, and the lists of servers, friends and shared files are only saved every 15 minutes (`save_options_delay`), and when the core ends well. The downloads, their progress, the users and the groups are saved soon: b620cc59, 425b3beb, 4819ac33 | after a crash or a power cut, the changes of that time are lost |
-| Direct Connect: a shared file that changes. With the same size it is not hashed again, not even after a restart. With another size it is, but the old entry stays next to the new one. eDonkey had the second problem until fb0a3897 | the core offers contents that it doesn't have: other clients get data that doesn't match the hash |
 | The core sends its tigertrees without the DIME format | gtk-gnutella ignores them, and downloads the file without them |
 | `make mlnet.static` on Linux with glibc and libmagic | it doesn't link: only `-llzma` is missing, with it the core is built. Without iconv there is another problem: `charsetstubs.c` defines `setlocale` again |
 | `mldonkeytop` with UPnP | it doesn't link: the libraries of UPnP and NAT-PMP are missing, and the module `Misc` is also in the libraries of OCaml 4.14. With the libraries and `-w -31` it is built |
