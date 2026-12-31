@@ -719,8 +719,10 @@ let enable_overnet = define_option current_section ["enable_overnet"]
     bool_option false
 
 let enable_kademlia = define_option current_section ["enable_kademlia"]
-  "Set to true if you also want mldonkey to run as an kademlia client
-  (enable_donkey must be true, and only experimental)"
+  "Set to true if you also want mldonkey to run as a kademlia client
+  (enable_donkey must be true, and only experimental). It only speaks the
+  version 1 of the protocol, and most clients of the network use the version 2:
+  it finds only a part of the files and sources"
     bool_option false
 
 let enable_servers = define_option current_section ["enable_servers"]
