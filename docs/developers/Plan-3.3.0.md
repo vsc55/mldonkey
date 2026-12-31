@@ -349,6 +349,9 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
 - Direct Connect: TLS for NMDC, and see if ADC and ADCS are worth it.
 - Gnutella: use it for a version, then decide if it is on by default.
 - Gnutella2: check a complete download with Shareaza, then the same.
+- The trackers of a download in a new version of the GUI protocol: the address of each one, if it is used, and why
+  not. Today only the command `vd` shows them. The format is not decided: to agree with Sancho and to approve
+  before it is written.
 - HTTPS: in the trackers of BitTorrent, in the downloads of FileTP and in `web_infos`, and in the web
   interface. The same TLS library would be for all of them: see below.
 - SHA-256 of the shared files, computed once and saved: see below.
