@@ -989,7 +989,10 @@ let get_fully_qualified_options name =
 let set_fully_qualified_options name value ?(user = None) ?(ip = None) ?(port = None) ?(gui_type = None) () =
   let old_value = get_fully_qualified_options name in
   (* GUIs can send back all the options, unchanged *)
-  if value <> old_value then check_option_can_be_set name;
+  if value <> old_value then begin
+      check_option_can_be_set name;
+      check_port_option name value
+    end;
   apply_on_fully_qualified_options name
     (fun opfile old_name old_value -> set_simple_option opfile old_name value);
   if !verbose && old_value <> get_fully_qualified_options name then

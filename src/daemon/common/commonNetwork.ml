@@ -118,6 +118,12 @@ let check_network_implementations () =
 
 let network_connected_servers n = n.op_network_connected_servers ()
 let network_is_enabled n = n.op_network_is_enabled ()
+
+(* an option of the network that is a port of this host, see CommonOptions *)
+let network_register_port n ?(active = fun () -> true) option opens =
+  CommonOptions.register_port ~prefix:(n.network_shortname ^ "-")
+    ~active:(fun () -> network_is_enabled n && active ()) option opens
+
 let network_save_complex_options n = n.op_network_save_complex_options ()
 let network_save_sources n = n.op_network_save_sources ()
 let network_load_complex_options n = n.op_network_load_complex_options ()

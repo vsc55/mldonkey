@@ -47,7 +47,9 @@ let _ =
         if !!enable_donkey then network_enable network
         else network_disable network);
   network.network_config_file <- [
-    donkey_ini]
+    donkey_ini];
+  network_register_port network donkey_port [TCP, 0; UDP, 4];
+  network_register_port network overnet_port ~active:(fun () -> !!enable_overnet) [TCP, 0; UDP, 0]
 
 let hourly_timer timer =
   DonkeyClient.clean_groups ();

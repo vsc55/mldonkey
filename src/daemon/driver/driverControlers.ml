@@ -1596,10 +1596,12 @@ let http_handler o t r =
                   in
                   if user2_is_admin o.conn_user.ui_user then
                     begin
-                      CommonInteractive.set_fully_qualified_options name value
-                        ~user:(Some o.conn_user.ui_user.CommonTypes.user_name)
-                        ~ip:ip ~port:port ~gui_type:gui_type ();
-                      Buffer.add_string buf "Option value changed"
+                      try
+                        CommonInteractive.set_fully_qualified_options name value
+                          ~user:(Some o.conn_user.ui_user.CommonTypes.user_name)
+                          ~ip:ip ~port:port ~gui_type:gui_type ();
+                        Buffer.add_string buf "Option value changed"
+                      with Port_refused text -> Buffer.add_string buf text
                     end
                   else
                     Buffer.add_string buf "You are not allowed to change options"

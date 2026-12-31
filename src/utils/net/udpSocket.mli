@@ -44,6 +44,8 @@ val close : t -> BasicSocket.close_reason -> unit
 val write : t -> bool -> bytes -> Ip.t -> int -> unit
 val create : Unix.inet_addr -> int -> handler -> t
 val create_sendonly : unit -> t
+(* this program uses that port *)
+val is_open : int -> bool
 val can_write : t -> bool
 val debug : bool ref  
   

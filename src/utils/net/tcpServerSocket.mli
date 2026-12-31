@@ -26,6 +26,8 @@ type handler = t -> event -> unit
 val sock : t -> BasicSocket.t
 val create : string -> Unix.inet_addr -> int -> ?backlog:int -> handler -> t
 val close : t -> BasicSocket.close_reason -> unit
+(* this program listens on that port *)
+val is_open : int -> bool
 val debug : bool ref
   
 type connections_controler    

@@ -114,14 +114,11 @@ core.admin('set ED2K-Kademlia-port %d' % (KADEMLIA + 1))
 changed('the port of Kademlia', 'Kademlia-port', str(KADEMLIA + 1), gui.read())
 check('the others do not change', core.admin('voo ED2K-Overnet-port').count(str(OVERNET)) == 1
       and 'true' in core.admin('voo ED2K-Kademlia-search_keyword'), core.admin('voo ED2K-*'))
-core.admin('set ED2K-Overnet-port 70000')
-port = values(gui.read()).get('ED2K-Overnet-port', '')
-core.admin('set ED2K-Kademlia-port 70000')
-kad_port = values(gui.read()).get('ED2K-Kademlia-port', '')
-check('a number that is not a port is changed for one', port.isdigit() and 1024 < int(port) < 65536
-      and kad_port.isdigit() and 1024 < int(kad_port) < 65536, (port, kad_port))
-refused = refusals(gui.send(gui_message(28, string('ED2K-Kademlia-port'), string('abc'))))
-check('a text is refused', len(refused) == 1 and refused[0][3] == 'ED2K-Kademlia-port', refused)
+for name in 'ED2K-Overnet-port', 'ED2K-Kademlia-port':
+    for value in '70000', 'abc':
+        messages = gui.send(gui_message(28, string(name), string(value)))
+        refused = refusals(messages)
+        check('%s %s is refused' % (name, value), [r[3] for r in refused] == [name] and not values(messages), messages)
 for name in HIDDEN:
     answer = core.admin('set ED2K-%s 1' % name)
     check('%s does not exist for the interfaces' % name, 'does not exist' in answer, answer)
@@ -134,7 +131,6 @@ check('web: the options', sorted(rows) == sorted(SENT), sorted(rows))
 check('web: the ones that need a restart', sorted(n for n in rows if '>restart' in rows[n]) == sorted(RESTART),
       [n for n in rows if '>restart' in rows[n]])
 
-core.admin('set ED2K-Overnet-port %d' % OVERNET, 'set ED2K-Kademlia-port %d' % (KADEMLIA + 1))
 open_ports('the ports in use do not change', *overnet, *kademlia)
 core.stop()
 KADEMLIA += 1

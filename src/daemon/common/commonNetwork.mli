@@ -70,6 +70,13 @@ val network_connected_servers :
     @return true if the network is enabled *)
 val network_is_enabled : CommonTypes.network -> bool
 
+(** an option of the network that is a port of this host, see
+    CommonOptions.register_port. The name of the option gets the prefix of the
+    network, and its port is only taken while the network is enabled.
+    @param active false while the network doesn't open the port *)
+val network_register_port : CommonTypes.network -> ?active:(unit -> bool) ->
+  int Options.option_record -> (CommonOptions.port_kind * int) list -> unit
+
 (** call the op_network_save_complex_options method of a network.
     @param network instance *)
 val network_save_complex_options : CommonTypes.network -> unit

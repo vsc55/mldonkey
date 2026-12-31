@@ -604,6 +604,7 @@ let set_options gui list =
         with
         | Not_found when old_value = "unknown" ->
             refuse P.Refused_other (Printf.sprintf "There is no option %s" name)
+        | Port_refused text -> refuse P.Refused_option_value text
         | _ ->
             refuse P.Refused_option_value (Printf.sprintf "Invalid value for option %s" name))
     [] list in
