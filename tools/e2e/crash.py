@@ -80,7 +80,9 @@ def progress():
     return size and blocks and '3' in blocks.group(1) and [int(size.group(1)), blocks.group(1).count('3')]
 there = until(has_blocks, 60)
 check('some blocks arrive', there, buyer.admin('vd 1'))
-check('the progress is saved while it downloads', until(progress, 30), (progress(), downloaded()))
+# more than what it had when the list changed, that is also saved
+more = lambda: progress() and progress()[0] > (there or [0])[0] + 2000000
+check('the progress is saved while it downloads', until(more, 30), (progress(), there, downloaded()))
 kept = progress() or [0, 0]
 crash()
 buyer.start()
