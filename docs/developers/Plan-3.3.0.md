@@ -21,7 +21,7 @@ On 2026-12-31. All that is done is in the branch `release-3.3.0`.
 | 4 | Other programs, code not reviewed, protocols | done, 6 of 6. 4.2 found that Kademlia works only in part |
 | 5 | Windows | not in 3.3.0: left for a later version, in `TODO.md` |
 
-The clean-up of protocols (4.5) had its own nine steps, all done: analysis, measures before and tag,
+The clean-up of protocols (4.5) had its own nine steps, all done: analysis, measures before and a branch with the old state,
 documentation of the modules that are kept, FastTrack, OpenNap, OpenFT, code without use, final checks,
 documents.
 
@@ -297,9 +297,9 @@ stay: `donkeyPandora` is in `mldonkeytop`, a console for developers, to read cap
 the network (`tools/pandora`). The others belong to Gnutella, Gnutella2 and FastTrack, outside of this
 clean-up.
 
-What was there before is in a tag. It is local, it has not been published:
+What was there before is in a branch. It is local, it has not been published, and nothing is committed to it:
 
-| Tag | Commit | Date | Purpose |
+| Branch | Commit | Date | Purpose |
 | --- | --- | --- | --- |
 | `pre-3.3.0-protocol-cleanup` | `7a51f65c1efa0cad1e57f814289a6f122e650cd1` | 2026-12-31 | last commit with the sources of all the networks |
 
@@ -328,8 +328,8 @@ Pending
 | # | Item | Waits for |
 | --- | --- | --- |
 | R3 | CI with the last changes. Ubuntu and Gentoo have to pass. OCaml 5 and Windows fail, as expected | the push of the last commit |
-| R5 | Release 3.2.2: dated 2026/12/31. The branch is in the fork and its CI passed. The tag `release-3-2-2` is in the local repository | the push of the tag, before 3.3.0 |
-| R6 | Release 3.3.0: dated 2026/12/31, with the tag `release-3-3-0`, in the local repository. `pre-3.3.0-protocol-cleanup` goes with it | R3, and the push |
+| R5 | Release 3.2.2: dated 2026/12/31. The branch is in the fork and its CI passed | its publication, before 3.3.0 |
+| R6 | Release 3.3.0: dated 2026/12/31, in the local repository | R3, and the push |
 
 ### To decide
 

@@ -15,7 +15,8 @@ Summary
 | Kept, not built | Soulseek, eDonkey server |
 | Removed | OpenFT, OpenNap, `donkeySupernode`, `commonBitzi` |
 
-From the tag to the removal of OpenNap: 29 files removed, 4 added and 30 changed, 569 lines added and
+From the state before (see "How to bring it back") to the removal of OpenNap: 29 files removed, 4 added and
+30 changed, 569 lines added and
 14708 removed, with the documentation. No external dependency was removed.
 
 Files removed:
@@ -73,8 +74,8 @@ start if `files.ini` has a download of a network that is not built. Don't revert
 How to bring it back
 --------------------
 
-The tag `pre-3.3.0-protocol-cleanup` (commit `7a51f65c1efa0cad1e57f814289a6f122e650cd1`) has the sources
-before the clean-up. It is local, and has to be pushed apart from the branch.
+The branch `pre-3.3.0-protocol-cleanup` (commit `7a51f65c1efa0cad1e57f814289a6f122e650cd1`) has the sources
+before the clean-up. It is local, and nothing is committed to it.
 
 To see a file as it was, without changing anything:
 
@@ -96,14 +97,14 @@ To bring back one thing:
 
 All of them were tried from the commit that removes OpenNap. The removed files come back identical, the
 default configuration builds and its unit tests pass (OpenNap: its revert gives exactly the sources that
-were tested before removing it). After "everything" the sources are the same as in the tag. Later changes
+were tested before removing it). After "everything" the sources are the same as in that branch. Later changes
 in the same files, like the ones of this document, can give conflicts. OpenFT and OpenNap come back as they
 were: they don't build.
 
 Before and after
 ----------------
 
-Before is the tag, after is the commit that removes OpenNap. Ubuntu 24.04, OCaml 4.14.1, gcc 13.3, with `--enable-debug
+Before is that branch, after is the commit that removes OpenNap. Ubuntu 24.04, OCaml 4.14.1, gcc 13.3, with `--enable-debug
 --enable-upnp-natpmp` except in the minimal configuration.
 
 | | Before | After |
