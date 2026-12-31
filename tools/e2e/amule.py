@@ -107,12 +107,17 @@ def amule(*commands):
         env=dict(os.environ, HOME=home), stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT).stdout.decode(errors='replace') for c in commands)
 check('aMule starts', until(lambda: 'eD2k' in amule('status'), 30), amule('status'))
+def offers(owner, address):
+    """all of its files: aMule asks for the sources when a link is added, and then not for a long time"""
+    messages = list(offered.get(address, []))
+    return all(any(bytes.fromhex(links[n].split('|')[4]) in m for m in messages)
+               for n in links if n.startswith(owner))
 core.start()
 core.admin('n %s %d' % (SERVER_IP, SERVER_PORT))
-until(lambda: core.admin('c') and len(offered.get(IP, [])) > 0, 20, 2)
+until(lambda: core.admin('c') and offers('mldonkey', IP), 60, 2)
 amule('add ed2k://|server|%s|%d|/' % (SERVER_IP, SERVER_PORT), 'connect ed2k')
-check('both offer their files', until(lambda: len(offered) == 2, 60),
-      (list(offered), amule('status'), core.admin('vma')))
+check('both offer their files', until(lambda: offers('mldonkey', IP) and offers('amule', OTHER_IP), 60),
+      ({a: len(m) for a, m in offered.items()}, amule('status'), core.admin('vma')))
 
 def here(directory, owner):
     done = []
