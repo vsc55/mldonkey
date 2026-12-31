@@ -346,10 +346,43 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
 - Gnutella2: check a complete download with Shareaza, then the same.
 - HTTPS: in the downloads of FileTP and in `web_infos`, and in the web interface. The same TLS library would be
   for all of them.
+- SHA-256 of the shared files, computed once and saved: see below.
 - GTK interfaces: remove the names and icons of OpenNap, when they can be built.
 - OCaml 5.
 - What `TODO.md` says: actions of the web interface with POST, the counters of the BitTorrent tracker, and the
   keys of SecureUserIdent when the core stops.
+
+#### SHA-256 of the shared files
+
+To compare a file with the SHA-256 that its web site publishes. The networks don't use it to search or to
+download. Nothing is written yet. Size M.
+
+When it is computed (decided on 2026-12-31):
+
+- Shared files: the first time, for each one that has no SHA-256 saved. It is done again only when the size or
+  the date of the file change.
+- Downloads: one more step at the end, after the file is moved to the incoming directory, for all the networks
+  (`file_try_commit` in `commonInteractive.ml`). The file is finished and shared without waiting for it. If the
+  core stops before the end, the file is a shared file without SHA-256 at the next start, and it is done then.
+
+How (proposal):
+
+- The code of SHA-256 is already in `passwordHash_c.c`: move it to a file of its own, and add it to the hashing
+  thread (`commonHasher_c.c`).
+- That thread has only one queue, also used to verify the downloads. So the file is read in parts, keeping the
+  state between them, and the verifications go first: a file of some GB must not delay them. The first start
+  with many shared files reads all of them once.
+- A new shared file of eDonkey is read anyway for its ed2k hash: both could be done in the same read. A
+  download is not read again for ed2k, so its SHA-256 needs a complete read.
+- It is saved with the name, size and date of the file in one place for all the networks. Today there is none:
+  eDonkey has `shared_files_new.ini`, and BitTorrent nothing.
+- An option to turn it off, for slow computers or disks.
+- Torrents with several files: one SHA-256 for each file, that the message of a shared file can't carry.
+  First only the shares that are one file.
+- Interfaces: one more uid (`urn:sha256:`) in the message 48 of the GUI protocol, only from version 45. Older
+  interfaces can fail with a type of uid that they don't know, and 44 is closed. To agree with Sancho.
+- Tests: known values, a file that changes, the core stopped in the middle, a download that is verified at the
+  same time, and the value after a restart without reading the file again.
 
 Order
 -----
