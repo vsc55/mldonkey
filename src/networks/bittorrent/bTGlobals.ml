@@ -108,6 +108,10 @@ let must_share_file file codedname has_old_impl =
   | Some _ -> ()
   | None ->
       begin
+(* CommonSwarming finds the format of a download, when its first chunk is
+   verified. A torrent that is only shared has no swarmer *)
+        if !Autoconf.magic_works && file_state file = FileShared then
+          check_magic (as_file file);
         let impl = {
           impl_shared_update = 1;
           impl_shared_fullname = file_disk_name file;

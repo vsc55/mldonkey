@@ -20,22 +20,9 @@ def ed2k(path):
     return re.findall('[0-9A-Fa-f]{32}', out)[-1].upper()
 
 def shares():
-    """(name, hash) of each shared file, as a GUI that connects now sees them"""
-    result = []
-    gui = Gui(core, 'admin', 43, login=False)
-    for op, d in gui.send(gui_message(52, string(''), string('admin'))):
-        if op == 48:
-            n = struct.unpack('<H', d[8:10])[0]
-            name, pos = d[10:10 + n].decode(), 10 + n + 8 + 8 + 4
-            count, pos = struct.unpack('<H', d[pos:pos + 2])[0], pos + 2
-            uids = []
-            for _ in range(count):
-                n = struct.unpack('<H', d[pos:pos + 2])[0]
-                uids.append(d[pos + 2:pos + 2 + n].decode())
-                pos += 2 + n
-            result.append((os.path.basename(name), ''.join(uids).replace('urn:ed2k:', '').upper()))
-    gui.sock.close()
-    return sorted(result)
+    """(name, hash) of each shared file"""
+    return sorted((name, ''.join(uids).replace('urn:ed2k:', '').upper())
+                  for network, name, uids, format in core.shares())
 
 def look_again(what, new, *expected):
     """[new]: how many files it has to hash since it started"""

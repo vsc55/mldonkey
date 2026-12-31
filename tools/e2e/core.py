@@ -142,6 +142,29 @@ class Core:
     def gui(self, user, version=43):
         return Gui(self, user, version)
 
+    def shares(self):
+        """(number of the network, name, uids, format) of each shared file, as a
+        GUI that connects now sees them. Not for torrents of several files"""
+        result = []
+        gui = Gui(self, 'admin', 43, login=False)
+        for op, d in gui.send(gui_message(52, string(self.passwords['admin']), string('admin'))):
+            if op == 48:
+                def text(pos):
+                    n = struct.unpack('<H', d[pos:pos + 2])[0]
+                    return d[pos + 2:pos + 2 + n].decode(), pos + 2 + n
+                name, pos = text(8)
+                pos += 8 + 8 + 4
+                count, pos = struct.unpack('<H', d[pos:pos + 2])[0], pos + 2
+                uids = []
+                for _ in range(count):
+                    uid, pos = text(pos)
+                    uids.append(uid)
+                subfiles, pos = struct.unpack('<H', d[pos:pos + 2])[0], pos + 2
+                result.append((struct.unpack('<i', d[4:8])[0], os.path.basename(name), uids,
+                               None if subfiles else text(pos)[0]))
+        gui.sock.close()
+        return result
+
     def stop(self):
         """check that it ends well"""
         check('%s: still running' % os.path.basename(self.dir), self.process.poll() is None)
