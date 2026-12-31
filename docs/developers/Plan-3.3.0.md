@@ -104,10 +104,26 @@ Phase 4: other programs and code not reviewed
 
 | # | Item | Work | Size |
 | --- | --- | --- | --- |
-| 4.1 | Other clients | downloads in both directions with aMule and with a BitTorrent client, in containers without access to other networks | M |
+| 4.1 (done) | Other clients | downloads in both directions with aMule and with a BitTorrent client, in containers without access to other networks | M |
 | 4.2 | Real networks | a legal file in eDonkey (high ID and low ID), BitTorrent and Kademlia. Needs ports open in the router | M |
-| 4.3 | Direct Connect, Gnutella, Gnutella2, FastTrack | see which ones still have users and servers. Test those, and propose what to do with the others | M |
-| 4.4 | Review of the rest | the readers of files of others first: `commonMultimedia`, `commonPictures`, `donkeyImport`; then `giftParser`, `guiEncoding`, `gettext`, `*Pandora`, `*Supernode`, `commonBitzi` | L |
+| 4.3 (done) | Direct Connect, Gnutella, Gnutella2, FastTrack | see which ones still have users and servers. Test those, and propose what to do with the others | M |
+| 4.4 (done) | Review of the rest | the readers of files of others first: `commonMultimedia`, `commonPictures`, `donkeyImport`; then `giftParser`, `guiEncoding`, `gettext`, `*Pandora`, `*Supernode`, `commonBitzi` | L |
+
+4.2 is not started. What 4.3 found, in December 2026:
+
+| Network | Alive? | State of MLDonkey | Proposal |
+| --- | --- | --- | --- |
+| Direct Connect | yes, about 250 public hubs, most of them NMDC | downloads in both directions with EiskaltDC++. No TLS nor ADC: hubs and clients that require them can't be used | keep, on by default |
+| Gnutella | yes, gtk-gnutella and others | downloads in both directions with gtk-gnutella, after fixing it (nothing worked before) | keep, off by default as now: users can try it for a version before deciding |
+| Gnutella2 | yes, Shareaza | connects and finds files in the real network. No complete download checked | the same as Gnutella |
+| FastTrack | no node or list of nodes found | can't be checked | off by default in 3.3.0, remove it in the next version if nobody asks for it |
+
+Code that nothing uses, to remove: `commonBitzi`, `donkeySupernode` and the `*Pandora` of each
+network, about 2000 lines. And the networks that are not built (`opennap`, `soulseek`, `openFT`,
+`src/networks/server`), about 17000 lines: they stay in the history of git.
+
+Known and not fixed: the core sends its tigertrees without the DIME format, gtk-gnutella
+ignores them (it downloads the file without them).
 
 Phase 5: Windows
 ----------------
@@ -143,7 +159,7 @@ Taken on 2026-12-30:
 2. CSRF: the token is checked by default.
 3. Windows goes to 3.3.1 if it is the last thing missing.
 
-To take, after 4.3: networks without users, keep, turn off by default or remove?
+To take: the proposals of 4.3.
 
 Not in this plan
 ----------------
