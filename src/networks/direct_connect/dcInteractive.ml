@@ -267,7 +267,7 @@ let hub_print s num o =
   let buf = o.conn_buf in
   let sinfo = shorten_string s.server_info 50 in
   let sname = shorten_string s.server_name 50 in
-  let sip = Ip.to_string s.server_ip in
+  let sip = s.server_key in
   let sport = s.server_port in
   let susers = List.length s.server_users in
   let smessages = ((List.length s.server_messages) > s.server_read_messages) in
@@ -890,7 +890,7 @@ msgWindow.location.reload();
       let sendmsg,namelist,first =
         (match s with 
         | Some s ->
-            let ip,port = (Ip.to_string s.server_ip),(string_of_int s.server_port) in
+            let ip,port = s.server_key,(string_of_int s.server_port) in
             command ["dcmsglog";"20";ip;port], s.server_users, Printf.sprintf "%s %s" ip port 
         | None ->
             (match u with 

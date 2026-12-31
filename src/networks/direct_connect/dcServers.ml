@@ -496,8 +496,11 @@ let connect_server s =
           (try
             connection_try s.server_connection_control;
             (*printf_char 's'; *)
+            let ip = Ip.ip_of_addr s.server_addr in
+            if not (Ip.valid ip) then failwith "Bad server address";
+            if !Ip.banned (ip, None) <> None then failwith "Blocked address";
             let sock = TcpBufferedSocket.connect token "directconnect to server" 
-                       (Ip.to_inet_addr (Ip.ip_of_addr s.server_addr)) s.server_port (server_handler s) in
+                       (Ip.to_inet_addr ip) s.server_port (server_handler s) in
               set_server_state s Connecting;
               TcpBufferedSocket.set_read_controler sock download_control; (* CommonGlobals.download_control *)
               TcpBufferedSocket.set_write_controler sock upload_control;
@@ -506,7 +509,7 @@ let connect_server s =
               TcpBufferedSocket.set_rtimeout sock !!server_connection_timeout (*60.*);
               TcpBufferedSocket.set_handler sock (BASIC_EVENT RTIMEOUT) (fun s -> close s Closed_for_timeout);
                     s.server_sock <- Connection sock;
-              s.server_ip <- Ip.ip_of_addr s.server_addr;
+              set_server_ip s ip;
               s.server_connection_time <- current_time ();
                   with e -> 
             disconnect_server s (Closed_for_exception e) )
@@ -619,7 +622,8 @@ let make_hublist_from_xml x =
 
 (* Connect to all autoconnect servers once *)
 let autoconnect_to_servers () =
-  Hashtbl.iter (fun _ s ->
+  (* connecting can change the key of a server *)
+  List.iter (fun s ->
     if s.server_autoconnect then begin                    (* only if server is marked as autoconnect *) 
       if not (List.memq s !connected_servers) then begin  (* and not already connected               *)
         if s.server_sock = NoConnection then begin        (* and not in connection state             *)
@@ -627,7 +631,7 @@ let autoconnect_to_servers () =
         end
       end
     end  
- ) servers_by_ip;
+ ) (Hashtbl.fold (fun _ s list -> s :: list) servers_by_ip [])
 
 module P = GuiTypes
   

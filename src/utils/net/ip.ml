@@ -387,6 +387,11 @@ let ip_of_addr addr =
     AddrIp ip -> ip
   | AddrName name -> from_name name
 
+let known_ip_of_addr addr =
+  match addr with
+    AddrIp ip -> ip
+  | AddrName name -> get_entry_ip (Hashtbl.find ip_cache name)
+
 let async_ip_of_addr addr f ferr =
   match addr with
     AddrIp ip -> f ip

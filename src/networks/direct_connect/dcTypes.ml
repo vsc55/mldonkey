@@ -89,7 +89,8 @@ type server = {
   mutable server_connection_time: float;
   mutable server_name : string;
   mutable server_addr : Ip.addr;
-  mutable server_ip : Ip.t;
+  mutable server_ip : Ip.t;    (* Ip.null until its name is resolved *)
+  mutable server_key : string; (* in servers_by_ip: its IP, or its name until then *)
   mutable server_port : int;
   mutable server_supports : dc_hub_supports option;
   mutable server_hub_state: dc_hub_state;

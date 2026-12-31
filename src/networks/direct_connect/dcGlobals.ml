@@ -914,7 +914,8 @@ let add_info_to_result r user tiger_root directory =
     
 (* add new server/hub by address and port if not exist - return server/hub*)    
 let new_server addr ip port =
-  let ips = Ip.to_string ip in
+  (* without its IP, it is known by its name *)
+  let ips = if Ip.valid ip then Ip.to_string ip else Ip.string_of_addr addr in
   try
     Hashtbl.find servers_by_ip ips 
   with _ ->
@@ -923,6 +924,7 @@ let new_server addr ip port =
           server_name = "<unknown>";
           server_addr = addr;
           server_ip = ip;
+          server_key = ips;
           server_info = "";
           server_supports = None;
           server_connection_time = nan; (* Stands for ``not a number' *)
@@ -949,6 +951,17 @@ let new_server addr ip port =
       Hashtbl.add servers_by_ip ips h;
       h
   
+(* The name of a server was resolved. The old IP stays if there is another server
+   with the new one *)
+let set_server_ip s ip =
+  let key = Ip.to_string ip in
+  s.server_ip <- ip;
+  if key <> s.server_key && not (Hashtbl.mem servers_by_ip key) then begin
+    Hashtbl.remove servers_by_ip s.server_key;
+    s.server_key <- key;
+    Hashtbl.add servers_by_ip key s
+  end
+
 (* Add server to connected servers *)
 let add_connected_server s =
   (*incr nservers;*)
@@ -969,7 +982,7 @@ let remove_connected_server s =
 (* Remove server from known servers list *)
 let server_remove s =
   server_remove (as_server s.server_server);
-  Hashtbl.remove servers_by_ip (Ip.to_string s.server_ip)
+  Hashtbl.remove servers_by_ip s.server_key
   (*decr nknown_servers;*)
   (*servers_list := List2.removeq s !servers_list*)
 
