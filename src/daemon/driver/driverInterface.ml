@@ -240,6 +240,13 @@ let send_event gui ev =
       if user2_allow_file_view file user then
         gui_send gui (P.Console ("Failure: " ^ commit_error_text file user reason ^ "\n"))
 
+  (* GUIs recognize it by the start of the text: don't change it *)
+  | File_warning_event (file, text) ->
+      let user = gui.gui_conn.conn_user.ui_user in
+      if user2_allow_file_view file user then
+        gui_send gui (P.Console (Printf.sprintf "\nWARNING: download %s: %s\n"
+          (file_num_and_name file user) text))
+
   | Root_console_message_event msg ->
       if user2_is_admin gui.gui_conn.conn_user.ui_user then gui_send gui (P.Console msg)
 
@@ -863,16 +870,22 @@ let gui_reader (gui: gui_record) t _ =
                     H.req_url =  u;
                     H.req_proxy = !CommonOptions.http_proxy;
                     H.req_request = H.HEAD;
+                    H.req_max_retry = 10;
                     H.req_user_agent = get_user_agent ();
                 } in
-                H.whead r 
+                H.whead2 r
                   (fun headers ->
                     (* Combine the list of header fields into one string *)
                     let concat_headers = 
                       (List.fold_right (fun (n, c) t -> n ^ ": " ^ c ^ "\n" ^ t) headers "")
                     in
                     ignore (query_networks concat_headers)
-                  );
+                  )
+                  (function
+                    | `Not_supported reason ->
+                        gui_send gui (P.Console (Printf.sprintf "Failure: %s redirects to https: %s\n"
+                          (Url.to_string u) reason))
+                    | _ -> ());
                 lprintf "Parsing HTTP url..."
                 )
               else
@@ -1475,7 +1488,7 @@ let rec update_events list =
               gui.gui_new_events <- event :: gui.gui_new_events
               
           | Console_message_event _ | Root_console_message_event _
-          | File_commit_error_event _ ->
+          | File_commit_error_event _ | File_warning_event _ ->
               Fifo.put console_messages event;
               if Fifo.length console_messages > !!gui_log_size then
                   ignore (Fifo.take console_messages);

@@ -358,14 +358,14 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
 
 #### HTTPS
 
-What happens now, checked with a real core:
+3.3.0 only says that it can't use it, checked by the end-to-end test `https`:
 
-- The trackers with `https` are disabled, and nothing tells the user. A torrent that only has trackers of these
-  depends on DHT, and a private torrent doesn't use DHT.
-- An `https` address with a port gets a request without encryption. Without a port, it fails and says nothing.
-
-Before TLS, two small changes are proposed: a warning when all the trackers of a torrent are `https`, and a clear
-error for the `https` addresses, with nothing sent to them. They are not written yet.
+- The trackers with `https` are disabled. A torrent that only has trackers of these depends on DHT, and a private
+  torrent doesn't use DHT: adding it gives a warning, in the answer, in the log and in the console of the GUIs of
+  the users that can see it.
+- An `https` address is refused with the reason, also after a redirection, and nothing is sent to it. Only a proxy
+  (`http_proxy_server`) gets them, and it can use TLS by itself. The download of an `http` address (command
+  `http`) that redirects to `https` stays paused, and only the log says why.
 
 With TLS, the proposed order is the trackers first, then the downloads and `web_infos`, and the web interface.
 

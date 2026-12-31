@@ -61,12 +61,17 @@ type content_handler =
 
 val basic_request : request
 
-(** either HTTP error code or low-level network error or DNS *)
-type error = [ `HTTP of int | `RST of BasicSocket.close_reason | `DNS | `Block of Ip.t ]
+(** either HTTP error code or low-level network error or DNS, or a redirection
+    to an address that is not supported *)
+type error = [ `Not_supported of string | `HTTP of int | `RST of BasicSocket.close_reason | `DNS | `Block of Ip.t ]
 val show_error : error -> string
 
+(** [not_supported proxy url]: why this address can't be used, or None. The
+    requests raise Failure with this text *)
+val not_supported : (string * int * (string * string) option) option -> string -> string option
+
 val get_page : request -> content_handler -> (unit -> unit) -> (error -> unit) -> unit
-val wget : request -> (string -> unit) -> unit
+val wget : ?ferr:(error -> unit) -> request -> (string -> unit) -> unit
 val whead : request -> ( (string * string) list -> unit) -> unit
 val whead2 : request -> ( (string * string) list -> unit) -> (error -> unit) -> unit
 

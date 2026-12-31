@@ -764,6 +764,16 @@ let op_ft_info ft =
 
 
 
+(** also tells it to the interfaces and to the log
+  @return what to add to the answer of a command *)
+let warn_trackers file =
+  match trackers_warning file with
+  | None -> ""
+  | Some text ->
+      lprintf_file_nl (as_file file) "WARNING: %s" text;
+      CommonEvent.add_event (File_warning_event (as_file file, text));
+      "WARNING: " ^ text
+
 let load_torrent_string s user group =
   if !verbose then lprintf_nl "load_torrent_string";
   let file_id, torrent = BTTorrent.decode_torrent s in
@@ -784,7 +794,7 @@ let load_torrent_string s user group =
   let file = new_download file_id torrent torrent_diskname user group in
   BTClients.talk_to_tracker file true;
   CommonInteractive.start_download (file_find (file_num file));
-  file
+  file, warn_trackers file
 
 let load_torrent_file filename user group =
   if !verbose then
@@ -795,7 +805,7 @@ let load_torrent_file filename user group =
   if Sys.file_exists filename
       && (Filename.dirname filename) = downloads_directory then
     Sys.remove filename;
-  ignore (load_torrent_string s user group)
+  snd (load_torrent_string s user group)
 
 (*
 let parse_tracker_reply file t filename =
@@ -931,7 +941,7 @@ let scan_new_torrents_directory () =
           CommonUserDb.user2_user_find file_owner
         with Not_found -> CommonUserDb.admin_user ()
       in
-      load_torrent_file file user user.user_default_group;
+      ignore (load_torrent_file file user user.user_default_group);
       (try Sys.remove file with _ -> ())
     with 
     | e ->
@@ -948,10 +958,14 @@ let retry_all_ft () =
 
 let load_torrent_from_web r user group ft =
   let module H = Http_client in
-  H.wget r (fun filename ->
+  let cancel () = file_cancel (as_ft ft) (CommonUserDb.admin_user ()) in
+  let ferr = function
+    | `Not_supported _ -> if ft_state ft = FileDownloading then cancel ()
+    | _ -> () in
+  H.wget ~ferr r (fun filename ->
       if ft_state ft = FileDownloading then begin
-          load_torrent_file filename user group;
-          file_cancel (as_ft ft) (CommonUserDb.admin_user ())
+          ignore (load_torrent_file filename user group);
+          cancel ()
         end)
 
 let valid_torrent_extension url =
@@ -1002,7 +1016,9 @@ let op_network_parse_url url user group =
                 }  in
                 let file = new_download ~metadata:true btih torrent "" user group in
                 BTClients.talk_to_tracker file true;
-                magnet#name, true; 
+                (match warn_trackers file with
+                 | "" -> magnet#name
+                 | text -> magnet#name ^ "\n" ^ text), true
               )
           | `Exn _ ->
   (
@@ -1014,6 +1030,10 @@ let op_network_parse_url url user group =
       then (
         let u = Url.of_string real_url in
         let module H = Http_client in
+        (* before there is a download: it would stay there *)
+        match H.not_supported !CommonOptions.http_proxy real_url with
+        | Some reason -> reason, false
+        | None ->
         let r = {
             H.basic_request with
             H.req_url = u;
@@ -1055,8 +1075,7 @@ let op_network_parse_url url user group =
           if not (CommonUserDb.user2_is_admin user) then
             failwith "You are not allowed to load torrents from local files";
           try
-            load_torrent_file url user group;
-            "", true
+            load_torrent_file url user group, true
           with
             Torrent_already_exists _ -> "A torrent with this name is already in the download queue", false
         with e ->
@@ -1351,8 +1370,9 @@ let commands =
       if CommonUserDb.user2_is_admin o.conn_user.ui_user
         && Sys.file_exists url then
         begin
-          load_torrent_file url o.conn_user.ui_user o.conn_user.ui_user.user_default_group;
-          Printf.bprintf buf "loaded file %s\n" url
+          let warning = load_torrent_file url o.conn_user.ui_user o.conn_user.ui_user.user_default_group in
+          Printf.bprintf buf "loaded file %s\n" url;
+          if warning <> "" then Printf.bprintf buf "%s\n" warning
         end
       else
         begin
@@ -1375,9 +1395,9 @@ let commands =
     ), _s ":\t\t\t\tstops all bittorrent downloads, use this if you want to make sure that the stop signal actually\n\t\t\t\t\tgets to the tracker when shutting mlnet down, but you have to wait till the stops get to the\n\t\t\t\t\ttracker and not wait too long, so mldonkey reconnects to the tracker :)";
 
     "tracker", "Network/Bittorrent", Arg_multiple (fun args o ->
+        let urls = ref [] in
         try
           let num = ref "" in
-          let urls = ref [] in
           (match args with
           | nums :: [] -> raise Not_found
           | nums :: rest -> num := nums; urls := rest
@@ -1403,11 +1423,15 @@ let commands =
         with
         | Exit -> 
             let buf = o.conn_buf in
+            let answer =
+              if List.for_all (fun url -> can_handle_tracker (make_tracker_url url)) !urls
+              then "tracker added"
+              else "tracker added, but only http and udp trackers are used" in
             if o.conn_output = HTML then
               html_mods_table_one_row buf "serversTable" "servers" [
-                ("", "srh", "tracker added"); ]
+                ("", "srh", answer); ]
             else
-              Printf.bprintf buf "tracker added";
+              Printf.bprintf buf "%s" answer;
             _s ""
         | _ ->
             if !verbose then
@@ -1439,7 +1463,7 @@ let op_gui_message s user =
       let text = String.sub s 2 (String.length s - 2) in
       if !verbose then lprintf_nl "received torrent from gui...";
       (try
-        let file = load_torrent_string text user user.user_default_group in
+        let file, _ = load_torrent_string text user user.user_default_group in
         raise (Torrent_started file.file_name)
       with e -> (match e with
         | Torrent_already_exists s -> lprintf_nl "Loading torrent from GUI: torrent %s is already in download queue" s
