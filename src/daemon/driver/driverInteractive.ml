@@ -1221,7 +1221,6 @@ let old_print_search buf o results =
       ( "1", "1", "srh ar", "Size", "Size" ) ;
       ( "1", "1", "srh ar", "Availability", "A" ) ;
       ( "1", "1", "srh ar", "Complete Sources", "C" ) ;
-      ( "1", "0", "srh", "Hash (click for lookup)", "Hash check" ) ;
       ( "1", "1", "srh ar", "Length", "Len" ) ;
       ( "1", "1", "srh ar", "Codec", "Code" ) ;
       ( "1", "1", "srh ar", "Bitrate", "Rate" ) ;
@@ -1335,14 +1334,6 @@ let old_print_search buf o results =
                   if !!html_mods then Printf.bprintf buf "\\</a\\>\\</td\\>"
                   else Printf.bprintf buf "\\</a href\\>";
                 end;
-              let hash = ref (string_of_uids r.result_uids) in
-              let real_hash =
-                if String.contains !hash ':' then
-                  String.sub !hash ((String.rindex !hash ':')+1)
-                  ((String.length !hash) - (String.rindex !hash ':') - 1)
-                else
-                  !hash
-              in
               let clength = ref "" in
               let ccodec = ref "" in
               let cmediacodec = ref "" in
@@ -1352,8 +1343,6 @@ let old_print_search buf o results =
               let cformat = ref "" in
               List.iter (fun t ->
                   (match t.tag_name with
-                    | Field_KNOWN "urn"
-                    | Field_KNOWN "FTH"  -> hash := get_tag_value t
                     | Field_Availability -> cavail := get_tag_value t
                     | Field_Completesources -> csource := get_tag_value t
                     | Field_Length -> clength := get_tag_value t
@@ -1367,14 +1356,12 @@ let old_print_search buf o results =
                 Printf.bprintf buf "\\<td class=\\\"sr ar\\\"\\>%s\\</td\\>
                         \\<td class=\\\"sr ar\\\"\\>%s\\</td\\>
                         \\<td class=\\\"sr ar\\\"\\>%s\\</td\\>
-                        \\<td class=\\\"sr\\\"\\>\\<a href=\\\"http://www.filedonkey.com/url/%s\\\"\\>FD\\</a\\>\\</td\\>
                         \\<td class=\\\"sr ar\\\"\\>%s\\</td\\>
                         \\<td class=\\\"sr ar\\\"\\>%s\\</td\\>
                         \\<td class=\\\"sr ar\\\"\\>%s\\</td\\>"
                   (size_of_int64 r.result_size)
                   !cavail
                   !csource
-                  real_hash
                   !clength
                   (if !ccodec = "" then
                      begin
@@ -2546,10 +2533,8 @@ let print_upstats o list server =
                         Printf.sprintf "\\<a href=\\\"%s\\\"\\>%s\\</a\\>"
                           ed2k (shorten (Filename.basename impl.impl_shared_codedname) !!max_name_len)));
           ("", "sr", (if impl.impl_shared_id = Md4.null then "" else
-                        Printf.sprintf "\\<a href=\\\"http://tothbenedek.hu/ed2kstats/ed2k?hash=%s\\\"\\>%s\\</a\\>
-\\<a href=\\\"http://ed2k.titanesel.ws/ed2k.php?hash=%s\\\"\\>%s\\</a\\>"
-                      (Md4.to_string impl.impl_shared_id) "T1"
-                      (Md4.to_string impl.impl_shared_id) "T2"));
+                        Printf.sprintf "\\<a href=\\\"http://ed2k.titanesel.ws/ed2k.php?hash=%s\\\"\\>T2\\</a\\>"
+                      (Md4.to_string impl.impl_shared_id)));
           ("", "sr ar", Printf.sprintf "%d" published);
           ("", "sr", shared_state (as_shared impl) o);
         ];

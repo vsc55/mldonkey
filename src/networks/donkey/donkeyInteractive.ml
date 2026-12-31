@@ -1331,13 +1331,6 @@ let _ =
       Printf.bprintf buf "\\</tr\\>\\<tr class=\\\"dl-%d\\\"\\>" (html_mods_cntr ())
      in
 
-      tr ();
-      html_mods_td buf [
-        ("Fake check links", "sr br", "Fakecheck");
-        ("", "sr", Printf.sprintf "\\<a target=\\\"_blank\\\" href=\\\"http://www.filedonkey.com/url/%s\\\"\\>[FileDonkey]\\</a\\>"
-            (Md4.to_string file.file_md4)
-        ) ];
-
       let cntr = ref 0 in
       List.iter (fun (ip, n, r, c) -> 
         incr cntr;
@@ -1354,9 +1347,8 @@ let _ =
       html_mods_td buf [
         ("File History Links", "sr br", "File History");
         ("","sr", Printf.sprintf
-"\\<a target=\\\"_blank\\\" href=\\\"http://tothbenedek.hu/ed2kstats/ed2k?hash=%s\\\"\\>Toth File History\\</a\\>
-\\<a target=\\\"_blank\\\" href=\\\"http://ed2k.titanesel.ws/ed2k.php?hash=%s\\\"\\>Titanesel File History\\</a\\>"
-            (Md4.to_string file.file_md4) (Md4.to_string file.file_md4)
+"\\<a target=\\\"_blank\\\" href=\\\"http://ed2k.titanesel.ws/ed2k.php?hash=%s\\\"\\>Titanesel File History\\</a\\>"
+            (Md4.to_string file.file_md4)
         )
        ];
       tr ();

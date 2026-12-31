@@ -27,7 +27,7 @@ Security
 
 Interfaces
 
-* web interface: the links to Bitzi were removed, the site doesn't exist anymore
+* web interface: the links to Bitzi, FileDonkey, eMugle and the file history of Toth were removed, these sites don't exist anymore
 * the names of users and groups don't depend on upper and lower case: `Ana` and `ana` are the same one, also to log in. If you already have both, they continue, and need the exact name
 * only admins can change the groups, the default group and the commit directory of a user (`usergroupdel`, `userdgroup`, `usercommit`). Until now users could change their own ones. They can still change their mail and password, and the group of each one of their downloads
 * GUI protocol 44: a GUI can show and manage users and groups, also rename them, with a result for each request. These changes are saved at once
