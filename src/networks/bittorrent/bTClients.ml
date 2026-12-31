@@ -1556,9 +1556,14 @@ and client_to_client c sock msg =
 The connection is not immediately initiated. It will
 be put in a fifo and dequeued according to
 !!max_connections_per_second. (@see commonGlobals.ml)
+Transmission only takes one new connection at a time from each address, and
+closes the others: with two torrents in common we lost the client of one of them
+until the next answer of the tracker. When a connection is closed before the
+handshake we try once more, some seconds later.
+@param again Can it be tried again?
 @param c The client we must connect
 *)
-let connect_client c =
+let rec connect_client ?(again=true) c =
   if can_open_connection connection_manager &&
     (let (ip,port) = c.client_host in
      match !Ip.banned (ip, c.client_country_code) with
@@ -1587,6 +1592,8 @@ let connect_client c =
               if !verbose_msg_clients then
                 lprintf_nl "connecting %s:%d" (Ip.to_string ip) port;
               connection_try c.client_connection_control;
+              let started = last_time () in
+              let answered = ref false in
                 begin
                   let sock = connect token "bittorrent download"
                       (Ip.to_inet_addr ip) port
@@ -1606,7 +1613,12 @@ let connect_client c =
                             begin
                               match c.client_sock with
                               | Connection s when s == sock ->
-                                  disconnect_client c r
+                                  disconnect_client c r;
+                                  (match r with
+                                  | Closed_by_peer | Closed_for_error _ | Closed_for_exception _
+                                    when again && not !answered && last_time () - started <= 5 ->
+                                      add_timer 5. (fun _ -> connect_again c.client_file ip port)
+                                  | _ -> ())
                               | _ -> ()
                             end;
                         | _ -> ()
@@ -1634,7 +1646,10 @@ let connect_client c =
                     be parsed
                   *)
                   set_bt_sock sock !verbose_msg_clients
-                    (BTHeader (client_parse_header !counter (ref ((Some c), c.client_country_code)) true))
+                    (BTHeader (fun gconn sock header ->
+                         answered := true;
+                         client_parse_header !counter (ref ((Some c), c.client_country_code)) true
+                           gconn sock header))
                 end
             with exn ->
                 lprintf_nl ~exn "connecting to client";
@@ -1646,6 +1661,15 @@ let connect_client c =
       in
       c.client_sock <- ConnectionWaiting token
   | _ -> ()
+
+(** The client was forgotten when its connection was closed *)
+and connect_again file ip port =
+  if file_state file = FileDownloading then begin
+      maybe_new_client file Sha1.null ip port;
+      match (try Some (Hashtbl.find file.file_clients (ip, port)) with Not_found -> None) with
+      | Some c -> connect_client ~again:false c
+      | None -> ()
+    end
 
 
 (** The Listen function (very much like in C : TCP Socket Server).

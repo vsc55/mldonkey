@@ -1,5 +1,5 @@
 """BitTorrent: the start of a connection, and uploads to clients that read slowly"""
-import glob, hashlib, os, re, socket, struct, sys, threading, time
+import glob, hashlib, http.server, os, re, socket, struct, sys, threading, time
 from core import *
 
 one_host()
@@ -10,9 +10,9 @@ with open(core.path('incoming/files/slow.bin'), 'wb') as f:
     f.write(data)
 core.start()
 core.admin('compute_torrent incoming/files/slow.bin')
-torrent = until(lambda: glob.glob(core.path('torrents/seeded/*slow*.torrent')), 20)
-check('the torrent is there', bool(torrent), core.log()[-300:])
-with open(torrent[0], 'rb') as f:
+seeded = until(lambda: glob.glob(core.path('torrents/seeded/*slow*.torrent')), 20)
+check('the torrent is there', bool(seeded), core.log()[-300:])
+with open(seeded[0], 'rb') as f:
     info = bdecode(f.read())[0][b'info']
 info_hash, piece_size = hashlib.sha1(bencode(info)).digest(), info[b'piece length']
 
@@ -45,6 +45,36 @@ for first in 0, 0x13, 0xff:
 for parts in [HANDSHAKE], [HANDSHAKE[:1], HANDSHAKE[1:]], [HANDSHAKE[:30], HANDSHAKE[30:48], HANDSHAKE[48:]]:
     answer = start(*parts)
     check('a handshake in %d parts is answered' % len(parts), answer[:20] == HANDSHAKE[:20], answer)
+
+# clients that close a connection of the core at once, the first time or always
+TRACKER, FIRST, ALWAYS = 7100, 7101, 7102
+connections = {FIRST: [], ALWAYS: []}
+def listen(port):
+    server = socket.create_server((IP, port))
+    while True:
+        sock = server.accept()[0]
+        connections[port].append(time.monotonic())
+        if port == FIRST and len(connections[port]) > 1:
+            open_connections.append(sock)
+        else:
+            sock.close()
+open_connections = []
+class Tracker(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+    def do_GET(self):
+        answer = bencode({'interval': 600, 'peers': compact_peers([(IP, FIRST), (IP, ALWAYS)])})
+        self.send_response(200)
+        self.send_header('Content-Length', str(len(answer)))
+        self.end_headers()
+        self.wfile.write(answer)
+for port in FIRST, ALWAYS:
+    threading.Thread(target=listen, args=(port,), daemon=True).start()
+threading.Thread(target=http.server.ThreadingHTTPServer((IP, TRACKER), Tracker).serve_forever,
+                 daemon=True).start()
+core.admin('startbt ' + torrent(core.path('again.torrent'), 'again.bin',
+                                'http://%s:%d/announce' % (IP, TRACKER)))
+check('it connects to the clients of the tracker', until(lambda: all(connections.values()), 20), connections)
 
 results = {}
 def download(name, wait):
@@ -92,5 +122,10 @@ for name in results:
     check('%s client: everything arrives' % name, results[name][0] == 'ok', results)
 check('the slow ones do not stop the fast one', results['fast'][2] < results['slow'][1], results)
 check('no buffer overflow', 'OVERFLOW' not in core.log(), re.findall('.*OVERFLOW.*', core.log())[:3])
+def after(port):
+    return [round(t - connections[port][0]) for t in connections[port][1:]]
+check('closed the first time: it tries again some seconds later', len(after(FIRST)) == 1
+      and 4 <= after(FIRST)[0] <= 8, after(FIRST))
+check('and only once', len(after(ALWAYS)) == 1, after(ALWAYS))
 core.stop()
 finish()
