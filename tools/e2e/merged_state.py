@@ -22,7 +22,7 @@ with open(core.path('temp/' + A), 'wb') as f:
 
 def chunks():
     """of each download: missing, partial, not verified, verified"""
-    return {re.search(r'\((\w+\.bin)\)', text).group(1): [int(n) for n in numbers]
+    return {re.search(r'\w+\.bin', text).group(): [int(n) for n in numbers]
             for text in (core.admin('vd %d' % n) for n in (1, 2))
             for numbers in re.findall(r'Chunks: \d+ = (\d+) \+ (\d+) \+ (\d+) \+ (\d+)', text)}
 
