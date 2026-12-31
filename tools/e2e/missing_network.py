@@ -18,7 +18,7 @@ def friend(network, name):
             'client_md4 = "%s" }' % (network, name, C))
 
 def server(network, ip, **fields):
-    return ('{ server_network = %s server_addr = ("%s", 4661) server_name = "%s" %s }'
+    return ('{ server_network = %s server_addr = ("%s", 4661) server_name = "name-%s" %s }'
             % (network, ip, ip, ' '.join('%s = "%s"' % f for f in fields.items())))
 
 core = Core('old', enable_fasttrack='true', enable_openft='true', enable_opennap='true', files={
@@ -48,7 +48,7 @@ def saved():
         check('swarmer %s... is saved once' % name[:4], swarmers.count('temp/' + name) == 1, swarmers)
     check('swarmers with their bitmaps', swarmers.count('0101') >= 2, swarmers)
     servers = ''.join(open(core.path('servers.ini')))
-    check('servers are saved once', [servers.count('("198.51.100.1%d"' % n) for n in (1, 2, 3)] == [1, 1, 1]
+    check('servers are saved once', [servers.count('"198.51.100.1%d"' % n) for n in (1, 2, 3)] == [1, 1, 1]
           and servers.count('server_network = OldNetwork') == 2 and 'server_other = text' in servers, servers)
     check('friends are saved', 'oldfriend' in friends and 'goodfriend' in friends, friends)
 
