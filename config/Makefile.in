@@ -324,7 +324,6 @@ DONKEY_SRCS += \
   $(SRC_DONKEY)/donkeyProtoCom.ml  \
   \
   $(SRC_DONKEY)/donkeyComplexOptions.ml \
-  $(SRC_DONKEY)/donkeySupernode.ml \
   $(SRC_DONKEY)/donkeyShare.ml \
   $(SRC_DONKEY)/donkeyReliability.ml \
   $(SRC_DONKEY)/donkeyThieves.ml \
