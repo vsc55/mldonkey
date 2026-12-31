@@ -363,6 +363,13 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
 - The trackers of a download in a new version of the GUI protocol: the address of each one, if it is used, and why
   not. Today only the command `vd` shows them. The format is not decided: to agree with Sancho and to approve
   before it is written.
+- The GUIs get the `enable_*` options of networks that are not built (messages 1 and 36), and setting them does
+  nothing. Don't send them, as the web interface does. The format doesn't change. `enable_overnet` and
+  `enable_kademlia` stay if eDonkey is built, and `enable_servers` always. A GUI can already know which networks
+  there are: the core sends a message 20 for each one.
+- The mark of the options that need a restart (`option_restart`), in version 45 of the GUI protocol or a later one:
+  only the web interface shows it. The format is not decided: to agree with Sancho and to approve before it is
+  written. The mark is put by hand, so check first that no option lacks it.
 - HTTPS: in the trackers of BitTorrent, in the downloads of FileTP and in `web_infos`, and in the web
   interface. The same TLS library would be for all of them: see below.
 - SHA-256 of the shared files, computed once and saved: see below.
