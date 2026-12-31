@@ -4,7 +4,7 @@ at https://github.com/ygrek/mldonkey/issues
 Changelog
 =========
 
-3.2.2 - unreleased
+3.2.2 - 2026/12/31
 ------------------
 
 This release fixes security issues, some of them remotely exploitable: everybody should update.
