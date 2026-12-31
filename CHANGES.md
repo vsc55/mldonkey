@@ -48,6 +48,7 @@ Core
 * UPnP and NAT-PMP: close the ports of the router when the core ends (`clear_upnp_port_at_exit`), it only did it if some network needed more time to stop
 * BitTorrent: give the torrent to the clients that have a magnet link (not the private ones), and keep the trackers of the link when the torrent arrives
 * eDonkey: SecureUserIdent works again with eMule. The cores built since the copy of Crypto++ was removed (August 2024) signed the bytes in another order, so they only understood each other
+* eDonkey: when a shared file changes, its old contents are not shared anymore. They stayed in the list next to the new ones until the core was started again, and other clients could get wrong data. The change is seen in the next look at the shared directories (`share_scan_interval`, or `reshare`)
 * eDonkey: two clients with the same MD4: the one that proves its identity stays (SecureUserIdent), instead of the first one. So a client that connects again from another address is not refused because of its old connection
 * the first start of a new installation uses the default options: until it was started again, it had no speed limits and accepted only one incoming eDonkey connection at a time. Neither it needs `allowed_ips` in a `downloads.ini` made by hand
 * a video or audio file made on purpose could stop the core: it reads the headers of the files that are shared or downloaded, and now there are limits
