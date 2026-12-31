@@ -129,7 +129,7 @@ nothing, not that nobody uses it.
 | BitTorrent | active | maintained, only the version 1 | on by default | downloads in both directions with libtorrent and Transmission | keep | 3.3.0 | high | main network | `num` |
 | Direct Connect | active: about 250 public hubs, 226 of the 259 in dchublist.org are NMDC | NMDC without TLS, no ADC | on by default | downloads in both directions with EiskaltDC++ | keep | 3.3.0 | medium | works with most of the hubs, see its limits below | none |
 | FileTP: HTTP, FTP, SSH | does not apply | maintained | on by default | HTTP checked; FTP and SSH not checked | keep | 3.3.0 | medium | used by itself and as mirrors of other downloads | `ssh` program for SSH |
-| FileTP: HTTPS | does not apply | **never existed**: the core has no TLS | does not apply | an `https://` address is refused | nothing to keep; roadmap | none | medium | most of the sites need it today | a TLS library |
+| FileTP: HTTPS | does not apply | **never existed**: the core has no TLS | does not apply | an `https://` address gives an error, and leaves a download without sources | nothing to keep; roadmap | none | medium | most of the sites need it today | a TLS library |
 | Gnutella | active, smaller than before | downloads in both directions since 3.3.0 | off by default, `--enable-gnutella` | checked with gtk-gnutella | keep, off | 3.3.0 | low | works, but only from this version | shares its sources with Gnutella2 and FastTrack |
 | Gnutella2 | active (Shareaza) | connects and searches in the real network | off by default, `--enable-gnutella2` | no complete download checked | keep, off | 3.3.0 | low | evaluate it apart from Gnutella | sources of Gnutella (`.mlt`) |
 | FastTrack | defunct, no node found | obsolete | **off by default since 3.3.0**, `--enable-fasttrack` | only its unit tests can be run | off now, remove later | removed in the next version | low | nothing to connect to | sources of Gnutella (`.mlt`) |
@@ -205,7 +205,8 @@ What was there before is in a tag. It is local, it has not been published:
 | --- | --- | --- | --- |
 | `pre-3.3.0-protocol-cleanup` | `7a51f65c1efa0cad1e57f814289a6f122e650cd1` | 2026-12-31 | last commit with the sources of all the networks |
 
-Each removal is one commit, so `git revert` brings back only that one.
+Each removal is one commit, so `git revert` brings back only that one. Checked for all of them from
+the final state: no conflicts, it builds and the unit tests pass.
 
 Found on the way, and not fixed:
 
@@ -214,6 +215,9 @@ Found on the way, and not fixed:
 - The links to Bitzi in the web interface go to a site that doesn't work.
 - The servers of a network that is not built are lost from `servers.ini`, with a message in the log.
 - `mldonkeytop` doesn't link with UPnP.
+- `make mlnet.static` doesn't link on Linux with glibc: `charsetstubs.c` defines `setlocale` again, and
+  with libmagic `-llzma` is missing. It was the same before the clean-up.
+- An address with a protocol that FileTP doesn't know leaves a download without sources.
 - The end-to-end test `magnet` can fail when the computer is very busy.
 
 Later
