@@ -775,8 +775,14 @@ let gui_reader (gui: gui_record) t _ =
               let n = network_find_by_num num in
               if network_is_enabled n <> bool then
                 (try
-                    if bool then network_enable n else network_disable n;
-                  with e ->
+                    if bool then begin
+                        network_check_ports n;
+                        network_enable n
+                      end
+                    else network_disable n;
+                  with
+                  | Port_refused text -> failed gui ~num P.Refused_option_value text
+                  | e ->
                       lprintf "Exception %s in network enable/disable\n" 
                         (Printexc2.to_string e);
                 );

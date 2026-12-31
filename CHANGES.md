@@ -33,6 +33,8 @@ Interfaces
 * GUI protocol 44: a GUI can show and manage users and groups, also rename them, with a result for each request. These changes are saved at once
 * the options of Overnet and Kademlia (the port, the use in the extended searches, if they accept new peers, and the protocol versions of Overnet) can be seen and changed in the GUIs, the web interface and the console: `ED2K-Overnet-port`, `ED2K-Kademlia-port`... Until now they were only in `donkey.ini`
 * a port of this host can't be changed while the core runs for one that is in use, by another program or by another option of the core, or that is not a valid port: the option keeps its value, and the GUIs, the web interface and the console get the reason. Until now it was accepted, and the core didn't start the next time. A wrong number was changed for a random port without saying it
+* a network with a port in use is not turned on while the core runs, and the GUIs, the web interface, the console and the log say which port it is. Until now that ended the core, or left the network half on
+* if a port is in use when the core starts, it doesn't start, and the log says which port and which option. It checks all of them before it opens any, also the UDP ones: with one of these in use, it started without a part of the network
 
 Build
 

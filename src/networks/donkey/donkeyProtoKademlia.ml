@@ -530,6 +530,6 @@ module P = struct
 module Kademlia = Make(P)
 
 let () =
-  CommonNetwork.network_register_port DonkeyGlobals.network P.overnet_port
-    ~active:(fun () -> !!enable_kademlia) [UDP, 0]
+  CommonNetwork.network_register_port DonkeyGlobals.network
+    ~switches:[enable_donkey; enable_kademlia] P.overnet_port [UDP, 0]
 

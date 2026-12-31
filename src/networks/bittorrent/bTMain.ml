@@ -158,9 +158,9 @@ let _ =
   *)
   network.op_network_enable <- enable;
   network.network_config_file <- [bittorrent_ini];
-  network_register_port network client_port [TCP, 0];
-  network_register_port network BTTracker.tracker_port [TCP, 0];
-  network_register_port network dht_port [UDP, 0];
+  network_register_port network ~switches:[enable_bittorrent] client_port [TCP, 0];
+  network_register_port network ~switches:[enable_bittorrent] BTTracker.tracker_port [TCP, 0];
+  network_register_port network ~switches:[enable_bittorrent] dht_port [UDP, 0];
   check_client_uid ();
   network.op_network_info <- (fun n ->
       {

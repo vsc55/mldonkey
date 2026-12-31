@@ -512,9 +512,6 @@ module Overnet = struct
       enable enabler;
       if !!enable_overnet && !tcp_sock = None then begin
       try
-        (* TcpServerSocket ends the core if it can't have the port: only when it starts *)
-        if !CommonOptions.start_running_plugins
-          && port_in_use TCP !!client_bind_addr !!overnet_port then failwith "port in use";
         let sock = TcpServerSocket.create
             "overnet client server"
             (Ip.to_inet_addr !!client_bind_addr)
@@ -544,5 +541,6 @@ module Overnet = struct
     let _ =
       option_hook enable_overnet (fun _ ->
           if !CommonOptions.start_running_plugins then
-            if !!enable_overnet then enable () else disable ())
+            if not !!enable_overnet then disable ()
+            else if !!enable_donkey then enable ())
 end

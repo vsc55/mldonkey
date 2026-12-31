@@ -1,4 +1,4 @@
-"""An option that is a port of this host doesn't get one that is in use."""
+"""The ports that are in use: when an option changes, a network is turned on, or the core starts."""
 from core import *
 
 one_host()
@@ -8,6 +8,8 @@ FREE = 7100
 
 def occupy(port, kind=socket.SOCK_STREAM, address=''):
     s = socket.socket(socket.AF_INET, kind)
+    if kind == socket.SOCK_STREAM:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # after a core that ended
     s.bind((address, port))
     if kind == socket.SOCK_STREAM:
         s.listen(5)
@@ -104,13 +106,84 @@ check('web: a value that is not a number', 'the value is not a valid port' in pa
 
 core.admin('set enable_directconnect false')
 accepted('BT-tracker_port', 6016, 'the port of a network that is off')
-core.admin('set enable_overnet false')
-others.append(occupy(6011))
-core.admin('set enable_overnet true')
-check('Overnet turned on with its TCP port in use: the core continues', core.process.poll() is None
-      and until(lambda: 'Could not assign TCP port 6011' in core.log(), 5), core.log()[-800:])
-others.pop().close()
+core.admin('set BT-tracker_port 6014')
+
+def listening(port, kind='tcp'):
+    with open('/proc/net/' + kind) as f:
+        return any(line.split()[1].endswith(':%04X' % port) for line in f.readlines()[1:])
+
+# turn on a network with a port in use
+SWITCHES = {'enable_overnet': [('ED2K-Overnet-port', 6011, 'TCP'), ('ED2K-Overnet-port', 6011, 'UDP')],
+            'enable_kademlia': [('ED2K-Kademlia-port', USED_TCP, 'UDP')],
+            'enable_directconnect': [('DC-client_port', 6016, 'TCP'), ('DC-client_port', 6016, 'UDP')],
+            'enable_bittorrent': [('BT-client_port', USED_UDP, 'TCP'), ('BT-tracker_port', 6014, 'TCP'),
+                                  ('BT-dht_port', FREE, 'UDP')],
+            'enable_donkey': [('ED2K-port', 6000, 'TCP'), ('ED2K-port', 6004, 'UDP'), ('ED2K-Overnet-port', 6011, 'TCP')]}
+gui = core.gui('admin', 44)
+for switch, ports in SWITCHES.items():
+    core.admin('set %s false' % switch)
+    for option, port, kind in ports:
+        until(lambda: not listening(port, kind.lower()), 5, .1)
+        other = occupy(port, socket.SOCK_STREAM if kind == 'TCP' else socket.SOCK_DGRAM)
+        why = "Can't set %s: the %s port %d of %s is already in use" % (switch, kind, port, option)
+        text = answer(switch, 'true')
+        check('%s with %s %s in use: refused' % (switch, option, kind), text == why and value(switch) == 'false',
+              (text, value(switch)))
+        gui.read()
+        messages = gui.send(gui_message(28, string(switch), string('true')))
+        check('%s: the GUI too' % switch, refusals(messages) == [(28, 3, -1, switch, why)], refusals(messages))
+        check('%s: in the log' % switch, core.log().count(why) == 2, core.log()[-500:])
+        other.close()
+    accepted(switch, 'true', 'with its ports free')
+    for option, port, kind in ports:
+        check('%s: the %s port %d is open' % (switch, kind, port),
+              until(lambda: listening(port, kind.lower()), 5, .1))
+# with the commands to turn on a network
+number = re.search(r'(\d+)\s*[^\n]*Direct Connect', core.admin('networks'))
+number = int(number.group(1)) if number else -1
+core.admin('disable %d' % number)
+other = occupy(6016)
+why = "Can't set enable_directconnect: the TCP port 6016 of DC-client_port is already in use"
+text = core.admin('enable %d' % number)
+check('the command enable', why in text and 'network enabled' not in text and value('enable_directconnect') == 'false', text)
+gui.read()
+messages = gui.send(gui_message(40, int32(number), b'\1'))
+check('GUI: message 40', refusals(messages) == [(40, 3, number, '', why)] and [d for op, d in messages if op == 20], messages)
+other.close()
+text = core.admin('enable %d' % number)
+check('the command enable, with the port free', 'network enabled' in text and value('enable_directconnect') == 'true', text)
+core.admin('set enable_directconnect false', 'set BT-tracker_port 6016')
+text = answer('enable_directconnect', 'true')
+check('the port of another option', text == "Can't set enable_directconnect: the TCP port 6016 of DC-client_port "
+      "is already used by the option BT-tracker_port", text)
+gui.sock.close()
 core.stop()
+
+print('--- the core starts with a port in use')
+def start_fails(what, *texts):
+    process = subprocess.run([EXE], env=dict(os.environ, MLDONKEY_DIR=core.dir), cwd=core.dir, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, timeout=30)
+    with open(core.path('mlnet.log'), errors='replace') as f:
+        log = f.read()
+    check('%s: it does not start' % what, process.returncode == 69, (process.returncode, process.stdout[-500:]))
+    for text in texts:
+        check('%s: the log says %s' % (what, text), "Can't start: " + text in log, log[-800:])
+    check('%s: a new log line only for it' % what, log.count("Can't start") == len(texts), log[-800:])
+    open(core.path('mlnet.log'), 'w').close()
+
+with open(core.path('downloads.ini')) as f:
+    options = f.read()
+if 'log_file = "mlnet.log"' not in options:
+    options = re.sub(r'\n log_file = [^\n]*', '', options) + '\n log_file = "mlnet.log"\n'
+    with open(core.path('downloads.ini'), 'w') as f:
+        f.write(options)
+web = occupy(4080)
+start_fails('the port of the web interface', 'the TCP port 4080 of http_port is already in use')
+udp = occupy(6004, socket.SOCK_DGRAM)
+start_fails('two ports', 'the TCP port 4080 of http_port is already in use',
+            'the UDP port 6004 of ED2K-port is already in use')
+web.close()
+udp.close()
 core.start()
 check('the ports after a restart', [value(n) for n in ('BT-tracker_port', 'BT-dht_port', 'http_port', 'gui_port')] ==
       ['6016', str(FREE), '4080', '4001'])

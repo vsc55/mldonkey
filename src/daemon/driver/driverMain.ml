@@ -425,6 +425,16 @@ or getting a binary compiled with glibc %s.\n\n")
     lprintf_nl (_b "Self-test failed, charset conversion disabled.");
 
   load_config ();
+
+  (* another program can have them, or another core *)
+  if not !find_other_port then begin
+      match port_problems () with
+      | [] -> ()
+      | problems ->
+          List.iter (fun s -> lprintf_nl "Can't start: %s" s) problems;
+          lprintf_nl "Close the other program, or change the options while the core is not running. Exiting...";
+          Pervasives.exit 69
+    end;
   
   add_infinite_option_timer download_sample_rate CommonFile.sample_timer;
 
@@ -525,6 +535,7 @@ or getting a binary compiled with glibc %s.\n\n")
       CommonComplexOptions.save_sources_of_downloads ());
   DriverInteractive.save_config_when_changed ();
   start_interfaces ();
+  TcpServerSocket.exit_if_used := false;
 
   add_infinite_timer 60. minute_timer;
   add_infinite_timer 10. ten_second_timer;

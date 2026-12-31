@@ -1551,8 +1551,11 @@ let _ =
         if user2_is_admin o.conn_user.ui_user then
           begin
             let n = network_find_by_num (int_of_string num) in
-            network_enable n;
-            print_command_result o "network enabled"
+            (try
+                network_check_ports n;
+                network_enable n;
+                print_command_result o "network enabled"
+              with Port_refused text -> print_command_result o text)
           end
         else
           print_command_result o "You are not allowed to enable networks";

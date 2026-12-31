@@ -99,8 +99,8 @@ let supernode_port = define_option gnutella_section
     port_option 6348
 
 let () =
-  CommonNetwork.network_register_port network supernode_port
-    ~active:(fun () -> !!supernode_enabled) [CommonOptions.TCP, 0]
+  CommonNetwork.network_register_port network ~switches:[CommonOptions.enable_gnutella]
+    ~own_switch:supernode_enabled supernode_port [CommonOptions.TCP, 0]
   
 let supernode_degree = define_option gnutella_section 
   ["supernode_degree"]

@@ -164,7 +164,7 @@ let _ =
   *)
   network.op_network_enable <- enable;
   network.network_config_file <- [gnutella_ini];
-  network_register_port network client_port [TCP, 0; UDP, 0];
+  network_register_port network ~switches:[enable_gnutella] client_port [TCP, 0; UDP, 0];
   network.op_network_recover_temp <- (fun s -> ());
 
   network.op_network_info <- (fun n ->
