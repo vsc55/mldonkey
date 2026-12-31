@@ -516,8 +516,9 @@ module P = struct
 
     let overnet_port =
       define_option overnet_section [options_section_name; "port"]
+      ~restart: true
       "port for Kademlia"
-        int_option (2000 + Random.int 20000)
+        port_option (2000 + Random.int 20000)
 
     let overnet_tcpport = donkey_port
     let command_prefix = "kad_"
