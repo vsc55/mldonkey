@@ -99,6 +99,44 @@ for name in sums:
           arrived(name, core.path('incoming/files') if mine else downloads),
           (core.admin('vd')[-300:], shell('downloads')[-300:]))
 check('the tigertree of gtk-gnutella is used', '[TTR] set_verifier' in core.log())
+
+# with our tigertree, gtk-gnutella only downloads again the block that was wrong
+name = 'mldonkey-damaged.bin'
+make(name, core.path('incoming/files'), 5000000)
+path = core.path('incoming/files/' + name)
+core.admin('reshare')
+def hashed():
+    return any(sha1[name] in f for f in os.listdir(core.path('ttr')))
+check('the new file is shared', until(hashed, 60, 1), core.admin('upstats')[-500:])
+time.sleep(1)
+def write(data):
+    """without a change of the date, or the core would not share it anymore"""
+    times = os.stat(path)
+    with open(path, 'r+b') as f:
+        f.seek(2500000)
+        good = f.read(10)
+        f.seek(2500000)
+        f.write(data)
+    os.utime(path, ns=(times.st_atime_ns, times.st_mtime_ns))
+    return good
+good = write(b'0123456789')
+def gtkg_log():
+    with open(home + '/output.txt', errors='replace') as f:
+        return f.read()
+magnet = 'download add magnet:?xt=urn:sha1:%s&dn=%s&xl=%d&xs=http://%s:%d/uri-res/N2R?urn:sha1:%s' % (
+    sha1[name], name, 5000000, IP, PORT, sha1[name])
+shell(magnet)
+check('gtk-gnutella finds the wrong block', until(lambda: 'TTH tree sweep: bad slice' in gtkg_log(), 60),
+      (shell('downloads'), gtkg_log()[-1500:]))
+# the second time that it is wrong, it forgets the source
+until(lambda: 'No sources' in shell('downloads'), 20)
+kept = re.search(re.escape(name) + r'"[\s\S]*?Done: (\d+)%', shell('downloads'))
+check('it keeps the other blocks', kept and 75 <= int(kept.group(1)) < 100, shell('downloads'))
+write(good)
+shell(magnet)
+check('and gets it again', until(lambda: arrived(name, downloads), 60), (shell('downloads'), gtkg_log()[-1500:]))
+bad = set(re.findall(r'bad slice #(\d+)', gtkg_log()))
+check('only that one', len(bad) == 1, gtkg_log()[-1500:])
 core.stop()
 check('gtk-gnutella: still running', gtkg.poll() is None)
 gtkg.terminate()

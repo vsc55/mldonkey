@@ -1263,6 +1263,14 @@ let test_tigertree () =
     | exception Failure _ -> ()
     | exception e -> t "dime cut" "refused" (fun () -> sprintf "%d: %s" i (Printexc.to_string e))
   done;
+  (* what the core sends *)
+  let ttr = C.make_tiger_tree leaves in
+  let sent = C.dime_of_tigertree (Int64.succ (Int64.mul 2L mb)) ttr in
+  t "dime sent" "loaded" (fun () -> load root (C.dime_tigertree sent));
+  t "dime sent, size and depth" "true true true" (fun () ->
+    String.concat " " (List.map (fun s -> string_of_bool (String2.subcontains sent s))
+      [ "<file size=\"2097153\" segmentsize=\"1024\"/>"; "depth=\"2\"";
+        "outputsize=\"24\"" ]));
   t "dime too long" "DIME record too long" (fun () ->
     C.dime_tigertree ("\012\032" ^ String.make 6 '\000' ^ "\255\255\255\255"))
 

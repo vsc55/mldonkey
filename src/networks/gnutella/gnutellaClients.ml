@@ -163,6 +163,8 @@ let rec find_request c sock headers =
   depth you want the tigertree:
                   List.assoc "x-tigertree-path" headers *)
             in
+            (* the root comes after it: /uri-res/N2T?...;ROOT *)
+            let url = fst (String2.cut_at url ';') in
             if String.length url > 0 && url.[0] = '/' then begin
                 
                 let s = Printf.sprintf "GET %s HTTP/1.1" url in
@@ -830,12 +832,11 @@ let push_handler cc gconn sock (first_line, headers) =
 (*************************************************************************)
 
 (* TODO: add Gnutella2 alternative UIDs *)
-(* TODO: implement TigerTree upload *)
       
 let read_request url headers gconn sock =
   let url = Url.of_string url in
   
-  let reader, size, add_headers = find_file_to_upload gconn url in
+  let reader, size, add_headers = find_file_to_upload gconn url headers in
   let partial, (chunk_pos, chunk_end) = 
     try
       true, 
@@ -863,9 +864,9 @@ let read_request url headers gconn sock =
         (if partial then "206 Partial Reply" else "200 OK") in
     let headers =
       ("Connection", "Keep-Alive") ::
-      ("Content-type", "application/binary") ::
       ("Content-length", Printf.sprintf "%Ld" chunk_len) ::
-      add_headers
+      (if List.mem_assoc "Content-type" add_headers then add_headers
+        else ("Content-type", "application/binary") :: add_headers)
     in
     let headers =
       if partial then begin

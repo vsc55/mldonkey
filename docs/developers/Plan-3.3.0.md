@@ -194,12 +194,9 @@ Since f65c32c1 it has other addresses.
 | FileTP: no download by SSH started, and several from one host stopped each other. By FTP they worked | e806f903 |
 | The options and the lists of servers, friends and shared files were only saved every 15 minutes, and the sources of eDonkey only when the core ended well. Now the files that change are saved some seconds later, and the sources every 5 minutes if there are downloads. The statistics and the table of DHT, that change all the time, are still saved every `save_options_delay` | 94b8aac6 |
 | A finished download of FileTP or Gnutella stayed at 100% forever if the core was killed before moving it to the incoming directory | ab8af885 |
+| gtk-gnutella ignored our tigertrees, because they were not in the DIME format: with a wrong part it downloaded all the file again. Now it only gets the wrong block | 228a9e0c |
 
-Not done, all of them checked again on 2026-12-31. None stops the release by itself:
-
-| Problem | Effect |
-| --- | --- |
-| The core sends its tigertrees without the DIME format | gtk-gnutella ignores them, and downloads the file without them |
+All the problems of this list are done.
 
 Not ours: aMule 2.3.3 sometimes stops reading a connection with data in its socket, when it has no speed limit
 (`MaxDownload`), and its download waits until the connection is closed. The test `amule` gives it a limit since
@@ -328,7 +325,7 @@ Pending
 
 ### To decide
 
-- The tigertrees that the core sends without the DIME format: see "Not done" in 4.6. In 3.3.0, or later.
+Nothing but the dates.
 
 Decided on 2026-12-31: the version 2 of Kademlia and Overnet are for a later version. 3.3.0 says that Kademlia
 only speaks the version 1, and finds only a part of the network (the text of the option and `CHANGES.md`).
@@ -367,9 +364,7 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
   nothing. Don't send them, as the web interface does. The format doesn't change. `enable_overnet` and
   `enable_kademlia` stay if eDonkey is built, and `enable_servers` always. A GUI can already know which networks
   there are: the core sends a message 20 for each one.
-- The mark of the options that need a restart (`option_restart`), in version 45 of the GUI protocol or a later one:
-  only the web interface shows it. The format is not decided: to agree with Sancho and to approve before it is
-  written. The mark is put by hand, so check first that no option lacks it.
+- The options that need a restart, and the ones that wait for it: see below. In a new version of the GUI protocol.
 - HTTPS: in the trackers of BitTorrent, in the downloads of FileTP and in `web_infos`, and in the web
   interface. The same TLS library would be for all of them: see below.
 - SHA-256 of the shared files, computed once and saved: see below.
@@ -468,6 +463,30 @@ the versions up to 44 don't change: older interfaces can fail with a type of uid
   changed come with another number. The core sees the change in the next look at the directories.
 - BitTorrent: no SHA-256 in this version. Its `urn:sha1:` is the info hash of the torrent, not the SHA-1 of a file.
 - The uids of the downloads and of the results of searches don't change.
+
+### Restart pending
+
+Asked on 2026-12-31, for a later version. Nothing is written. The format is a proposal: to agree with Sancho and to
+approve before it is written.
+
+Some options are only used when the core starts: ports, addresses, `run_as_user`, some intervals. They have a mark in
+the code (`option_restart`), but only the web interface shows it. The GUIs should know:
+
+1. Which options need a restart: a field more in the messages 36 and 38.
+2. If the core waits for a restart, and because of which options: a new message with the list of their names, as they
+   are in 36 and 38, with the value in use and the new one. It is sent after the login and each time that the list
+   changes, to admins only. An empty list means that nothing waits.
+
+- The core keeps the value that each of these options had when it started, and compares: an option that gets its
+  old value again leaves the list. It works for a change made from any interface, and after a GUI connects again.
+  A GUI alone can't know it: it only sees its own changes.
+- The values of private options are not in the list, only the name.
+- For the programs that don't use the GUI protocol, a command with the same list, for telnet and the web interface.
+  The web interface can show a warning too.
+- First, check the marks: they are put by hand, and nobody has checked that no option lacks it. The ones of networks
+  that are not built don't count.
+- Sancho has a list of its own until then, and knows that the core was started again by its uptime in the message 59
+  (`BasicSocket.start_time`): tell its developers before changing it.
 
 Order
 -----

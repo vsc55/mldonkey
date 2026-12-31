@@ -468,6 +468,38 @@ let build_tiger_tree_file uid ttr =
   Unix2.can_write_to_directory "ttr";
   File.from_string (Filename.concat "ttr" (Uid.to_file_string uid)) s
 
+(* A tigertree with its description, as the standard of the Gnutella clients says
+   (THEX): two DIME records, see [dime_tigertree]. [ttr] is the contents of the
+   file made by [build_tiger_tree_file] *)
+let dime_of_tigertree size ttr =
+  let tree_type = "http://open-content.net/spec/thex/breadthfirst" in
+  let int16 n = Printf.sprintf "%c%c"
+      (Char.chr ((n lsr 8) land 255)) (Char.chr (n land 255)) in
+  let pad s = s ^ String.make ((4 - String.length s land 3) land 3) '\000' in
+  (* [flags]: version 1, and first or last record. [kind]: 16 for a MIME type, 32
+     for an URI *)
+  let record flags kind id typ data =
+    let len = String.length data in
+    String.concat "" [
+      Printf.sprintf "%c%c" (Char.chr flags) (Char.chr kind); int16 0;
+      int16 (String.length id); int16 (String.length typ);
+      int16 (len lsr 16); int16 len; pad id; pad typ; pad data ] in
+  let rec depth n = if n < 2 then 0 else 1 + depth ((n + 1) / 2) in
+  (* any id is good, if it is the same in both records *)
+  let hex = String.lowercase (Tiger.to_hexa
+        (Tiger.direct_of_string (String.sub ttr 0 Tiger.length))) in
+  let id = Printf.sprintf "uuid:%s-%s-%s-%s-%s" (String.sub hex 0 8)
+      (String.sub hex 8 4) (String.sub hex 12 4) (String.sub hex 16 4)
+      (String.sub hex 20 12) in
+  let xml = Printf.sprintf "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n\
+<!DOCTYPE hashtree SYSTEM \"http://open-content.net/spec/thex/thex.dtd\">\r\n\
+<hashtree>\r\n\
+<file size=\"%Ld\" segmentsize=\"1024\"/>\r\n\
+<digest algorithm=\"http://open-content.net/spec/digest/tiger\" outputsize=\"%d\"/>\r\n\
+<serializedtree depth=\"%d\" type=\"%s\" uri=\"%s\"/>\r\n\
+</hashtree>\r\n" size Tiger.length (depth (tiger_blocks size)) tree_type id in
+  record 12 16 "" "text/xml" xml ^ record 10 32 id tree_type ttr
+
 let rec start_job_for sh (wanted_id, handler) =
   let info = IndexedSharedFiles.get_result sh.shared_info in
   try

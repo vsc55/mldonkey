@@ -248,7 +248,7 @@ lose them during the first connection... *)
 
 let find_download_by_index index dlist = raise Not_found
 
-let find_file_to_upload gconn url =
+let find_file_to_upload gconn url _ =
   let sh =
     (* Url.of_string removes the first slash *)
     let file = "/" ^ url.Url.short_file in

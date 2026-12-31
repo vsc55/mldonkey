@@ -405,8 +405,10 @@ let headers_of_shared_file gconn sh =
         None -> ()
       | Some bp ->
           let s = Uid.to_string bp in
+          (* urn:bitprint:SHA1.TIGERTREE *)
+          let root = snd (String2.cut_at s '.') in
           headers := 
-          ("X-Thex-Uri", Printf.sprintf "/uri-res/N2T?%s" s) :: !headers
+          ("X-Thex-Uri", Printf.sprintf "/uri-res/N2T?%s;%s" s root) :: !headers
     end;
   !headers
     
@@ -519,7 +521,7 @@ and friend_parse_header c gconn sock header =
       disconnect_client c (Closed_for_exception e)
 *)
   
-let find_file_to_upload gconn url =
+let find_file_to_upload gconn url request_headers =
   (* Url.of_string removes the first slash *)
   let file = "/" ^ url.Url.short_file in
   
@@ -529,6 +531,22 @@ let find_file_to_upload gconn url =
         let uid = Uid.of_string urn in
         let urn = Uid.to_file_string uid in
         let filename = Filename.concat "ttr" urn in
+        (* The other clients want the tree with its description. MLDonkey asks for
+           it alone, and with a range *)
+        let is_dime =
+          try
+            String2.contains (String.lowercase
+                (fst (List.assoc "accept" request_headers))) "application/dime"
+          with Not_found -> false in
+        if is_dime && Sys.file_exists filename then
+          let info = IndexedSharedFiles.get_result (find_by_uid uid).shared_info in
+          let s = CommonUploads.dime_of_tigertree info.shared_size
+              (File.to_string filename) in
+          (fun pos upload_buffer spos rlen ->
+              String.blit s (Int64.to_int pos) upload_buffer spos rlen),
+          Int64.of_int (String.length s),
+          ["Content-type", "application/dime"]
+        else
         if Sys.file_exists filename then
           let fd = Unix32.create_ro filename in
           
