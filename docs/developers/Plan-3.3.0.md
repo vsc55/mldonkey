@@ -204,6 +204,8 @@ Since f65c32c1 it has other addresses.
 | When a network was turned on or off, the GUIs didn't know it until it had traffic, except the one that did it with a message 40. Now all of them get a message 20 | 4063fd46 |
 | The option of a network that is not built stayed on, and the GUIs showed it. Now it is turned off and saved when the core starts, and can't be turned on | cfa3611c |
 | The end-to-end test `crash` could fail with all the tests at the same time | 7d2c81b2 |
+| A torrent that was already finished and shared "started" when it was sent again, and nothing appeared. Now it is refused, with the reason | de558a61 |
+| CI used Ubuntu 24.04. Now it uses 26.04 LTS, with GCC 15 | 3bb7100d |
 
 All the problems of this list are done.
 
