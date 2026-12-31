@@ -199,6 +199,7 @@ Since f65c32c1 it has other addresses.
 | The port of Kademlia accepted any number, and neither it nor the protocol versions of Overnet had the mark of restart | ac58aeba |
 | No interface had the options of Overnet and Kademlia. Now 8 of them, `ED2K-Overnet-port` and so on; not `md4`, that breaks the table of peers, nor `store_size` and `republish`, that nothing uses. The GUI protocol doesn't change | 845cee54 |
 | A port in use could be set in the options, and the core didn't start the next time. Now the option keeps its value, and the interfaces say why | ee38f8ce |
+| A network turned on while the core runs, with one of its ports in use, ended the core. Now it is not turned on, and the interfaces and the log say why. When the core starts with a port in use, it still ends, and the log says which option | 73554e03 |
 
 All the problems of this list are done.
 
@@ -323,13 +324,13 @@ Pending
 
 | # | Item | Waits for |
 | --- | --- | --- |
-| R3 | CI with the last changes. With 4480c846 all that is required passes (Ubuntu and Gentoo). OCaml 5 and Windows fail, as expected | the last commit before the release |
-| R5 | Release 3.2.2, as it is now | a date |
-| R6 | Release 3.3.0: date in `CHANGES.md`, tag of the version, and `pre-3.3.0-protocol-cleanup` with it | the rest |
+| R3 | CI with the last changes. Ubuntu and Gentoo have to pass. OCaml 5 and Windows fail, as expected | the push of the last commit |
+| R5 | Release 3.2.2: dated 2026/12/31, with the tag `release-3-2-2`, in the local repository | the push, before 3.3.0 |
+| R6 | Release 3.3.0: dated 2026/12/31, with the tag `release-3-3-0`, in the local repository. `pre-3.3.0-protocol-cleanup` goes with it | R3, and the push |
 
 ### To decide
 
-Nothing but the dates.
+Nothing.
 
 Decided on 2026-12-31: the version 2 of Kademlia and Overnet are for a later version. 3.3.0 says that Kademlia
 only speaks the version 1, and finds only a part of the network (the text of the option and `CHANGES.md`).
@@ -341,7 +342,6 @@ only speaks the version 1, and finds only a part of the network (the text of the
 - The GTK interfaces: they need lablgtk2, that the last Ubuntu doesn't have.
 - macOS: in CI it builds and passes the unit tests (4480c846), but nobody has used the core there. The end-to-end
   tests are only for Linux.
-- Windows.
 
 ### Next version
 
@@ -369,8 +369,6 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
   `enable_kademlia` stay if eDonkey is built, and `enable_servers` always. A GUI can already know which networks
   there are: the core sends a message 20 for each one.
 - The version 45 of the GUI protocol: the SHA-256, and the notice of a pending restart. See below.
-- A network turned on while the core runs, with its port in use, ends the core: `TcpServerSocket.create` does it, for
-  the start. Overnet doesn't do it anymore (ee38f8ce), the others still do. Seen in the code, not tested.
 - HTTPS: in the trackers of BitTorrent, in the downloads of FileTP and in `web_infos`, and in the web
   interface. The same TLS library would be for all of them: see below.
 - SHA-256 of the shared files, computed once and saved: see below.
@@ -513,7 +511,7 @@ some intervals. They have a mark in the code (`option_restart`), but only the we
 Order
 -----
 
-Phases 1 to 4 are done, and phase 5 is for a later version. What is left are the releases: 3.2.2 first.
+Phases 1 to 4 are done, and phase 5 is for a later version. What is left is to publish the releases: 3.2.2 first.
 
 Decisions
 ---------
