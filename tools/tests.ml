@@ -944,9 +944,8 @@ let test_permissions () =
   t "console without passwords" "passwd (hidden)|useradd (hidden)|auth (hidden)|set (hidden)|rename 1 \"a  b\"|" (fun () ->
     String.concat "|" (List.map DriverCommands.line_for_console
       ["passwd secret"; "useradd a secret"; "auth a secret"; "set smtp_password secret"; "rename 1 \"a  b\""; ""]));
-  t "absolute commit directory" "true incoming/files/tmp/x" (fun () ->
-    sprintf "%b %s" (U.safe_commit_dir "/tmp/x")
-      (Filename2.normalize (Filename.concat "incoming/files" "/tmp/x")));
+  t "absolute commit directory" "incoming/files/tmp/x" (fun () ->
+    Filename2.normalize (Filename.concat "incoming/files" "/tmp/x"));
   t "names without upper case" "true true true true true false false false false" (fun () ->
     String.concat " " (List.map (fun (a, b) -> string_of_bool (U.same_name a b))
       ["User", "uSER"; "\xC3\x89va \xC3\x91", "\xC3\xA9VA \xC3\xB1"; "\xC5\x81", "\xC5\x82";
@@ -978,10 +977,13 @@ let test_permissions () =
     let d = there second in
     U.user2_user_remove "perm_gone";
     String.concat " " [a; b; c; d]);
-  t "usercommit" "a/b a/b a/b a/b" (fun () ->
-    String.concat " " (List.map (fun dir ->
-      ignore (run "perm_owner" ["usercommit"; "perm_owner"; dir]);
-      U.user2_user_commit_dir "perm_owner") ["a/b"; "../x"; "a/../../x"; "..\\x"]));
+  t "usercommit" ", a/b, a/b" (fun () ->
+    let set user = ignore (run user ["usercommit"; "perm_owner"; if user = "admin" then "a/b" else "c"]);
+      U.user2_user_commit_dir "perm_owner" in
+    let a = set "perm_owner" in
+    let b = set "admin" in
+    let c = set "perm_owner" in
+    String.concat ", " [a; b; c]);
   t "usercommit of another user" "" (fun () ->
     ignore (run "perm_owner" ["usercommit"; "perm_other"; "a"]);
     U.user2_user_commit_dir "perm_other");

@@ -198,21 +198,21 @@ let save files =
       let files = not files || try_save_with_help_private CommonOptions.files_ini in
       users && files)
 
-(* What users who are not admins can change of themselves; they can also leave
-   groups *)
+(* Users who are not admins can only change their own mail. The other fields have
+   to be the current ones *)
 let check_own_edit user fields =
-  let is_member name =
-    try List.memq (user2_group_find name) user.user_groups with Not_found -> false in
-  if not (List.for_all is_member fields.acc_groups)
-  then refuse Acc_no_permission "You are not allowed to join a group";
-  if fields.acc_default_group <> ""
-    && not (is_member fields.acc_default_group)
-  then refuse Acc_default_group_invalid "You are not a member of the default group";
-  if fields.acc_max_downloads <> user.user_max_concurrent_downloads then
-    refuse Acc_no_permission "You are not allowed to change the maximum number of downloads";
-  if Charset.Locale.to_utf8 user.user_commit_dir <> fields.acc_commit_dir
-    && not (safe_commit_dir fields.acc_commit_dir) then
-    refuse Acc_value_invalid "The commit directory must be inside of the incoming directory"
+  let is g name = try user2_group_find name == g with Not_found -> false in
+  let check same what =
+    if not same then refuse Acc_no_permission "You are not allowed to change %s" what in
+  check (List.for_all (fun name -> List.exists (fun g -> is g name) user.user_groups) fields.acc_groups
+    && List.for_all (fun g -> List.exists (is g) fields.acc_groups) user.user_groups) "your groups";
+  check (match user.user_default_group with
+    | None -> fields.acc_default_group = ""
+    | Some g -> is g fields.acc_default_group) "your default group";
+  check (fields.acc_max_downloads = user.user_max_concurrent_downloads)
+    "the maximum number of downloads";
+  check (Charset.Locale.to_utf8 user.user_commit_dir = fields.acc_commit_dir)
+    "your commit directory"
 
 (* Do a request of the user [me], connected from [ip]. The result is a text, and if
    the names in the downloads changed *)

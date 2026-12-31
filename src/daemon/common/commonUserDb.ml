@@ -556,13 +556,7 @@ let user2_user_set_dls user dls =
 let user2_user_commit_dir user =
   (user2_user_find user).user_commit_dir
 
-(* A commit directory is a subdirectory of the incoming directories: users
-   must not be able to get out of them. *)
-let safe_commit_dir dir =
-  not (String.contains dir '\000') &&
-  not (List.mem ".." (String2.split (String.map (fun c ->
-    if c = '\\' then '/' else c) dir) '/'))
-
+(* It can be out of the incoming directories: only for admins *)
 let user2_user_set_commit_dir user dir =
   user.user_commit_dir <- dir
 
