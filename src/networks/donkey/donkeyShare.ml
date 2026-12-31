@@ -35,7 +35,11 @@ module VB = VerificationBitmap
 
 let must_share_file file codedname has_old_impl =
   match file.file_shared with
-  | Some _ -> ()
+  | Some _ ->
+(* The same contents are already shared: forget the entry made for the hashing *)
+      (match has_old_impl with
+        None -> ()
+      | Some old_impl -> shared_remove old_impl)
   | None ->
       let full_name = file_disk_name file in
       check_magic (as_file file);
@@ -60,6 +64,26 @@ let must_share_file file codedname has_old_impl =
         None -> update_shared_num impl
       | Some old_impl -> replace_shared old_impl impl
 
+(* What is shared from the shared directories, by the name of the file *)
+let shared_names : (string, file) Hashtbl.t = Hashtbl.create 127
+
+(* The file with this name was shared with other contents, that don't exist
+   anymore. If a copy with another name has them, the next look at the
+   directories shares it. *)
+let unshare_old_contents fullname is_current =
+  match Hashtbl.find shared_names fullname with
+  | exception Not_found -> ()
+  | file when is_current file -> ()
+  | file ->
+      Hashtbl.remove shared_names fullname;
+      match file.file_shared with
+      | Some impl when file_state file = FileShared
+          && Filename2.normalize (file_disk_name file) = fullname ->
+          lprintf_nl "%s has changed, not sharing %s anymore"
+            fullname (Md4.to_string file.file_md4);
+          CommonShared.shared_unshare (as_shared impl)
+      | _ -> ()
+
 let new_file_to_share sh codedname old_impl =
   try
 (* How do we compute the total MD4 of the file ? *)
@@ -74,9 +98,11 @@ let new_file_to_share sh codedname old_impl =
     if !verbose_share then
       lprintf_nl "Sharing file with MD4: %s" (Md4.to_string md4);
 
+    unshare_old_contents sh.sh_name (fun file -> file.file_md4 = md4);
     let user = CommonUserDb.admin_user () in
     let file = new_file sh.sh_name FileShared md4 sh.sh_size
         "" false user user.user_default_group in
+    Hashtbl.replace shared_names sh.sh_name file;
     must_share_file file codedname old_impl;
     file.file_computed_md4s <- md4s;
     add_file_filenames (as_file file) (Filename.basename sh.sh_name);
@@ -313,6 +339,7 @@ lprintf "Searching %s" fullname; lprint_newline ();
       with Not_found ->
           if !verbose_share then
               lprintf_nl "donkeyShare: No info on %s" fullname;
+          unshare_old_contents fullname (fun _ -> false);
 
     let found = ref false in
     List.iter (fun sh -> if sh.shared_name = fullname then found := true) !shared_files;
