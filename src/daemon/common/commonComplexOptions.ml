@@ -1131,11 +1131,38 @@ let load () =
 
 let allow_saving_ini_files = ref true
 
+(* The downloads, and what the users can change of them. Not their progress, it
+   changes all the time *)
+let list_of_downloads () =
+  let info file =
+    file_num file, file_best_name file, file_priority file, file_release file,
+    (file_owner file).user_name,
+    (match file_group file with Some g -> g.group_name | None -> ""),
+    (match file_state file with FilePaused | FileDownloaded as s -> s | _ -> FileDownloading) in
+  (* saving files.ini can change their order *)
+  List.sort compare (List.rev_append (List.rev_map info !!files) (List.rev_map info !!done_files))
+
+let saved_downloads = ref []
+
+(* files.ini, if the list changed since the last time: all the options are saved
+   with much more time between them, and a crash would lose the new downloads *)
+let save_downloads () =
+  if !allow_saving_ini_files then
+    let list = list_of_downloads () in
+    if list <> !saved_downloads then begin
+      (* the data that files.ini says that is there *)
+      (try Unix32.flush () with e ->
+        lprintf_nl "Exception %s while flushing" (Printexc2.to_string e));
+      if Options.try_save_with_help_private files_ini then
+        saved_downloads := list
+    end
+
 let save () =
   if !allow_saving_ini_files then begin
   networks_iter (fun n -> network_save_complex_options n);
 
-  Options.save_with_help_private files_ini;
+  if Options.try_save_with_help_private files_ini then
+    saved_downloads := list_of_downloads ();
   Options.save_with_help searches_ini;
   Options.save_with_help friends_ini;
   Options.save_with_help servers_ini;

@@ -75,7 +75,9 @@ let ten_second_timer timer =
   if !!auto_commit then
     List.iter (fun file ->
         file_commit file
-    ) !!CommonComplexOptions.done_files
+    ) !!CommonComplexOptions.done_files;
+  if !DriverInteractive.initialization_completed then
+    CommonComplexOptions.save_downloads ()
 
 let second_timer timer =
   (try
