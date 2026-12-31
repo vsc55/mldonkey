@@ -11,7 +11,6 @@ Checked in December 2026 by trying to build them with OCaml 4.14.
 | --- | --- | --- | --- | --- |
 | `src/networks/soulseek` | client of Soulseek | 2797 | active, with clients in development | no |
 | `src/networks/server` | server of eDonkey | 5618 | active | no |
-| `src/networks/opennap` | client of OpenNap (Napster) | 5389 | see Plan-3.3.0.md | no |
 
 Soulseek
 --------
@@ -86,10 +85,3 @@ server reads messages of anybody.
 **To recover it.** Port it to the current options and `bytes`; decide if it is a program of its
 own (better, `mlnet` doesn't need it) or a network; limits and a security review like the one of
 the other networks (`Audit-3.2.2.md`); tests with the core and with aMule.
-
-OpenNap
--------
-
-**State.** Doesn't build: the errors are in `napigator.mll`, `opennapProtocol.ml` and others, also
-`string` and `bytes`. No other network uses it. Its removal is waiting for a decision, see
-`Plan-3.3.0.md`.
