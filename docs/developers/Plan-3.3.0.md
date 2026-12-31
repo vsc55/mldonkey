@@ -458,7 +458,7 @@ For after 3.3.0. It has three parts, and nothing of them is written yet:
 | --- | --- | --- |
 | 1. SHA-256 of the shared files | one more uid in 48; 48 and 35 sent by the core by itself | approved on 2026-12-31 |
 | 2. Options of Overnet and Kademlia | 8 more options in 1 and 38, that 28 accepts | agreed with Sancho, waits for the approval |
-| 3. Pending restart | one more field in 36 and 38; new message 63 | Sancho agrees with the idea, waits for the approval |
+| 3. Pending restart | one more field in 36 and 38; new message 63 | agreed with Sancho, waits for the approval |
 
 The versions up to 44 don't change: a GUI that speaks one of them gets the same as today.
 
@@ -517,6 +517,7 @@ some intervals. They have a mark in the code (`option_restart`), but only the we
 - Messages 36 and 38 (an option): one more field at the end, int8, 1 if the option needs a restart and 0 if not.
 - Message 63, new, from the core to the GUI: the options that wait for a restart. A list (int16 with the number of
   elements), and for each one three strings: the name as in 36 and 38, the value in use, and the new value.
+  From the GUI to the core there is already another 63: say it in `guiProto.ml`.
 - It is always the whole list. Empty means that nothing waits.
 - It is sent after the login, after all the 36 and 38 and even if it is empty, and each time that the list changes.
   If an option changes, its message 1 goes before.
