@@ -508,7 +508,7 @@ module Overnet = struct
 
     let enable enabler =
       enable enabler;
-      if !!enable_overnet then begin
+      if !!enable_overnet && !tcp_sock = None then begin
       try
         let sock = TcpServerSocket.create
             "overnet client server"
@@ -533,5 +533,11 @@ module Overnet = struct
           None -> ()
         | Some sock ->
             tcp_sock := None;
-            TcpServerSocket.close sock Closed_by_user);
+            TcpServerSocket.close sock Closed_by_user)
+
+(* the hook of DonkeyOvernet only opens and closes the UDP port *)
+    let _ =
+      option_hook enable_overnet (fun _ ->
+          if !CommonOptions.start_running_plugins then
+            if !!enable_overnet then enable () else disable ())
 end

@@ -82,6 +82,7 @@ Core
 * `verify_chunks`, and the recovery of the files of the temp directory that are not in the list of downloads, count the bytes well: the progress stayed at 100%, or more, with most of the file missing
 * Kademlia (`enable_kademlia`, off by default) works only in part: the core speaks the version 1 of the protocol, and most of the network uses the version 2. It finds some results and sources, not all of them. The description of the option says it now
 * Kademlia: use the sources of the files of more than 4 GB. The answers have the size in an integer of 64 bits, that the core didn't know, and the complete answer was ignored. The same with the values that are a list of bytes
+* Overnet: `enable_overnet` also opens and closes its TCP port while the core runs. It only did it for the UDP one, until the core was started again
 * `http` with an address of a protocol that the core doesn't know, like `https`, only says it. Before, it also left a download of 0 bytes without sources
 * https: the core can't use it, and now it says so. A new torrent or magnet link gives a warning when all its trackers are https. The https addresses of `dllink`, `startbt`, `urladd`, `servers` and of the GUIs are refused with the reason, also when an http address redirects to https. Before, they failed without an error, or the request was sent without encryption if the address had a port. With `http_proxy_server` they are sent to the proxy, as before
 * the links that a GUI sends follow the redirections, as `dllink` does, and the redirections 307 and 308 are known
