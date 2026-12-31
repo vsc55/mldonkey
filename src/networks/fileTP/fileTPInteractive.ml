@@ -189,15 +189,17 @@ let _ =
         true
     )
 
+let proto_of_url u =
+  match u.Url.proto with
+  | "http" -> FileTPHTTP.proto
+  | "ftp" -> FileTPFTP.proto
+  | "ssh" -> FileTPSSH.proto
+  | s -> failwith
+      (Printf.sprintf "Unknown URL protocol [%s]: only http, ftp and ssh can be downloaded" s)
+
 let rec download_file_from_mirror file u referer =
 
-  let proto = match u.Url.proto with
-    | "http" -> FileTPHTTP.proto
-    | "ftp" -> FileTPFTP.proto
-    | "ssh" -> FileTPSSH.proto
-    | s -> failwith
-        (Printf.sprintf "Unknown URL protocol [%s]" s)
-  in
+  let proto = proto_of_url u in
 
   let client_hostname = u.Url.server in
   let client_port = u.Url.port in
@@ -236,6 +238,8 @@ let previous_url = ref ""
   
 let download_file url referer user group =
   let u = Url.of_string url in
+  (* before there is a download: it would stay without sources *)
+  ignore (proto_of_url u);
 
   if List.mem u !!old_files && !previous_url <> url then begin
       previous_url := url;
