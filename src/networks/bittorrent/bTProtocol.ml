@@ -537,12 +537,22 @@ let bt_handler parse_fun handler c sock =
         lprintf_nl "Exception %s in bt_handler"
           (Printexc2.to_string e)
 
+(** Can the data in the buffer be the start of [s]? *)
+let may_be b s =
+  let len = min b.len (String.length s) in
+  Bytes.sub_string b.buf b.pos len = String.sub s 0 len
+
 let handlers info gconn =
   let iter_read sock nread =
     (* lprintf "iter_read %d\n" nread; *)
     let b = TcpBufferedSocket.buf sock in
     if b.len > 0 then
       match gconn.gconn_handler with
+      (* An encrypted connection starts with random data: the client tries without
+         encryption when we close it. The first byte is not a length there, we would
+         wait for data that never comes. *)
+      | BTHeader _ when not (may_be b "\019BitTorrent protocol" || may_be b "NATCHECK_HANDSHAKE") ->
+          close sock (Closed_for_error "Not a BitTorrent handshake")
       | BTHeader h ->
           (* dump (String.sub b.buf b.pos (min b.len 100)); *)
           let slen = get_int8 (Bytes.unsafe_to_string b.buf) b.pos in
