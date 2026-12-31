@@ -159,7 +159,10 @@ Problems found and fixed, all of them from before 3.3.0:
 
 Sancho 0.9.19 was tested at the same time with GUI protocol 44, and it works. In that test the core was killed in
 the middle of the downloads: Sancho connected again by itself in 36 seconds, and the torrent finished later with
-the right SHA256. But the downloads added since the last save came back without name and owner, see 4.6.
+the right SHA256. But the downloads added since the last save came back without name and owner, and with more than
+100%. Both are fixed: the count with d4a75ee8, and since b620cc59 the list is saved at most ten seconds after a download is added or
+removed, or changes its name, owner, group or priority, or is paused. The end-to-end test `crash` does the same with two cores: with the
+version before, the download comes back at 124 to 150%.
 
 Also seen: with the addresses that `dht_bootstrap_nodes` has by default, the DHT of BitTorrent got no answer
 in this network (one doesn't answer, the other is blocked by the DNS). It started with the peers of the torrent.
@@ -168,7 +171,7 @@ in this network (one doesn't answer, the other is blocked by the DNS). It starte
 
 | Problem | Effect |
 | --- | --- |
-| The list of downloads is only saved every 15 minutes (`save_options_delay`), and when the core ends well | after a crash or a power cut, the downloads added since then come back without name, owner and priority, and at 100% until a source gives their hashes. A torrent goes back to the last save. Their data stays in the temp directory. The options changed in that time are lost too |
+| The options, the sources, and the users and groups changed with commands are only saved every 15 minutes (`save_options_delay`), and when the core ends well | after a crash or a power cut, the changes of that time are lost. The list of downloads had the same problem, fixed in b620cc59. The changes of users and groups with GUI protocol 44 are saved at once |
 | With Direct Connect built, `dcComplexOptions.ml` replaces the function that `CommonSwarming` runs after loading `files.ini` | the check of the swarmers is never done. The first one to look at: it is about the data of the downloads |
 | The servers of a network that is not built are lost from `servers.ini` | they don't come back with that network. Downloads and friends do |
 | An address with a protocol that FileTP doesn't know, like `https` | an error, and a download of 0 bytes without sources |
@@ -298,7 +301,7 @@ Pending
 | --- | --- | --- |
 | R1 | 4.6: which ones go in 3.3.0 | a decision, see below |
 | R2 | Kademlia: what to do in 3.3.0 | a decision, see below |
-| R3 | CI with the last changes. In the last run only the test `natpmp` failed, of what is required: it was a fault of the test, fixed | the branch in GitHub |
+| R3 | CI with the last changes. With b308c0ef all that is required passes (Ubuntu and Gentoo). OCaml 5 and Windows fail, as expected | the branch in GitHub, with what came after |
 | R4 | Phase 5, or move it to 3.3.1 | R1 to R3 |
 | R5 | Release 3.2.2, as it is now | a date |
 | R6 | Release 3.3.0: date in `CHANGES.md`, tag of the version, and `pre-3.3.0-protocol-cleanup` with it | the rest |
@@ -309,8 +312,8 @@ Pending
   network (the text of the option and `CHANGES.md`), and write the version 2 in a later version. It is a big
   change (L): new messages, keys, and packets with obfuscation, with tests against aMule.
 - Overnet: together with Kademlia, see its proposal.
-- 4.6: the proposal is to do the first four in 3.3.0, and leave the others for later. For the first one: save the
-  list some seconds after a download is added, removed or changes its owner.
+- 4.6: the list of downloads is done. The proposal is to do in 3.3.0 the ones of Direct Connect, `servers.ini` and
+  FileTP too, and leave the others for later.
 
 ### Not checked
 
