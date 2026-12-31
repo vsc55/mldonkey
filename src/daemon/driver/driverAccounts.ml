@@ -188,16 +188,6 @@ let give_files user new_owner =
 (*                         Requests                                      *)
 (*************************************************************************)
 
-(* The changes are saved at once: until the next save of all the options, a crash
-   would bring back a removed user, or an old password. The files of the downloads
-   have the names of users and groups. *)
-let save files =
-  !CommonComplexOptions.allow_saving_ini_files
-  && !DriverInteractive.initialization_completed
-  && (let users = try_save_with_help_private users_ini in
-      let files = not files || try_save_with_help_private CommonOptions.files_ini in
-      users && files)
-
 (* Users who are not admins can only change their own mail. The other fields have
    to be the current ones *)
 let check_own_edit user fields =
@@ -351,7 +341,7 @@ let answer me ip num opcode request =
   let result, text =
     try
       let text, files = execute me ip request in
-      if save files then Acc_done, text
+      if DriverInteractive.save_users files then Acc_done, text
       else Acc_not_saved, text ^ ", but it could not be saved: it will be lost if the core stops"
     with
     | Refused (result, text) -> result, text

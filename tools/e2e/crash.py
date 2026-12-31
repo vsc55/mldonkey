@@ -64,7 +64,7 @@ def saved():
         return ''
 
 print('--- the list of downloads')
-buyer.admin('groupadd friends false', 'useradd anna secret friends', 'save')
+buyer.admin('groupadd friends false', 'useradd anna secret friends', 'useradd gone secret', 'userdel gone')
 buyer.passwords['anna'] = 'secret'
 buyer.telnet('anna', link)
 check('it is saved soon', until(lambda: 'film.bin' in saved(), 20), saved()[-300:])
@@ -79,6 +79,9 @@ check('some blocks arrive', there, buyer.admin('vd 1'))
 crash()
 buyer.start()
 text = buyer.admin('vd 1')
+users = buyer.admin('users')
+check('it has the users that were made with commands', re.search(r'\banna\b.*friends', users)
+      and not re.search(r'\bgone\b', users), users)
 check('it has the download with its name, owner and priority', all(s in text for s in
       ('my film.bin', 'anna/friends', 'priority 7')), text)
 
