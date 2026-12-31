@@ -1185,12 +1185,15 @@ let ftruncate64 t len sparse =
   | SparseFile t -> SparseFile.ftruncate64 t len sparse
   | Destroyed -> failwith "Unix32.ftruncate64 on destroyed FD"
       
+(* As it is after saving it in an options file, that keeps 12 digits (here
+   hundredths of a second): it is compared with the saved ones *)
 let mtime64 t =
-  match t.file_kind with
+  let mtime = match t.file_kind with
   | DiskFile t -> DiskFile.mtime64 t
   | MultiFile t -> MultiFile.mtime64 t
   | SparseFile t -> SparseFile.mtime64 t
-  | Destroyed -> failwith "Unix32.mtime64 on destroyed FD"
+  | Destroyed -> failwith "Unix32.mtime64 on destroyed FD" in
+  float_of_string (Printf.sprintf "%.12g" mtime)
       
 let getsize64 t =
   match t.file_kind with
