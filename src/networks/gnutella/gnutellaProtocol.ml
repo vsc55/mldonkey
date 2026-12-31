@@ -520,7 +520,8 @@ and friend_parse_header c gconn sock header =
 *)
   
 let find_file_to_upload gconn url =
-  let file = url.Url.short_file in
+  (* Url.of_string removes the first slash *)
+  let file = "/" ^ url.Url.short_file in
   
   if file = "/uri-res/N2T" then
     match url.Url.args with

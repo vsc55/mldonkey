@@ -250,7 +250,8 @@ let find_download_by_index index dlist = raise Not_found
 
 let find_file_to_upload gconn url =
   let sh =
-    let file = url.Url.short_file in
+    (* Url.of_string removes the first slash *)
+    let file = "/" ^ url.Url.short_file in
 
     if String2.starts_with file "/.hash=" then
       let hash = String.sub file 7 (String.length file - 7) in

@@ -736,10 +736,14 @@ let server_send_qrt_reset s m =
 let server_send_qrt_patch s m = 
   server_send_new s (QrtPatchReq m)
   
+(* The speed is now a set of flags, with this bit (the first one sent) to say it:
+   the others drop the queries without it *)
+let query_flags = 0x0080
+
 let server_send_query quid words xml_query sock s = 
   let module Q = Query in
   let t = QueryReq {
-      Q.min_speed = 0;
+      Q.min_speed = query_flags;
       Q.keywords = words;
       Q.xml_query  = ["urn:"];
       Q.s = "" ;} in
@@ -755,7 +759,7 @@ let server_send_query quid words xml_query sock s =
 let server_ask_uid s quid fuid = 
   let module Q = Query in
   let t = QueryReq {
-      Q.min_speed = 0;
+      Q.min_speed = query_flags;
       Q.keywords = "\\";
       Q.xml_query  = [Uid.to_string fuid];
       Q.s = "";

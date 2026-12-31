@@ -1449,6 +1449,7 @@ let http_handler o t r =
                         let r = find_result num in
                         let files = result_download r [] false o.conn_user.ui_user in
                         List.iter CommonInteractive.start_download files;
+                        if files = [] then failwith "could not start download";
 
                         let module M = CommonMessages in
                         Gettext.buftext buf M.download_started num

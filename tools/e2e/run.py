@@ -7,7 +7,7 @@ TESTS = ['startup', 'permissions', 'sessions', 'accounts', 'passwords', 'web',
          'mails_and_peers', 'same_md4', 'magnet', 'slow_peer', 'natpmp', 'transfers']
 
 # with programs that have to be installed: only if they are named
-OTHERS = ['amule', 'torrent_clients', 'direct_connect']
+OTHERS = ['amule', 'torrent_clients', 'direct_connect', 'gnutella']
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('tests', nargs='*', metavar='test', help=', '.join(TESTS + OTHERS))
@@ -25,6 +25,7 @@ if subprocess.run(namespace + ['true']).returncode != 0:
     sys.exit('No network namespaces: run it as root')
 
 top = tempfile.mkdtemp(prefix='mldonkey-e2e-')
+os.chmod(top, 0o711)  # gtk-gnutella runs as another user
 began = time.time()
 running = []
 for t in args.tests or TESTS:

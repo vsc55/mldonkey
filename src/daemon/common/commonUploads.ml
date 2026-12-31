@@ -354,6 +354,31 @@ let tiger_of_ttr nblocks uids ttr =
       | _ -> ()) uids;
   array
 
+(* Some clients (gtk-gnutella) send the tigertree inside of a DIME message, after
+   a description in XML. Every record has a header of 12 bytes, and then options,
+   id, type and data, each one padded to 4 bytes *)
+let dime_tigertree s =
+  let len = String.length s in
+  let int16 pos = (Char.code s.[pos] lsl 8) lor Char.code s.[pos+1] in
+  let pad n = (n + 3) land (lnot 3) in
+  let rec iter pos =
+    if pos + 12 > len then failwith "No tigertree in the DIME message";
+    let type_pos = pos + 12 + pad (int16 (pos+2)) + pad (int16 (pos+4)) in
+    let type_len = int16 (pos+6) in
+    let data_pos = type_pos + pad type_len in
+    let data_high = int16 (pos+8) in
+    let data_len = int16 (pos+10) in
+(* More than 16 MB: also avoids overflows with 31 bits integers *)
+    if data_high > 255 then failwith "DIME record too long";
+    let data_len = (data_high lsl 16) lor data_len in
+    if data_pos + data_len > len then failwith "Truncated DIME message";
+    if String.sub s type_pos type_len =
+      "http://open-content.net/spec/thex/breadthfirst" then
+      String.sub s data_pos data_len
+    else iter (data_pos + pad data_len)
+  in
+  iter 0
+
 let rec tiger_pos2 nblocks =
   if nblocks < 2 then 0, [] else
   let half = nblocks / 2 in
