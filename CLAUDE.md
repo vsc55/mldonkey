@@ -105,7 +105,10 @@ Each plugin uses the same module names with its own prefix (`donkey`, `bT`, `dc`
 - `Interactive`: operations called by the interfaces, and network-specific commands (`register_commands`)
 - `Main`: enabling and disabling the network, its timers and listening sockets
 
-`opennap`, `soulseek` and `openFT` are not usable and have no configure switch. `src/networks/server` is not built.
+Not built, and with no configure switch:
+
+- `soulseek`, `opennap` and `server` (a server of eDonkey): they are kept on purpose, see `docs/developers/Unbuilt-modules.md`. Don't remove them as dead code.
+- `openFT`
 
 ### Downloads
 
@@ -122,6 +125,7 @@ Settings are declared with `define_option` (`src/utils/lib/options.ml4`) and sav
 
 ## Further documentation
 
+- `docs/developers/Unbuilt-modules.md`: networks that are in the sources but are not built.
 - `docs/developers/Developers.txt`: original architecture notes; some file and directory names are outdated.
 - `docs/`: specifications of the network protocols.
 - `CHANGES.md`: changelog; `#N` refers to GitHub issues.
