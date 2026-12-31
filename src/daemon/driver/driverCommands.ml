@@ -1788,8 +1788,6 @@ let _ =
              "parent.frames[_getFrameByName('output')].location.href='http://www.fileheaven.org/'", "FileHeaven");
             ("bu bbig", "Visit FileDonkey",
              "parent.frames[_getFrameByName('output')].location.href='http://www.filedonkey.com/'", "FileDonkey");
-            ("bu bbig", "Visit Bitzi",
-             "parent.frames[_getFrameByName('output')].location.href='http://www.fileheaven.org/'", "Bitzi");
             ("bu bbig", "Visit eMugle",
              "parent.frames[_getFrameByName('output')].location.href='http://www.emugle.com/'", "eMugle");
           ]);
