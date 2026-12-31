@@ -1154,6 +1154,15 @@ let forget_next_files_ini () =
 let load () =
   forget_next_files_ini ();
   Options.load files_ini;
+  (* some networks load all the downloads as not finished: a finished one that was
+     not in the incoming directory yet would never get there *)
+  let finished, others =
+    List.partition (fun file -> file_state file = FileDownloaded) !!files in
+  if finished <> [] then begin
+    files =:= others;
+    done_files =:= List.filter (fun file -> not (List.memq file !!done_files))
+      finished @ !!done_files
+  end;
   shorten_all_file_filenames !!max_filenames;
   Options.load servers_ini;
   Options.load searches_ini;
