@@ -1121,7 +1121,8 @@ let dc_handler_server f sock nread =
   let b = TcpBufferedSocket.buf sock in
   (try
     let rec iter nread =
-      if nread > 0 then begin
+      (* a message can close the socket, and then the buffer is empty *)
+      if nread > 0 && not (closed sock) then begin
         let pos = Bytes.index_from b.buf b.pos '|' in
         if pos < (b.pos + b.len) then begin
           let len = pos - b.pos in
@@ -1145,7 +1146,7 @@ let dc_handler_client c fm nm dm sock nread = (* fm = (read_first_message false)
   let b = TcpBufferedSocket.buf sock in
   (try
     let rec iter nread =
-      if nread > 0 then begin 
+      if nread > 0 && not (closed sock) then begin 
         (match !c with 
         | Some c when c.client_receiving <> Int64.zero -> (* if we are downloading from client ...*)
             dm c sock nread 

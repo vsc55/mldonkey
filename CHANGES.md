@@ -46,6 +46,7 @@ Core
 * a video or audio file made on purpose could stop the core: it reads the headers of the files that are shared or downloaded, and now there are limits
 * BitTorrent: don't close the connection of a client that receives more slowly than we send, its output buffer overflowed. And no error when a download finishes while the core connects to one of its clients
 * BitTorrent: downloads from and to Transmission 4.0 start: it didn't read our first messages until it received another one, up to 2 minutes later. And with a magnet link, wait some seconds before connecting again to the client that gave the torrent: it refused the second connection, and was not tried again for a long time
+* Direct Connect: when both clients want to download from the other one, the transfer starts: the core closed the connection also when it was decided who goes first
 
 Build
 
