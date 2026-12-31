@@ -216,7 +216,7 @@ nothing, not that nobody uses it.
 | Kademlia | active, version 2 | **only version 1**, shares its code with Overnet | built with eDonkey, off by default (`enable_kademlia`) | **finds a part of the network**: nodes, results and some sources (4.2) | keep, version 2 to decide | none | high | sources without servers | `donkeyOvernet.ml` |
 | BitTorrent | active | maintained, only the version 1 | on by default | downloads in both directions with libtorrent and Transmission; downloads in the real network | keep | 3.3.0 | high | main network | `num` |
 | Direct Connect | active: about 250 public hubs, 226 of the 259 in dchublist.org are NMDC | NMDC without TLS, no ADC | on by default | downloads in both directions with EiskaltDC++ | keep | 3.3.0 | medium | works with most of the hubs, see its limits below | none |
-| FileTP: HTTP, FTP, SSH | does not apply | maintained | on by default | HTTP checked; FTP and SSH not checked | keep | 3.3.0 | medium | used by itself and as mirrors of other downloads | `ssh` program for SSH |
+| FileTP: HTTP, FTP, SSH | does not apply | maintained | on by default | HTTP, FTP (vsftpd) and SSH (OpenSSH) checked | keep | 3.3.0 | medium | used by itself and as mirrors of other downloads | `ssh` program for SSH |
 | FileTP: HTTPS | does not apply | **never existed**: the core has no TLS | does not apply | an `https://` address is refused with the reason | nothing to keep; roadmap | none | medium | most of the sites need it today | a TLS library |
 | Gnutella | active, smaller than before | downloads in both directions since 3.3.0 | off by default, `--enable-gnutella` | checked with gtk-gnutella | keep, off | 3.3.0 | low | works, but only from this version | shares its sources with Gnutella2 and FastTrack |
 | Gnutella2 | active (Shareaza) | connects and searches in the real network | off by default, `--enable-gnutella2` | no complete download checked | keep, off | 3.3.0 | low | evaluate it apart from Gnutella | sources of Gnutella (`.mlt`) |
@@ -334,7 +334,6 @@ Pending
 ### Not checked
 
 - A complete download in Gnutella2, and any transfer in FastTrack.
-- Downloads of FileTP by FTP and SSH.
 - Uploads to clients of the real networks: nobody asked in the tests of 4.2. The tests with other programs do them.
 - The GTK interfaces: they need lablgtk2, that the last Ubuntu doesn't have.
 - macOS: in CI it builds and passes the unit tests (4480c846), but nobody has used the core there. The end-to-end

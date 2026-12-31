@@ -348,7 +348,9 @@ let create_blocking name fd handler =
 
 let create name fd handler =
   MlUnix.set_nonblock fd;
-  if not (Autoconf.windows || Autoconf.system="solaris") then setsockopt fd SO_KEEPALIVE !socket_keepalive;
+  if not (Autoconf.windows || Autoconf.system="solaris") then
+    (try setsockopt fd SO_KEEPALIVE !socket_keepalive
+     with Unix_error (ENOTSOCK, _, _) -> () (* the pipe of a command *));
   create_blocking name fd handler
 
 

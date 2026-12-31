@@ -2311,7 +2311,7 @@ let dllink_parse html url user =
     );
     dllink_print_result html url "Parsing HTTP url" [])
   else
-    if (String2.starts_with url "ftp") then
+    if String2.starts_with url "ftp" || String2.starts_with url "ssh://" then
       dllink_query_networks html (Printf.sprintf "Location: %s" url) user user.user_default_group
     else
       dllink_query_networks html url user user.user_default_group
