@@ -481,6 +481,10 @@ the code (`option_restart`), but only the web interface shows it. The GUIs shoul
   old value again leaves the list. It works for a change made from any interface, and after a GUI connects again.
   A GUI alone can't know it: it only sees its own changes.
 - The values of private options are not in the list, only the name.
+- Sancho answered on 2026-12-31 that this is enough for it. It wants both values, and the mark as the last field of
+  36 and 38, only in the new version. It also proposes: to send the list after the login even if it is empty; a field
+  that says if the values are there, because an empty value is not a private one; the message 1 with the new value
+  before the list; and always the whole list, not the differences. With older cores it uses its own list.
 - For the programs that don't use the GUI protocol, a command with the same list, for telnet and the web interface.
   The web interface can show a warning too.
 - First, check the marks: they are put by hand, and nobody has checked that no option lacks it. The ones of networks
