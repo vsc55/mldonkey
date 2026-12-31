@@ -18,7 +18,7 @@ On 2026-12-31. All that is done is in the local branch `release-3.3.0`.
 | 1 | Tests that run by themselves | done, 3 of 3 |
 | 2 | Security | done, 5 of 5 |
 | 3 | Networks and downloads | done, 10 of 10 |
-| 4 | Other programs, code not reviewed, protocols | 4 of 6: 4.2 and 4.6 are missing |
+| 4 | Other programs, code not reviewed, protocols | 5 of 6: 4.6 is missing. 4.2 found that Kademlia works only in part |
 | 5 | Windows | not started, 0 of 3 |
 
 The clean-up of protocols (4.5) had its own nine steps, all done: analysis, measures before and tag,
@@ -125,23 +125,50 @@ Phase 4: other programs and code not reviewed
 | # | Item | Work | Size |
 | --- | --- | --- | --- |
 | 4.1 (done) | Other clients | downloads in both directions with aMule and with a BitTorrent client, in containers without access to other networks | M |
-| 4.2 | Real networks | a legal file in eDonkey (high ID and low ID), BitTorrent and Kademlia. Needs ports open in the router | M |
+| 4.2 (done) | Real networks | a legal file in eDonkey (high ID and low ID), BitTorrent and Kademlia. Needs ports open in the router | M |
 | 4.3 (done) | Direct Connect, Gnutella, Gnutella2, FastTrack | see which ones still have users and servers. Test those, and propose what to do with the others | M |
 | 4.4 (done) | Review of the rest | the readers of files of others first: `commonMultimedia`, `commonPictures`, `donkeyImport`; then `giftParser`, `guiEncoding`, `gettext`, `*Pandora`, `*Supernode`, `commonBitzi` | L |
 | 4.5 (done) | Clean-up of protocols | what 4.3 proposed, with the decisions of the next section | L |
 | 4.6 (proposed) | Problems found and not fixed | the list below | M |
 
-4.2 has two parts:
+4.2, on 2026-12-31, with a new installation and official images of Debian and Ubuntu:
 
-- Without ports open: eDonkey with low ID, BitTorrent with outgoing connections, Kademlia behind the router. It
-  can start at any time. It also tells how Kademlia works with real peers, and the proposal of
-  Overnet waits for it.
-- With ports open in the router: eDonkey with high ID, incoming connections, Kademlia without firewall.
+| Network | Ports closed | Ports open |
+| --- | --- | --- |
+| eDonkey | low ID in 3 servers, a search with 71 results, a complete file with the right SHA256 | high ID in all the servers, incoming connections, parts of files from eMule and aMule |
+| BitTorrent | most of a file, from libtorrent, qBittorrent and Transmission. It started after some minutes, the tracker of Debian didn't answer | the rest of the file, with the right SHA256, incoming connections, and DHT |
+| Kademlia | after half an hour, 48 nodes. No results of the only two words tried | about 70 nodes, 562 results of searches, and sources only after a fix, see below |
+
+Not seen: uploads to real clients (nobody asked in that time; the tests in containers do them), and
+UDP packets of eDonkey clients that start from outside.
+
+**Kademlia.** It works only in part. The core only speaks the version 1 of the protocol, and most of the network
+uses the version 2: of 149 nodes of a public `nodes.dat`, 1 answered to the messages of version 1 and 136 to the
+ones of version 2. The core finds the nodes that still understand the version 1, and they are enough to
+search by words, but not all the words get results. It found no source in half an hour because it could not read
+the answers, see below; after the fix, 2 sources in 10 minutes for an image of Ubuntu that had 8 in all. It is
+off by default (`enable_kademlia`), and a new installation has no list of nodes for it.
+
+Problems found and fixed, all of them from before 3.3.0:
+
+| Problem | Commit |
+| --- | --- |
+| The search results of more than 4 GB had the size without its high part, and the download started with it: 2187442176 bytes instead of 6482409472 | 1da68f58 |
+| Tags with an integer of 64 bits or with bytes: the core ignored the complete packet. The first ones are in the sources that Kademlia gives for files of more than 4 GB | dde3ea9e, 081297eb |
+| `verify_chunks` and the recovery of the temp directory counted the bytes wrong: up to 182% of a file. Only the count, the file was right | d4a75ee8 |
+
+Sancho 0.9.19 was tested at the same time with GUI protocol 44, and it works. In that test the core was killed in
+the middle of the downloads: Sancho connected again by itself in 36 seconds, and the torrent finished later with
+the right SHA256. But the downloads added since the last save came back without name and owner, see 4.6.
+
+Also seen: with the addresses that `dht_bootstrap_nodes` has by default, the DHT of BitTorrent got no answer
+in this network (one doesn't answer, the other is blocked by the DNS). It started with the peers of the torrent.
 
 4.6, all of them from before 3.3.0. None stops the release by itself:
 
 | Problem | Effect |
 | --- | --- |
+| The list of downloads is only saved every 15 minutes (`save_options_delay`), and when the core ends well | after a crash or a power cut, the downloads added since then come back without name, owner and priority, and at 100% until a source gives their hashes. A torrent goes back to the last save. Their data stays in the temp directory. The options changed in that time are lost too |
 | With Direct Connect built, `dcComplexOptions.ml` replaces the function that `CommonSwarming` runs after loading `files.ini` | the check of the swarmers is never done. The first one to look at: it is about the data of the downloads |
 | The servers of a network that is not built are lost from `servers.ini` | they don't come back with that network. Downloads and friends do |
 | An address with a protocol that FileTP doesn't know, like `https` | an error, and a download of 0 bytes without sources |
@@ -160,9 +187,9 @@ nothing, not that nobody uses it.
 
 | Protocol or module | State of the network | State of the implementation | Build state | Functional state | Decision | Planned version | Priority | Technical justification | Relevant dependencies |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| eDonkey | active | maintained | on by default | downloads in both directions with aMule and between two cores | keep | 3.3.0 | high | main network | Crypto++ for SecureUserIdent |
-| Kademlia | active | maintained, shares its code with Overnet | on by default, with eDonkey | starts and stops; not checked with real peers (4.2) | keep | 3.3.0 | high | sources without servers | `donkeyOvernet.ml` |
-| BitTorrent | active | maintained, only the version 1 | on by default | downloads in both directions with libtorrent and Transmission | keep | 3.3.0 | high | main network | `num` |
+| eDonkey | active | maintained | on by default | downloads in both directions with aMule and between two cores; downloads from real eMule and aMule | keep | 3.3.0 | high | main network | Crypto++ for SecureUserIdent |
+| Kademlia | active, version 2 | **only version 1**, shares its code with Overnet | built with eDonkey, off by default (`enable_kademlia`) | **finds a part of the network**: nodes, results and some sources (4.2) | keep, version 2 to decide | none | high | sources without servers | `donkeyOvernet.ml` |
+| BitTorrent | active | maintained, only the version 1 | on by default | downloads in both directions with libtorrent and Transmission; downloads in the real network | keep | 3.3.0 | high | main network | `num` |
 | Direct Connect | active: about 250 public hubs, 226 of the 259 in dchublist.org are NMDC | NMDC without TLS, no ADC | on by default | downloads in both directions with EiskaltDC++ | keep | 3.3.0 | medium | works with most of the hubs, see its limits below | none |
 | FileTP: HTTP, FTP, SSH | does not apply | maintained | on by default | HTTP checked; FTP and SSH not checked | keep | 3.3.0 | medium | used by itself and as mirrors of other downloads | `ssh` program for SSH |
 | FileTP: HTTPS | does not apply | **never existed**: the core has no TLS | does not apply | an `https://` address gives an error, and leaves a download without sources | nothing to keep; roadmap | none | medium | most of the sites need it today | a TLS library |
@@ -212,10 +239,12 @@ other network used it, and for users nothing changes. If somebody asks for OpenN
   used of `donkey.ini`. `Brand_overnet` and the counters can be in messages of the GUI protocol or in
   the statistics: check them first.
 - **Benefit.** Small: about 600 lines, and an option that only confuses.
-- **Risk.** Kademlia uses the same code, and has no test with real peers.
+- **Risk.** Kademlia uses the same code. 4.2 showed that it works only in part in today's network, but it is in use: a
+  change could break what works.
 
-Proposal: remove only what is exclusive of Overnet, in a later version, after 4.2 or with a test of
-Kademlia between several cores. Renaming the shared code is a different change. It needs an
+Proposal: decide it together with the version 2 of Kademlia. If it is written, Overnet can go at the same time,
+with the version 1: nothing would need the shared code. If not, remove only what is exclusive of Overnet, in a
+later version. Renaming the shared code is a different change. It needs an
 authorisation of its own.
 
 ### Clean-up done
@@ -267,18 +296,21 @@ Pending
 
 | # | Item | Waits for |
 | --- | --- | --- |
-| R1 | 4.2 without ports open | nothing |
-| R2 | 4.2 with ports open | the ports of the router |
-| R3 | 4.6: which ones go in 3.3.0 | a decision, see below |
-| R4 | CI with the last changes | the branch in GitHub |
-| R5 | Phase 5, or move it to 3.3.1 | R1 to R4 |
-| R6 | Release 3.2.2, as it is now | a date |
-| R7 | Release 3.3.0: date in `CHANGES.md`, tag of the version, and `pre-3.3.0-protocol-cleanup` with it | the rest |
+| R1 | 4.6: which ones go in 3.3.0 | a decision, see below |
+| R2 | Kademlia: what to do in 3.3.0 | a decision, see below |
+| R3 | CI with the last changes. In the last run only the test `natpmp` failed, of what is required: it was a fault of the test, fixed | the branch in GitHub |
+| R4 | Phase 5, or move it to 3.3.1 | R1 to R3 |
+| R5 | Release 3.2.2, as it is now | a date |
+| R6 | Release 3.3.0: date in `CHANGES.md`, tag of the version, and `pre-3.3.0-protocol-cleanup` with it | the rest |
 
 ### To decide
 
-- Overnet: the proposal is to remove only its exclusive part, in a later version, after 4.2.
-- 4.6: the proposal is to look at the first three in 3.3.0, and leave the others for later.
+- Kademlia: the proposal is to say in 3.3.0 that it only speaks the version 1, and finds only a part of the
+  network (the text of the option and `CHANGES.md`), and write the version 2 in a later version. It is a big
+  change (L): new messages, keys, and packets with obfuscation, with tests against aMule.
+- Overnet: together with Kademlia, see its proposal.
+- 4.6: the proposal is to do the first four in 3.3.0, and leave the others for later. For the first one: save the
+  list some seconds after a download is added, removed or changes its owner.
 
 ### Not checked
 
@@ -293,11 +325,11 @@ Pending
 
 ### Later, without a version
 
-In no order, except Soulseek before the eDonkey server:
+In no order, except where it says so, and Soulseek before the eDonkey server:
 
 - Soulseek: port it or write it again.
 - eDonkey server: see if it is worth recovering.
-- Overnet, if its proposal is accepted.
+- Kademlia version 2, before Soulseek, and Overnet with it.
 - Direct Connect: TLS for NMDC, and see if ADC and ADCS are worth it.
 - Gnutella: use it for a version, then decide if it is on by default.
 - Gnutella2: check a complete download with Shareaza, then the same.
@@ -313,10 +345,9 @@ Order
 
 Phases 1 to 3 and most of 4 are done. What is left:
 
-1. 4.2 without ports open, and then with them.
-2. 4.6, what is decided for 3.3.0.
-3. Phase 5. It can go in parallel with the others.
-4. The releases: 3.2.2 first.
+1. 4.6 and Kademlia, what is decided for 3.3.0.
+2. Phase 5. It can go in parallel with the others.
+3. The releases: 3.2.2 first.
 
 Decisions
 ---------

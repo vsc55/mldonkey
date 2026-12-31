@@ -10,8 +10,8 @@ Summary
 
 | State | Protocols or modules |
 | --- | --- |
-| On by default | eDonkey, Kademlia, BitTorrent, Direct Connect, FileTP (HTTP, FTP, SSH) |
-| Off by default | Gnutella, Gnutella2, FastTrack (since 3.3.0), Overnet (built, `enable_overnet` is off) |
+| On by default | eDonkey, BitTorrent, Direct Connect, FileTP (HTTP, FTP, SSH) |
+| Off by default | Gnutella, Gnutella2, FastTrack (since 3.3.0), Overnet and Kademlia (built, `enable_overnet` and `enable_kademlia` are off) |
 | Kept, not built | Soulseek, eDonkey server |
 | Removed | OpenFT, OpenNap, `donkeySupernode`, `commonBitzi` |
 
@@ -129,7 +129,8 @@ The tests with other programs are `amule`, `torrent_clients`, `direct_connect` a
 Not checked
 -----------
 
-- Real networks, Kademlia with other nodes, a complete download in Gnutella2, any transfer in FastTrack.
+- A complete download in Gnutella2, any transfer in FastTrack. The real networks were tested later, see 4.2 in
+  the plan.
 - Downloads by FTP and SSH.
 - The GTK interfaces, Windows, macOS and CI.
 - `make mlnet.static`: it doesn't link, before and after the clean-up. See the plan.
