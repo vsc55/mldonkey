@@ -215,7 +215,7 @@ nothing, not that nobody uses it.
 | Protocol or module | State of the network | State of the implementation | Build state | Functional state | Decision | Planned version | Priority | Technical justification | Relevant dependencies |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | eDonkey | active | maintained | on by default | downloads in both directions with aMule and between two cores; downloads from real eMule and aMule | keep | 3.3.0 | high | main network | Crypto++ for SecureUserIdent |
-| Kademlia | active, version 2 | **only version 1**, shares its code with Overnet | built with eDonkey, off by default (`enable_kademlia`) | **finds a part of the network**: nodes, results and some sources (4.2) | keep, version 2 to decide | none | high | sources without servers | `donkeyOvernet.ml` |
+| Kademlia | active, version 2 | **only version 1**, shares its code with Overnet | built with eDonkey, off by default (`enable_kademlia`) | **finds a part of the network**: nodes, results and some sources (4.2) | keep, version 2 in a later version | none | high | sources without servers | `donkeyOvernet.ml` |
 | BitTorrent | active | maintained, only the version 1 | on by default | downloads in both directions with libtorrent and Transmission; downloads in the real network | keep | 3.3.0 | high | main network | `num` |
 | Direct Connect | active: about 250 public hubs, 226 of the 259 in dchublist.org are NMDC | NMDC without TLS, no ADC | on by default | downloads in both directions with EiskaltDC++ | keep | 3.3.0 | medium | works with most of the hubs, see its limits below | none |
 | FileTP: HTTP, FTP, SSH | does not apply | maintained | on by default | HTTP, FTP (vsftpd) and SSH (OpenSSH) checked | keep | 3.3.0 | medium | used by itself and as mirrors of other downloads | `ssh` program for SSH |
@@ -328,10 +328,10 @@ Pending
 
 ### To decide
 
-- Kademlia: 3.3.0 says that it only speaks the version 1, and finds only a part of the network (the text of
-  the option and `CHANGES.md`). The proposal is to write the version 2 in a later version. It is a big
-  change (L): new messages, keys, and packets with obfuscation, with tests against aMule.
-- Overnet: together with Kademlia, see its proposal.
+- The tigertrees that the core sends without the DIME format: see "Not done" in 4.6. In 3.3.0, or later.
+
+Decided on 2026-12-31: the version 2 of Kademlia and Overnet are for a later version. 3.3.0 says that Kademlia
+only speaks the version 1, and finds only a part of the network (the text of the option and `CHANGES.md`).
 
 ### Not checked
 
@@ -352,7 +352,9 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
 
 - Soulseek: port it or write it again.
 - eDonkey server: see if it is worth recovering.
-- Kademlia version 2, before Soulseek, and Overnet with it.
+- Kademlia version 2, before Soulseek (decided). It is a big change (L): new messages, keys, and packets with
+  obfuscation, with tests against aMule. Overnet is evaluated with it, see its proposal: its removal still needs
+  an authorisation of its own.
 - Direct Connect: TLS for NMDC, and see if ADC and ADCS are worth it.
 - BitTorrent: see if encrypted connections, the exchange of peers (PEX) and the version 2 of the torrents are worth
   it. The core has none of them.
