@@ -32,7 +32,7 @@ def core(name, ip, inside=(), **options):
                 allowed_ips='["%s";]' % IP, auto_commit='true',
                 files={'donkey.ini': {'port': '4662', 'update_server_list_server': 'false'},
                        'bittorrent.ini': {'dht_port': '0'}}, **options)
-seller, buyer = core('from', IP), core('to', OTHER_IP, inside, max_hard_download_rate='700', save_progress_delay='5.0')
+seller, buyer = core('from', IP), core('to', OTHER_IP, inside, max_hard_download_rate='500', save_progress_delay='5.0')
 data = os.urandom(SIZE)
 with open(seller.path('incoming/files/film.bin'), 'wb') as f:
     f.write(data)
@@ -82,7 +82,7 @@ there = until(has_blocks, 60)
 check('some blocks arrive', there, buyer.admin('vd 1'))
 # more than what it had when the list changed, that is also saved
 more = lambda: progress() and progress()[0] > (there or [0])[0] + 2000000
-check('the progress is saved while it downloads', until(more, 30), (progress(), there, downloaded()))
+check('the progress is saved while it downloads', until(more, 50), (progress(), there, downloaded()))
 kept = progress() or [0, 0]
 crash()
 buyer.start()
