@@ -488,11 +488,13 @@ let overnet_protocol_connect_version =
   define_option overnet_section [
     Proto.options_section_name;
     "protocol_connect_version"]
+    ~restart: true
     "The protocol version sent on Overnet connections"
     int_option 1044
 
 let overnet_protocol_connectreply_version =
   define_option overnet_section [Proto.options_section_name; "protocol_connectreply_version"]
+    ~restart: true
     "The protocol version sent on Overnet connections replies"
     int_option 44
 
