@@ -1508,7 +1508,20 @@ let rec update_events list =
 (* We should probably only send "update" to the current state of
 the info already sent to *)
 let next_clean_table = ref (last_time () + 1800)
-  
+
+(* A network can be turned on and off by its option, a command or a GUI: tell
+   all the GUIs when it changes, whoever did it *)
+let network_states = Hashtbl.create 10
+
+let check_network_states () =
+  networks_iter_all (fun n ->
+      let enabled = network_is_enabled n in
+      let changed =
+        try Hashtbl.find network_states n.network_num <> enabled
+        with Not_found -> false in
+      Hashtbl.replace network_states n.network_num enabled;
+      if changed then network_must_update n)
+
 let update_gui_info () =
   with_guis check_gui_user;
   with_guis (fun gui -> send_accounts gui false);
@@ -1546,6 +1559,7 @@ let update_gui_info () =
       }) in
   with_guis(fun gui -> 
       gui_send gui msg);       
+  check_network_states ();
   let events = List.rev !events_list in
   events_list := [];
   update_events events;

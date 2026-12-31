@@ -6,7 +6,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 TESTS = ['startup', 'permissions', 'sessions', 'accounts', 'passwords', 'web',
          'mails_and_peers', 'same_md4', 'magnet', 'slow_peer', 'natpmp', 'transfers', 'missing_network', 'hub_names',
          'merged_state', 'recheck', 'crash', 'killed', 'shared_changes',
-         'file_format', 'https', 'dc_shares', 'overnet', 'used_ports']
+         'file_format', 'https', 'dc_shares', 'overnet', 'used_ports', 'network_state']
 
 # with programs that have to be installed: only if they are named
 OTHERS = ['ftp_ssh', 'amule', 'torrent_clients', 'direct_connect', 'gnutella']
