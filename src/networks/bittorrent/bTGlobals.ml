@@ -252,6 +252,24 @@ let can_handle_tracker = function
   | `Udp _ -> true
   | `Other _ -> false
 
+let is_https_tracker = function
+  | `Other url -> String2.starts_with (String.lowercase url) "https:"
+  | _ -> false
+
+(** what the user has to know when no tracker of the torrent can be used *)
+let trackers_warning file =
+  let trackers = List.filter (fun url -> url <> `Other "")
+    (List.map (fun t -> t.tracker_url) file.file_trackers) in
+  if not !!use_trackers || trackers = [] || List.exists can_handle_tracker trackers then None
+  else Some (Printf.sprintf "%s. %s"
+    (if List.for_all is_https_tracker trackers
+     then "all its trackers are https, and only http and udp are supported"
+     else "none of its trackers is http or udp, the only ones supported")
+    (if file.file_private
+     then "It is private, so it will hardly find sources"
+     else if (match !bt_dht with Some _ -> true | None -> false) then "It can only find sources with DHT"
+     else "DHT is off too, so it will hardly find sources"))
+
 let set_trackers file file_trackers =
   List.iter (fun url ->
         let url = make_tracker_url url in
@@ -270,7 +288,8 @@ let set_trackers file file_trackers =
             tracker_id = "";
             tracker_key = "";
             tracker_status = if can_handle_tracker url then Enabled 
-                             else Disabled_mld (intern "Tracker type not supported")
+                             else Disabled_mld (intern (if is_https_tracker url
+                               then "https is not supported" else "Tracker type not supported"))
           } in
           file.file_trackers <-  t :: file.file_trackers)
   file_trackers

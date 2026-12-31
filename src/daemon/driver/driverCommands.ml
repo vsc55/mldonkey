@@ -454,6 +454,9 @@ let _ =
           | [kind; url] -> kind, url, 0
           | _  -> failwith "Bad number of arguments"
         in
+        match CommonWeb.url_not_supported url with
+        | Some reason -> "url not added to web_infos: " ^ reason
+        | None ->
         web_infos_add kind period url;
         (match web_infos_find url with
         | None -> ()
@@ -481,7 +484,7 @@ let _ =
                     Hashtbl.iter (fun key w ->
                       if w.kind = arg || w.url = arg then begin
                         CommonWeb.load_url false w;
-                        list := (match CommonWeb.kind_not_used w.kind with
+                        list := (match CommonWeb.not_downloaded w.kind w.url with
                           | Some reason -> Printf.sprintf "%s (no: %s)" arg reason
                           | None -> arg) :: !list
                       end

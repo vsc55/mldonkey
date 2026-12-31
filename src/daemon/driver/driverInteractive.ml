@@ -2271,6 +2271,9 @@ let dllink_query_networks html url user group =
     dllink_print_result html url "Added link" !result
 
 let dllink_parse html url user =
+  match Http_client.not_supported !CommonOptions.http_proxy url with
+  | Some reason -> dllink_print_result html url "Unable to download" [reason]
+  | None ->
   if (String2.starts_with url "http") then (
     let u = Url.of_string url in
     let module H = Http_client in

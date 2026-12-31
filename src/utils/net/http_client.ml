@@ -37,9 +37,10 @@ type http_request =
 | DELETE
 | TRACE
 
-type error = [ `HTTP of int | `RST of BasicSocket.close_reason | `DNS | `Block of Ip.t ]
+type error = [ `Not_supported of string | `HTTP of int | `RST of BasicSocket.close_reason | `DNS | `Block of Ip.t ]
 
 let show_error = function
+| `Not_supported reason -> reason
 | `HTTP code -> Printf.sprintf "HTTP error code %d" code
 | `RST reason -> Printf.sprintf "Connection closed : %s" (BasicSocket.string_of_reason reason)
 | `DNS -> Printf.sprintf "DNS resolution failed"
@@ -90,6 +91,19 @@ let basic_request = {
     req_filter_ip = (fun _ -> true);
     req_max_size = 256 * 1024 * 1024;
   }
+
+(* Why an address can't be used, or None. There is no TLS here, and without this
+   an https address with a port would get the request without encryption. A proxy
+   receives the complete address, and can use TLS by itself. *)
+let not_supported proxy url =
+  if proxy = None && String2.starts_with (String.lowercase url) "https:" then
+    Some "https addresses are not supported, only http"
+  else None
+
+let check_supported r =
+  match not_supported r.req_proxy (Url.to_string r.req_url) with
+  | Some reason -> failwith reason
+  | None -> ()
 
 (* A URL can come from a torrent, a feed or a redirection, and each part of it
    goes in a line of the request: with an end of line or a space in it, it
@@ -257,6 +271,7 @@ let def_ferr = (fun _ -> ())
 let request_timeout = 120.
 
 let rec get_page r content_handler f ferr =
+  check_supported r;
   let ok = ref false in
   (* another request does the job now: the end of this one is not the result *)
   let replaced = ref false in
@@ -337,8 +352,17 @@ let rec get_page r content_handler f ferr =
         if buf.len > 0 then
           content_handler sock buf.len
 
-    | 301 | 302 | 304 ->
+    | 301 | 302 | 304 | 307 | 308 ->
         if !verbose then lprintf_nl "%d: Redirect" ans_code;
+        let location = try snd (List.find (fun (name, _) ->
+            String.lowercase name = "location") headers) with Not_found -> "" in
+        begin match not_supported r.req_proxy location with
+        | Some reason ->
+            lprintf_nl "%s redirects to %s: %s" (Url.to_string_no_args old_url)
+              (String.escaped (fst (String2.cut_at location '?'))) reason;
+            ferr (`Not_supported reason);
+            close sock Closed_by_user
+        | None ->
   let retrynum = r.req_retry in
         if retrynum < r.req_max_retry then begin
             try
@@ -386,6 +410,7 @@ let rec get_page r content_handler f ferr =
         else begin
           lprintf_nl "more than %d redirections, aborting." r.req_max_retry;
           raise Not_found
+        end
         end
           
     | 400 when r.req_request = HEAD ->
@@ -451,7 +476,8 @@ let io_copy ?(max_size = max_int) input output =
     done
   with IO.No_more_input -> ()
 
-let wget r f = 
+let wget ?(ferr=def_ferr) r f =
+  check_supported r;
 
   let file_buf = Buffer.create 1000 in
   let file_size = ref 0L in
@@ -526,7 +552,7 @@ let wget r f =
         lprintf_nl "Exception %s in loading downloaded file %s" (Printexc2.to_string e) filename;
         Sys.remove filename;
         raise Not_found
-  ) def_ferr
+  ) ferr
   with e -> 
     lprintf_nl "Exception %s in wget" (Printexc2.to_string e); 
     raise Not_found

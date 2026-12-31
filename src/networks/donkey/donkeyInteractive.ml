@@ -733,7 +733,9 @@ let commands = [
     begin
       let nservers = List.length (Hashtbl2.to_list servers_by_key) in
       if (String2.starts_with filename "http") then
-        begin
+        match Http_client.not_supported !CommonOptions.http_proxy filename with
+        | Some reason -> Printf.sprintf "%s not downloaded: %s" filename reason
+        | None -> begin
           ignore (download_server_met filename);
           Printf.sprintf "download of %s started, check log for results" filename
         end

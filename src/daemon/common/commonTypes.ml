@@ -874,6 +874,7 @@ and event =
 | Root_console_message_event of string
 | Console_message_event of string
 | File_commit_error_event of file * string
+| File_warning_event of file * string
   
 exception FormatFound of format
 

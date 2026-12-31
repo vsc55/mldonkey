@@ -56,6 +56,13 @@ let add_web_kind ?(not_used = fun () -> None) kind descr f =
 let kind_not_used kind =
   try (List.assoc kind !file_kinds).not_used () with Not_found -> None
 
+let url_not_supported url = Http_client.not_supported !CommonOptions.http_proxy url
+
+let not_downloaded kind url =
+  match kind_not_used kind with
+  | None -> url_not_supported url
+  | reason -> reason
+
   
 let mldonkey_wget_url w f =
   (match w.state with
@@ -184,6 +191,7 @@ let mldonkey_wget_url w f =
               lprintf_nl (_b "local file %s not found, HTTP request failed (error %d)") file x;
               w.state <- None
             end
+          | `Not_supported _ -> w.state <- None
           | _ -> ()
       )
     with e -> 
@@ -208,7 +216,7 @@ let mldonkey_wget w f =
     mldonkey_wget_url w f
       
 let rec load_url can_fail w =
-  match kind_not_used w.kind with
+  match not_downloaded w.kind w.url with
   | Some reason -> lprintf_nl (_b "%s (%s) not downloaded: %s") w.kind w.url reason
   | None -> load_used_url can_fail w
 
