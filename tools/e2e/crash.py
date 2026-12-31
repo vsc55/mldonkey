@@ -32,7 +32,7 @@ def core(name, ip, inside=(), **options):
                 allowed_ips='["%s";]' % IP, auto_commit='true',
                 files={'donkey.ini': {'port': '4662', 'update_server_list_server': 'false'},
                        'bittorrent.ini': {'enable_dht': 'false'}}, **options)
-seller, buyer = core('from', IP), core('to', OTHER_IP, inside, max_hard_download_rate='700')
+seller, buyer = core('from', IP), core('to', OTHER_IP, inside, max_hard_download_rate='700', save_progress_delay='5')
 data = os.urandom(SIZE)
 with open(seller.path('incoming/files/film.bin'), 'wb') as f:
     f.write(data)
@@ -74,10 +74,18 @@ check('and its changes', until(lambda: 'my film.bin' in saved() and re.search(r'
 def has_blocks():
     now = downloaded()
     return now and now[0] > BLOCK and now[4] >= 1 and now
+def progress():
+    """the bytes and verified blocks that files.ini says, when there is one"""
+    size, blocks = (re.search(p, saved()) for p in (r'file_downloaded = (\d+)', r'file_chunks = "?(\d+)'))
+    return size and blocks and '3' in blocks.group(1) and [int(size.group(1)), blocks.group(1).count('3')]
 there = until(has_blocks, 60)
 check('some blocks arrive', there, buyer.admin('vd 1'))
+check('the progress is saved while it downloads', until(progress, 30), (progress(), downloaded()))
+kept = progress() or [0, 0]
 crash()
 buyer.start()
+now = downloaded() or [0] * 5
+check('it goes on from there', now[0] >= kept[0] > BLOCK and now[4] >= kept[1] > 0, (kept, now))
 text = buyer.admin('vd 1')
 users = buyer.admin('users')
 check('it has the users that were made with commands', re.search(r'\banna\b.*friends', users)

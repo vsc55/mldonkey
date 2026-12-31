@@ -1655,6 +1655,15 @@ let save_options_delay = define_expert_option current_section ["save_options_del
   Changes to this option require a core restart."
     float_option 900.0
 
+let save_progress_delay = define_expert_option current_section ["save_progress_delay"]
+  ~restart: true
+  "The delay in seconds between two saves of the progress of the downloads.
+  After a crash, what was downloaded in the last one or two of these delays is
+  downloaded again. With 0, the progress is only saved every save_options_delay
+  and when the list of downloads changes.
+  Changes to this option require a core restart."
+    float_option 60.0
+
 let server_connection_timeout = define_expert_option current_section ["server_connection_timeout"]
   "timeout when connecting to a server"
     float_option 30.

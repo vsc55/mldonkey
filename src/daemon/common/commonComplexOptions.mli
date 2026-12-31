@@ -22,7 +22,9 @@ type 'a entry = Loaded of 'a | Kept of Options.option_value
 
 val load : unit -> unit
 val save : unit -> unit
+val save_files_ini : unit -> bool
 val save_downloads : unit -> unit
+val save_progress : unit -> unit
 val save_sources : unit -> unit
 val backup_options : unit -> unit
 val allow_saving_ini_files : bool ref
