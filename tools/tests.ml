@@ -503,6 +503,24 @@ let test_valid_peer () =
   List.iter (t false "192.0.2.1") [0; -1; 65536];
   t false ~id:(Options.(!!) BTOptions.client_uid) "192.0.2.1" 6881
 
+let test_bootstrap_nodes () =
+  let module O = BTOptions in
+  let show l = String.concat " " (List.map (fun (host, port) -> sprintf "%s:%d" host port) l) in
+  let t name expected nodes =
+    test ~s:("DHT bootstrap nodes: " ^ name) (fun () ->
+      let r = O.update_bootstrap_nodes nodes in
+      if r <> expected then failwith (show r)) in
+  let mine = "dht.example.com", 1234 in
+  let defaults = O.default_bootstrap_nodes in
+  t "new installation" defaults defaults;
+  t "version 1" defaults ["service.ygrek.org.ua", 6881; "router.bittorrent.com", 8991];
+  t "version 0" defaults ["router.utorrent.com", 6881; "router.transmission.com", 6881];
+  t "one of the user" (mine :: defaults) ["router.bittorrent.com", 8991; mine];
+  t "one that is already there" (List.hd defaults :: List.tl defaults)
+    [List.hd defaults; "service.ygrek.org.ua", 6881];
+  t "only the ones of the user" [mine] [mine];
+  t "none" [] []
+
 let test_login () =
   let module U = CommonUserDb in
   let ip = Ip.of_string "192.0.2.1" and other_ip = Ip.of_string "192.0.2.2" in
@@ -1314,6 +1332,7 @@ let () =
   test_directory_error ();
   test_mail ();
   test_valid_peer ();
+  test_bootstrap_nodes ();
   test_login ();
   test_password_hash ();
   test_bad_password_message ();

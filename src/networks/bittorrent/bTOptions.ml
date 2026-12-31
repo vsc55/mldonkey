@@ -172,11 +172,29 @@ let use_trackers = define_option bittorrent_section ["use_trackers"]
   "Send announces to trackers"
   bool_option true
 
+(* All of them answered on 2026-12-31 *)
+let default_bootstrap_nodes = [
+    "dht.transmissionbt.com", 6881;
+    "router.bittorrent.com", 6881;
+    "dht.libtorrent.org", 25401;
+  ]
+
+(* The default ones of the previous versions that don't answer anymore *)
+let obsolete_bootstrap_nodes = [
+    "service.ygrek.org.ua", 6881;
+    "router.bittorrent.com", 8991;
+    "router.utorrent.com", 6881;
+    "router.transmission.com", 6881;
+  ]
+
+(* Only lists with some obsolete node change: the ones that the user added
+   stay, and go first *)
+let update_bootstrap_nodes nodes =
+  let current = List.filter (fun n -> not (List.mem n obsolete_bootstrap_nodes)) nodes in
+  if List.length current = List.length nodes then nodes else
+    current @ List.filter (fun n -> not (List.mem n current)) default_bootstrap_nodes
+
 let dht_bootstrap_nodes = define_option bittorrent_section ["dht_bootstrap_nodes"]
   "Addresses of nodes used to bootstrap DHT network. Tried in order until enough nodes are found."
-  (list_option addr_option)
-  [
-    "service.ygrek.org.ua",6881;
-    "router.bittorrent.com", 8991;
-  ]
+  (list_option addr_option) default_bootstrap_nodes
 

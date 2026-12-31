@@ -63,7 +63,7 @@ let () =
       Sys.set_signal Sys.sighup (Sys.Signal_handle (fun _ -> show dht));
       BasicSocket.add_infinite_timer 1800. (fun () -> run_queries dht);
       BasicSocket.add_infinite_timer 3600. (fun () -> store file dht.M.rt);
-      let routers = ["router.bittorrent.com", 8991] @ peers in
+      let routers = ["dht.transmissionbt.com", 6881; "router.bittorrent.com", 6881] @ peers in
       bootstrap dht ~routers;
       BasicSocket.loop ()
     | _ -> Printf.eprintf "Usage : %s <storage> <port> [<peer_addr:port>]*\n" Sys.argv.(0)

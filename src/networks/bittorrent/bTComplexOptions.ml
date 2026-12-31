@@ -319,17 +319,9 @@ let rec update_options () =
   in
 
   match !!options_version with
-  | 0 ->
-      let present = ref false in
-      (* drop obsolete addresses, add new *)
-      dht_bootstrap_nodes =:= List.filter (function
-        | "router.utorrent.com", 6881 -> false
-        | "router.transmission.com", 6881 -> false
-        | "router.bittorrent.com", 8991 -> present := true; true
-        | _ -> true) !!dht_bootstrap_nodes;
-      if not !present then
-        dht_bootstrap_nodes =:= ("router.bittorrent.com", 8991) :: !!dht_bootstrap_nodes;
-      update 1
+  | 0 | 1 ->
+      dht_bootstrap_nodes =:= update_bootstrap_nodes !!dht_bootstrap_nodes;
+      update 2
   | _ -> ()
 
 let () =

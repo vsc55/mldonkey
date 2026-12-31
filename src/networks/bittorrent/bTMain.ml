@@ -94,6 +94,8 @@ let enable () =
         with e ->
             lprintf "Exception in BTTracker.start_tracker: %s\n"
               (Printexc2.to_string e));
+    (* it is also called for all the networks later, but DHT needs its nodes now *)
+    network.op_network_update_options ();
     start_dht ();
     if !!share_scan_interval <> 0 then
     add_session_timer enabler (float_of_int (!!share_scan_interval * 60))
