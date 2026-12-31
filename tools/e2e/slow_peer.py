@@ -1,4 +1,4 @@
-"""BitTorrent: uploads to clients that read slowly"""
+"""BitTorrent: the start of a connection, and uploads to clients that read slowly"""
 import glob, hashlib, os, re, socket, struct, sys, threading, time
 from core import *
 
@@ -24,6 +24,27 @@ def receive(sock, n):
             raise EOFError('connection closed')
         parts += more
     return parts
+
+def start(*parts):
+    """what the core answers in 5 seconds, b'' if it closes the connection"""
+    with socket.create_connection((IP, 6882), 5) as sock:
+        try:
+            for p in parts:
+                sock.sendall(p)
+                time.sleep(.3)
+            return sock.recv(68)
+        except socket.timeout:
+            return 'nothing'
+        except OSError:
+            return b''
+HANDSHAKE = b'\x13BitTorrent protocol' + bytes(8) + info_hash + b'-XX0003-' + bytes(12)
+# the first byte was taken as a length
+for first in 0, 0x13, 0xff:
+    answer = start(bytes([first]) + os.urandom(100))
+    check('an encrypted start, 0x%02x, is closed at once' % first, answer == b'', answer)
+for parts in [HANDSHAKE], [HANDSHAKE[:1], HANDSHAKE[1:]], [HANDSHAKE[:30], HANDSHAKE[30:48], HANDSHAKE[48:]]:
+    answer = start(*parts)
+    check('a handshake in %d parts is answered' % len(parts), answer[:20] == HANDSHAKE[:20], answer)
 
 results = {}
 def download(name, wait):
