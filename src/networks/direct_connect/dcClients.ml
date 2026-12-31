@@ -754,10 +754,11 @@ let rec client_reader c t sock =
                  
                end else if (t.Direction.level < our_level) then begin (* we win and start downloading *)
                  if !verbose_msg_clients then lprintf_nl "  We won the election..."
-               end else                                               (* otherwise close connection *)       
+               end else begin                                         (* otherwise close connection *)       
                  if !verbose_msg_clients then
                    lprintf_nl "  Stalemate (levels are equal), closing";
                  close sock (Closed_for_error "Negotiation download: Stalemate" )
+               end
            | _ -> () ) (* Upload *)
       | DcConnectionStyle (MeActive (Download our_level))
       | DcConnectionStyle (ClientActive (Download our_level)) -> (* connection is ready for uploading             *)

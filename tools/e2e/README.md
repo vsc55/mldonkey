@@ -37,3 +37,4 @@ These ones use other programs, so they only run if they are named:
 | --- | --- | --- |
 | `amule` | downloads in both directions with aMule, with a simulated eDonkey server | `amule-daemon` `amule-utils` |
 | `torrent_clients` | torrents and magnet links in both directions with libtorrent (qBittorrent, Deluge) and Transmission | `python3-libtorrent` `transmission-daemon` `transmission-cli` |
+| `direct_connect` | downloads in both directions with EiskaltDC++, with a simulated hub | `eiskaltdcpp-daemon` |

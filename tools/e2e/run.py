@@ -7,7 +7,7 @@ TESTS = ['startup', 'permissions', 'sessions', 'accounts', 'passwords', 'web',
          'mails_and_peers', 'same_md4', 'magnet', 'slow_peer', 'natpmp', 'transfers']
 
 # with programs that have to be installed: only if they are named
-OTHERS = ['amule', 'torrent_clients']
+OTHERS = ['amule', 'torrent_clients', 'direct_connect']
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('tests', nargs='*', metavar='test', help=', '.join(TESTS + OTHERS))
