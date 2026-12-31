@@ -40,11 +40,10 @@ open G2ComplexOptions
 
 let g2_parse_redirector_page f =
   let s = File.to_string f in
-  clean_file s;
-  let lines = String2.split_simplify s '\n' in
+  let lines = String2.split_simplify (clean_file s) '\n' in
   List.iter (fun line ->
       match String2.split_simplify line '|' with
-        "h" :: ip_port :: n :: _ ->
+        ("h" | "H") :: ip_port :: _ ->
           begin
             try
               let ip, port = String2.cut_at ip_port ':' in
@@ -52,8 +51,8 @@ let g2_parse_redirector_page f =
                 ignore (H.new_host (Ip.addr_of_string ip) (int_of_string port) Ultrapeer)
             with _ -> ()
           end
-      | "u" :: url :: _ ->
-          if not (List.mem url !!redirectors) then begin
+      | ("u" | "U") :: url :: _ ->
+          if valid_cache_url url !!redirectors then begin
             redirectors =:= url :: !!redirectors;
             if !verbose then lprintf_nl "Received redirector %s" url
           end

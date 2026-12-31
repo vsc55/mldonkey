@@ -51,8 +51,12 @@ type file_uri =
 let port = 6347
 let config_file = "gnutella2.ini"
 let redirectors = [
-    "http://g2cache.theg2.net/gwcache/lynnx.asp";
-  "http://bazooka1.servehttp.com/g2/bazooka.php";
+    "http://cache.jayl.de/g2/gwc.php";
+    "http://cache.trillinux.org/g2/bazooka.php";
+    "http://dkac.trillinux.org/dkac/dkac.php";
+    "http://gweb3.4octets.co.uk/gwc.php";
+    "http://midian.jayl.de/g2/bazooka.php";
+    "http://skulls.gwc.dyslexicfish.net/skulls.php";
   ]
 
 let options_prefix = "G2-"

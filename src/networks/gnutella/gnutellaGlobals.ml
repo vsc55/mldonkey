@@ -613,9 +613,19 @@ let parse_magnet url =
   else raise Not_found
 *)    
     
+(* The answer of a web cache: one item in each line *)
 let clean_file s =
-  String2.replace_char s '\r' '\n';
-  String2.replace_char s ' ' '\n'
+  String2.replace_char (String2.replace_char s '\r' '\n') ' ' '\n'
+
+(* The URLs that a remote web cache gives are kept and fetched later: only
+   http URLs, not to local addresses, and not too many *)
+let valid_cache_url url known =
+  String2.starts_with url "http://" && not (String.contains url ' ') &&
+  List.length known < 100 && not (List.mem url known) &&
+  (try
+     let server = (Url.of_string url).Url.server in
+     (try Ip.usable (Ip.of_string server) with _ -> true)
+   with _ -> false)
 
 let local_login () =
   let name = !!global_login in

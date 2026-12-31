@@ -640,8 +640,10 @@ let g2_decode_payload names be s =
     | [ "V" ; "NH" ;"KHL" ] -> KHL_NH_V (String.sub s 0 4)
     | [ "LS"; "NH" ;"KHL" ] -> KHL_NH_LS (M.get_uint64_32 s 0, M.get_uint64_32 s 4)
     | [ "HS"; "NH" ;"KHL" ] -> 
-        assert (String.length s = 2);
-        KHL_NH_HS (get_uint8 s 0, get_uint8 s 1)
+        if String.length s = 2 then
+          KHL_NH_HS (get_uint8 s 0, get_uint8 s 1)
+        else
+          KHL_NH_HS (M.get_int16 s 0, M.get_int16 s 2)
     | [ "CH" ; "KHL" ] -> 
         let len = String.length s in
         KHL_CH (M.get_addr s 0 (len - 4), M.get_uint64_32 s (len-4))

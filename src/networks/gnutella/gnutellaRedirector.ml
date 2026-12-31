@@ -48,19 +48,9 @@ let parse_urlfile file url_string =
   (* Http_client.wget does not delete the temp file anymore *)
   (try Sys.remove file with _ -> ());
   if !verbose then lprintf_nl "Parsing urlfile from %s:\n%s" url_string s;
-  clean_file s;
-  let lines = String2.split_simplify s '\n' in
-  (* the lines come from a remote web cache, and are kept and fetched
-     later: only http URLs, not to local addresses, and not too many *)
-  let valid_url line =
-    String2.starts_with line "http://" && not (String.contains line ' ') &&
-    (try
-       let server = (Url.of_string line).Url.server in
-       (try Ip.usable (Ip.of_string server) with _ -> true)
-     with _ -> false) in
+  let lines = String2.split_simplify (clean_file s) '\n' in
   List.iter (fun line ->
-      if valid_url line && List.length !!gnutella_hostfiles < 100 &&
-        not (List.mem line !!gnutella_hostfiles) then begin
+      if valid_cache_url line !!gnutella_hostfiles then begin
         gnutella_hostfiles =:= line :: !!gnutella_hostfiles;
         if !verbose then lprintf_nl "Added GWebCache %s" line;
       end
@@ -107,30 +97,34 @@ let parse_hostfile file url_string =
     end;
   end
   else begin
-    clean_file s;
-    let lines = String2.split_simplify s '\n' in
+    let lines = String2.split_simplify (clean_file s) '\n' in
     if !verbose then lprintf_nl "Parsing response from %s:\n%s" url_string s;
     List.iter (fun line ->
       try
-        let ip, port = String2.cut_at line ':' in
+        (* ip:port, or H|ip:port|age in the second version of the caches *)
+        let host = match String2.split line '|' with
+            ("h" | "H") :: host :: _ -> host
+          | _ -> line in
+        let ip, port = String2.cut_at host ':' in
+        let ip = Ip.of_string ip and port = int_of_string port in
         if !verbose then
-          lprintf_nl "Adding ultrapeer from hostfile %s %s" ip port;
-        ignore (H.new_host (Ip.addr_of_string ip) (int_of_string port) Ultrapeer)
+          lprintf_nl "Adding ultrapeer from hostfile %s %d" (Ip.to_string ip) port;
+        ignore (H.new_host (Ip.addr_of_ip ip) port Ultrapeer)
       with _ -> ()
     ) lines
   end
 
 let next_redirector_access = ref 0
   
-let connect_hostfile _ =
+let rec connect_hostfile _ =
   match !redirectors_hostfiles with
-    [] ->
-      if !next_redirector_access < last_time () then begin
-          (* 12 hour interval between redirector re-connection attempts *)
-          next_redirector_access := last_time () + (3600*12);
-          redirectors_hostfiles := !!gnutella_hostfiles
-      end 
-      else begin
+    [] when !next_redirector_access < last_time () && !!gnutella_hostfiles <> [] ->
+      (* 12 hour interval between redirector re-connection attempts *)
+      next_redirector_access := last_time () + (3600*12);
+      redirectors_hostfiles := !!gnutella_hostfiles;
+      connect_hostfile ()
+  | [] ->
+      begin
         if !verbose then lprintf_nl "connect_hostfile: no gwebcaches, too soon";
       end;
       connect_urlfile ();

@@ -47,6 +47,7 @@ Core
 * BitTorrent: don't close the connection of a client that receives more slowly than we send, its output buffer overflowed. And no error when a download finishes while the core connects to one of its clients
 * BitTorrent: downloads from and to Transmission 4.0 start: it didn't read our first messages until it received another one, up to 2 minutes later. And with a magnet link, wait some seconds before connecting again to the client that gave the torrent: it refused the second connection, and was not tried again for a long time
 * Direct Connect: when both clients want to download from the other one, the transfer starts: the core closed the connection also when it was decided who goes first
+* Gnutella and Gnutella2 (they need `--enable-gnutella` and `--enable-gnutella2`) connect again: they didn't understand the answers of the web caches, and all the caches of the list were gone. The connections are compressed, most Gnutella clients refuse the others. If you already have a gnutella.ini or gnutella2.ini, remove `hostfiles`, `redirectors` and `deflate_connections` from them, while the core is stopped, to have the new values
 
 Build
 
