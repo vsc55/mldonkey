@@ -14,9 +14,9 @@ BuildRoot:      %{_tmppath}/%{name}-buildroot
 
 %description
  MLdonkey (mlnet) is a generic peer-to-peer file-sharing client, written in
-Objective-Caml, that can access the eDonkey2000, Overnet, Gnutella,
-BitTorrent and Soulseek networks. Gnutella2, Direct-Connect and Open-Napster
-networks also have alpha support.
+Objective-Caml, that can access the eDonkey2000, Kademlia, BitTorrent and
+Direct Connect networks, and download files by HTTP and FTP. Gnutella and
+Gnutella2 are optional when it is built.
 
 MLdonkey can be controlled via telnet (telnet 127.0.0.1 4000)
 and WEB (http://127.0.0.1:4080/) interfaces. It can also be

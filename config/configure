@@ -693,7 +693,6 @@ DONKEY_SUI_FILE
 DONKEY_SUI
 DONKEY
 FASTTRACK
-OPENFT
 SOULSEEK
 FILETP
 BITTORRENT
@@ -1482,7 +1481,8 @@ Optional Features:
   --disable-filetp        disable support for fileTP
   --disable-gnutella      disable support for Gnutella
   --disable-gnutella2     disable support for Gnutella2
-  --disable-fasttrack     disable support for FastTrack
+  --enable-fasttrack      enable support for FastTrack (obsolete, the next
+                          version will not have it)
   --enable-batch          reply YES to all queries in this script
   --enable-mingw          force compilation with MINGW on Cygwin
   --enable-checks         enable bounds-checking for array/string accesses
@@ -4533,7 +4533,6 @@ LABLGTK_NAME=lablgtk
 
 SOULSEEK=no
 OPEN_NAPSTER=no
-OPENFT=no
 
 # **********   working Networks, enabled by default
 
@@ -4541,9 +4540,12 @@ DONKEY=yes
 BITTORRENT=yes
 GNUTELLA=no
 GNUTELLA2=no
-FASTTRACK=yes
 FILETP=yes
 DIRECT_CONNECT=yes
+
+# **********   obsolete Networks, disabled by default and to be removed
+
+FASTTRACK=no
 
 # **********   predefined configure variations
 
@@ -4622,7 +4624,6 @@ then :
   enableval=$enable_directconnect; DIRECT_CONNECT="$enableval"
 fi
 
-#AC_ARG_ENABLE(openft,        [  --disable-openft        disable support for OpenFT], [OPENFT="$enableval"])
 
 # Check whether --enable-donkey was given.
 if test ${enable_donkey+y}
@@ -11149,12 +11150,6 @@ printf %s "checking OpenNapster... " >&6; }
 printf "%s\n" "yes" >&6; }
   fi
 
-  if test "$OPENFT" = "yes"; then
-    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking OpenFT" >&5
-printf %s "checking OpenFT... " >&6; }
-    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
-printf "%s\n" "yes" >&6; }
-  fi
 echo "-----------------------------------------------"
 echo "     Checking activated networks finished."
 echo "-----------------------------------------------"
@@ -11600,7 +11595,6 @@ rm -f core conftest.err conftest.$ac_objext conftest.beam conftest.$ac_ext
   CXXFLAGS="$HARDENING_CFLAGS $CXXFLAGS"
   LDFLAGS=$SAVE_LDFLAGS
 fi
-
 
 
 
@@ -13021,9 +13015,9 @@ fi
 
 printf " - Fasttrack         "
 if test "$FASTTRACK" = "yes"; then
-  echo "enabled"
+  echo "enabled (warning: obsolete, the next version will not have it)"
 else
-  echo "        disabled"
+  echo "        disabled - obsolete"
 fi
 
 printf " - Gnutella          "
@@ -13056,13 +13050,6 @@ fi
 
 printf " - Soulseek          "
 if test "$SOULSEEK" = "yes"; then
-  echo "enabled          - currently not usable"
-else
-  echo "        disabled - currently not usable"
-fi
-
-printf " - OpenFT            "
-if test "$OPENFT" = "yes"; then
   echo "enabled          - currently not usable"
 else
   echo "        disabled - currently not usable"

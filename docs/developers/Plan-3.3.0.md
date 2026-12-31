@@ -108,22 +108,133 @@ Phase 4: other programs and code not reviewed
 | 4.2 | Real networks | a legal file in eDonkey (high ID and low ID), BitTorrent and Kademlia. Needs ports open in the router | M |
 | 4.3 (done) | Direct Connect, Gnutella, Gnutella2, FastTrack | see which ones still have users and servers. Test those, and propose what to do with the others | M |
 | 4.4 (done) | Review of the rest | the readers of files of others first: `commonMultimedia`, `commonPictures`, `donkeyImport`; then `giftParser`, `guiEncoding`, `gettext`, `*Pandora`, `*Supernode`, `commonBitzi` | L |
+| 4.5 (done, except OpenNap) | Clean-up of protocols | what 4.3 proposed, with the decisions of the next section | L |
 
-4.2 is not started. What 4.3 found, in December 2026:
-
-| Network | Alive? | State of MLDonkey | Proposal |
-| --- | --- | --- | --- |
-| Direct Connect | yes, about 250 public hubs, most of them NMDC | downloads in both directions with EiskaltDC++. No TLS nor ADC: hubs and clients that require them can't be used | keep, on by default |
-| Gnutella | yes, gtk-gnutella and others | downloads in both directions with gtk-gnutella, after fixing it (nothing worked before) | keep, off by default as now: users can try it for a version before deciding |
-| Gnutella2 | yes, Shareaza | connects and finds files in the real network. No complete download checked | the same as Gnutella |
-| FastTrack | no node or list of nodes found | can't be checked | off by default in 3.3.0, remove it in the next version if nobody asks for it |
-
-Code that nothing uses, to remove: `commonBitzi`, `donkeySupernode` and the `*Pandora` of each
-network, about 2000 lines. And the networks that are not built (`opennap`, `soulseek`, `openFT`,
-`src/networks/server`), about 17000 lines: they stay in the history of git.
+4.2 is not started.
 
 Known and not fixed: the core sends its tigertrees without the DIME format, gtk-gnutella
 ignores them (it downloads the file without them).
+
+Protocols
+---------
+
+Decisions of 2026-12-31. The state of the networks is of December 2026, from public lists of
+servers, the pages of other clients and our own tests. "Not found" means that we found
+nothing, not that nobody uses it.
+
+| Protocol or module | State of the network | State of the implementation | Build state | Functional state | Decision | Planned version | Priority | Technical justification | Relevant dependencies |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| eDonkey | active | maintained | on by default | downloads in both directions with aMule and between two cores | keep | 3.3.0 | high | main network | Crypto++ for SecureUserIdent |
+| Kademlia | active | maintained, shares its code with Overnet | on by default, with eDonkey | starts and stops; not checked with real peers (4.2) | keep | 3.3.0 | high | sources without servers | `donkeyOvernet.ml` |
+| BitTorrent | active | maintained, only the version 1 | on by default | downloads in both directions with libtorrent and Transmission | keep | 3.3.0 | high | main network | `num` |
+| Direct Connect | active: about 250 public hubs, 226 of the 259 in dchublist.org are NMDC | NMDC without TLS, no ADC | on by default | downloads in both directions with EiskaltDC++ | keep | 3.3.0 | medium | works with most of the hubs, see its limits below | none |
+| FileTP: HTTP, FTP, SSH | does not apply | maintained | on by default | HTTP checked; FTP and SSH not checked | keep | 3.3.0 | medium | used by itself and as mirrors of other downloads | `ssh` program for SSH |
+| FileTP: HTTPS | does not apply | **never existed**: the core has no TLS | does not apply | an `https://` address gives an error, and leaves a download without sources | nothing to keep; roadmap | none | medium | most of the sites need it today | a TLS library |
+| Gnutella | active, smaller than before | downloads in both directions since 3.3.0 | off by default, `--enable-gnutella` | checked with gtk-gnutella | keep, off | 3.3.0 | low | works, but only from this version | shares its sources with Gnutella2 and FastTrack |
+| Gnutella2 | active (Shareaza) | connects and searches in the real network | off by default, `--enable-gnutella2` | no complete download checked | keep, off | 3.3.0 | low | evaluate it apart from Gnutella | sources of Gnutella (`.mlt`) |
+| FastTrack | defunct, no node found | obsolete | **off by default since 3.3.0**, `--enable-fasttrack` | only its unit tests can be run | off now, remove later | removed in the next version | low | nothing to connect to | sources of Gnutella (`.mlt`) |
+| OpenNap | **not clear**: no public server found, but there are servers and clients with releases of this month | abandoned | not built, doesn't build | none | **on hold**, see below | to decide | low | the removal was approved if the network is dead, and there are signs that it is not | none |
+| OpenFT | not found; last release of its plugin in 2005 | abandoned | never could be built from a clean tree | none | **removed** | 3.3.0 | none | no network and no possible build | none |
+| Soulseek | active, clients in development | incomplete | not built, doesn't build | none | keep, recover | none yet | medium, before the eDonkey server | an active network, see [Unbuilt-modules.md](Unbuilt-modules.md) | common layer |
+| Overnet | closed in 2006 | works, without peers | built with eDonkey, off by default (`enable_overnet`) | starts and stops, finds nobody | evaluate; its removal is **not authorised** | none | low | see below | shares `donkeyOvernet.ml` with Kademlia |
+| eDonkey server | active | abandoned | not built, doesn't build | none | keep | none | low | see [Unbuilt-modules.md](Unbuilt-modules.md) | modules of eDonkey |
+
+### Direct Connect: limits
+
+- Only NMDC. ADC and ADCS hubs can't be used.
+- No TLS, neither with hubs nor with other clients. EiskaltDC++ requires it by default: its
+  user has to allow connections without it.
+
+### OpenNap: on hold
+
+The removal was approved after checking that the network is dead. What was found:
+
+- For the removal: no public server, list of servers or number of users. The documentation of
+  aMule says "inactive, largely defunct".
+- Against it: NAPTIFY, a server and a client compatible with OpenNap, had releases on 2026-12-30
+  and 2026-12-31, and says that it works with older programs. `brown1d/opennap` accepted a change for
+  the clients of Napster 2.0 in November 2026, and there is a library for Rust.
+
+These are facts about programs. How many people use them is not known.
+
+The code (5389 lines) doesn't build and no other network uses it, so to keep it or to remove it
+changes nothing in the core.
+
+### Overnet: analysis and proposal
+
+- **Build.** It is always built with eDonkey. `enable_overnet` is off by default, and an update
+  of old configurations turned it off too.
+- **Activity.** The network closed in 2006. `download.overnet.org` answers with a parked page. The
+  core starts with it, opens a port, and finds no peers.
+- **Only of Overnet.** `donkeyProtoOvernet.ml` and `.mli` (569 lines), and about 60 lines in other
+  modules: `overnet_port` and the rest of its section in `donkey.ini`, the tags of `overnet_connect`,
+  `Brand_overnet`, three counters of activity, the kind `ocl` of `web_infos`, the commands `ov*`.
+- **Shared with Kademlia.** `donkeyOvernet.ml` (2188 lines) is the algorithm of both, with a
+  parameter for the protocol. Its messages have names of Overnet. `donkeyOvernetImport.ml` reads
+  `contact.dat`.
+- **Impact.** For users, none known: it finds nobody. The options would go to the list of options not
+  used of `donkey.ini`. `Brand_overnet` and the counters can be in messages of the GUI protocol or in
+  the statistics: check them first.
+- **Benefit.** Small: about 600 lines, and an option that only confuses.
+- **Risk.** Kademlia uses the same code, and has no test with real peers.
+
+Proposal: remove only what is exclusive of Overnet, in a later version, after 4.2 or with a test of
+Kademlia between several cores. Renaming the shared code is a different change. It needs an
+authorisation of its own.
+
+### Clean-up done
+
+Before it, the core did not start if `files.ini` had a download of a network that is not built, and
+lost the friends of all the networks. That was fixed first: they are not loaded, and stay
+in the files.
+
+| Removed | Files of code | Lines | Why it was sure |
+| --- | --- | --- | --- |
+| OpenFT | 9, and 2 of documentation | 3119 of code | it needed a module that doesn't exist |
+| `donkeySupernode` | 1 | 199 | no module, tool or test used it |
+| `commonBitzi` | 1 | 259 | no module used it, and the site answers 403 to its queries |
+
+The first count of code without use was about 2000 lines. The rest are the `*Pandora` modules, and
+stay: `donkeyPandora` is in `mldonkeytop`, a console for developers, to read captures of
+the network (`tools/pandora`). The others belong to Gnutella, Gnutella2 and FastTrack, outside of this
+clean-up.
+
+What was there before is in a tag. It is local, it has not been published:
+
+| Tag | Commit | Date | Purpose |
+| --- | --- | --- | --- |
+| `pre-3.3.0-protocol-cleanup` | `7a51f65c1efa0cad1e57f814289a6f122e650cd1` | 2026-12-31 | last commit with the sources of all the networks |
+
+Each removal is one commit, so `git revert` brings back only that one. Checked for all of them from
+the final state: no conflicts, it builds and the unit tests pass.
+
+Found on the way, and not fixed:
+
+- With Direct Connect built, `dcComplexOptions.ml` replaces the function that `CommonSwarming` runs
+  after loading `files.ini`, and the check of the swarmers is never done.
+- The links to Bitzi in the web interface go to a site that doesn't work.
+- The servers of a network that is not built are lost from `servers.ini`, with a message in the log.
+- `mldonkeytop` doesn't link with UPnP.
+- `make mlnet.static` doesn't link on Linux with glibc: `charsetstubs.c` defines `setlocale` again, and
+  with libmagic `-llzma` is missing. It was the same before the clean-up.
+- An address with a protocol that FileTP doesn't know leaves a download without sources.
+- The end-to-end test `magnet` can fail when the computer is very busy.
+
+Later
+-----
+
+Without a version, in no order except Soulseek before the eDonkey server:
+
+- Soulseek: port it or write it again.
+- Direct Connect: TLS for NMDC.
+- Direct Connect: see if ADC and ADCS are worth it.
+- HTTPS in the downloads of FileTP and in `web_infos`. The same TLS library would be for both.
+- Gnutella: use it for a version, then decide if it is on by default.
+- Gnutella2: check a complete download with Shareaza, then the same.
+- Overnet: the proposal above.
+- eDonkey server: see if it is worth recovering.
+
+With a version: FastTrack is removed in the next one.
 
 Phase 5: Windows
 ----------------
@@ -159,12 +270,14 @@ Taken on 2026-12-30:
 2. CSRF: the token is checked by default.
 3. Windows goes to 3.3.1 if it is the last thing missing.
 
-To take: the proposals of 4.3.
+Taken on 2026-12-31: the table of "Protocols".
+
+To take: remove or keep OpenNap, and the proposal of Overnet.
 
 Not in this plan
 ----------------
 
-- `opennap`, `soulseek`, `openFT` and `src/networks/server`, which are not built.
+- To make `opennap`, `soulseek` and `src/networks/server` build.
 - OCaml 5, HTTPS in the web interface.
 
 Added later: version 44 of the GUI protocol, to manage users and groups. Its messages are

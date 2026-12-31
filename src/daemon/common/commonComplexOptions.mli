@@ -17,6 +17,9 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 *)
 
+(* an element of a list, or what was read when this core can't load it *)
+type 'a entry = Loaded of 'a | Kept of Options.option_value
+
 val load : unit -> unit
 val save : unit -> unit
 val save_sources : unit -> unit
@@ -25,6 +28,7 @@ val allow_saving_ini_files : bool ref
   
 val done_files :  CommonTypes.file list Options.option_record
 val files :  CommonTypes.file list Options.option_record
+val kept_swarmers : unit -> string list
 
 val servers : CommonTypes.server Intmap.t Options.option_record
 val friends : CommonTypes.client list Options.option_record

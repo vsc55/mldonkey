@@ -45,9 +45,48 @@ let lprintf_n fmt =
 
 (*************************************************************************)
 (*                                                                       *)
+(*                         Missing networks                              *)
+(*                                                                       *)
+(*************************************************************************)
+
+(* The entries of networks that this core doesn't have are not loaded, and are
+   saved again as they were: another core with the network can use them *)
+
+exception Missing_network
+
+type 'a entry = Loaded of 'a | Kept of option_value
+
+let keep_missing_option name kept from_value to_value =
+  let elements = listiter_option (define_option_class name (fun v ->
+        try from_value v with Missing_network ->
+            kept := v :: !kept;
+            raise SideEffectOption) to_value) in
+  define_option_class (name ^ " List")
+    (fun v ->
+      kept := [];
+      Options.from_value elements v)
+    (fun list ->
+      list_to_value (function Loaded e -> to_value e | Kept v -> v)
+        (List.map (fun e -> Loaded e) list @
+          List.rev_map (fun v -> Kept v) !kept))
+
+(*************************************************************************)
+(*                                                                       *)
 (*                         FILES                                         *)
 (*                                                                       *)
 (*************************************************************************)
+
+let kept_done_files = ref []
+let kept_files = ref []
+
+(* the swarmers of the downloads that are not loaded *)
+let kept_swarmers () =
+  List.fold_left (fun list v ->
+      match v with
+      | Options.Module assocs ->
+          (try value_to_string (List.assoc "file_swarmer" assocs) :: list
+            with _ -> list)
+      | _ -> list) [] (!kept_done_files @ !kept_files)
 
 module FileOption = struct
     
@@ -75,13 +114,21 @@ module FileOption = struct
           let network = try get_value "file_network" value_to_string
             with _ -> "Donkey" in
           let network = 
-            try network_find_by_name network with e ->
+            try network_find_by_name network with Not_found ->
                 lprintf_nl
-                  "Error %s for network %s while parsing file %s"
-                    (Printexc2.to_string e) network filename;
-                lprintf_nl "This core is lacking support for network %s, exiting" network;
-                exit_properly 70
+                  "This core has no support for the network %s: %s is not loaded, but it stays in %s"
+                  network filename (options_file_name files_ini);
+                raise Missing_network
           in
+          (* merged with a download that is not loaded, and that has the data *)
+          if not (try get_value "file_primary" value_to_bool with _ -> true)
+            && List.mem (try get_value "file_swarmer" value_to_string with _ -> "")
+              (kept_swarmers ()) then begin
+              lprintf_nl
+                "%s is merged with a download that is not loaded: it is not loaded either, but it stays in %s"
+                filename (options_file_name files_ini);
+              raise Missing_network
+            end;
           let file_state = 
             try
               get_value "file_state" value_to_state 
@@ -194,7 +241,8 @@ module FileOption = struct
         )
           
     let t is_done =
-      define_option_class "File" (value_to_file is_done) file_to_value
+      keep_missing_option "File" (if is_done then kept_done_files else kept_files)
+        (value_to_file is_done) file_to_value
     ;;
   end
 
@@ -204,13 +252,12 @@ let files_section = file_section files_ini [] ""
   
 let done_files = 
   define_option files_section ["done_files"] 
-    "The files whose download is finished" (
-    listiter_option (FileOption.t true)) []
+    "The files whose download is finished" (FileOption.t true) []
   
 let files = 
   define_option files_section ["files"] 
     "The files currently being downloaded, primary downloads must come first" (
-    listiter_option (FileOption.t false)) []
+    FileOption.t false) []
 
 (*************************************************************************)
 (*                                                                       *)
@@ -621,7 +668,13 @@ module ClientOption = struct
               get_value "client_network" value_to_string
             with _ -> "Donkey"
           in
-          let network = network_find_by_name network in
+          let network = 
+            try network_find_by_name network with Not_found ->
+                lprintf_nl
+                  "This core has no support for the network %s: a friend is not loaded, but it stays in %s"
+                  network (options_file_name friends_ini);
+                raise Missing_network
+          in
           let c = network_client_of_option network is_friend assocs in
           c
       | _ -> assert false
@@ -634,7 +687,7 @@ module ClientOption = struct
       )
       
     let t is_friend =
-      define_option_class "Client" (value_to_client is_friend) 
+      keep_missing_option "Client" (ref []) (value_to_client is_friend) 
       client_to_value
     ;;
   end
@@ -642,7 +695,7 @@ module ClientOption = struct
 let friends_section = file_section friends_ini [] ""
 let friends = 
   define_option friends_section ["friends"] 
-    "The list of known friends" (listiter_option (ClientOption.t true)) []
+    "The list of known friends" (ClientOption.t true) []
   
       
 let contacts = ref []

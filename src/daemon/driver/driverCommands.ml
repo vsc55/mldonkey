@@ -2239,9 +2239,6 @@ action=\\\"javascript:pluginSubmit();\\\"\\>";
                         (if Autoconf.direct_connect = "yes" then [(strings_of_option enable_directconnect)] else [])
                         @ [
                         ] @
-                        (if Autoconf.openft = "yes" then [(strings_of_option enable_openft)] else [])
-                        @ [
-                        ] @
                         (if Autoconf.filetp = "yes" then [(strings_of_option enable_fileTP)] else [])
                         @ [
                         ] @

@@ -20,7 +20,7 @@ make maintainerclean                                # also generated sources, co
 ```
 
 - `--enable-dev` turns on more warnings and generates annotations. There is no separate linter.
-- Gnutella and Gnutella2 are off by default (`--enable-gnutella`, `--enable-gnutella2`). The other networks can be switched off individually (`--disable-bittorrent`, ...) or with `--disable-multinet` (eDonkey only). Unknown configure options are fatal.
+- Gnutella and Gnutella2 are off by default (`--enable-gnutella`, `--enable-gnutella2`), and FastTrack too (`--enable-fasttrack`): it is obsolete and the next version will not have it. The other networks can be switched off individually (`--disable-bittorrent`, ...) or with `--disable-multinet` (eDonkey only). Unknown configure options are fatal.
 - The GUI is off by default. `--enable-gui=newgui2` only builds with system-packaged OCaml and lablgtk2 (see README.md), not with opam.
 - C stubs must compile as C23 (GCC 15 default) as well as older standards; CI has a Gentoo job for this. Use full prototypes.
 
@@ -32,7 +32,7 @@ The unit tests are in `tools/tests.ml`. CI runs them after each build.
 make check        # builds ./tests and runs it in an empty directory
 ```
 
-- It needs the networks that are enabled by default: it uses modules of BitTorrent, Direct Connect, eDonkey and FastTrack.
+- It needs the networks that are enabled by default: it uses modules of BitTorrent, Direct Connect and eDonkey. The tests of FastTrack are in `tools/tests_fasttrack.ml`, only with `--enable-fasttrack` (the Gentoo job of CI).
 - Failures are printed as `Test ... failed: ...`, and the exit status is 1.
 - Running `./tests` by hand without `MLDONKEY_DIR` creates `~/.mldonkey`.
 - There is no way to select a single test: comment out calls in the final `let () =` block.
@@ -105,7 +105,9 @@ Each plugin uses the same module names with its own prefix (`donkey`, `bT`, `dc`
 - `Interactive`: operations called by the interfaces, and network-specific commands (`register_commands`)
 - `Main`: enabling and disabling the network, its timers and listening sockets
 
-`opennap`, `soulseek` and `openFT` are not usable and have no configure switch. `src/networks/server` is not built.
+Not built, and with no configure switch:
+
+- `soulseek`, `opennap` and `server` (a server of eDonkey): they are kept on purpose, see `docs/developers/Unbuilt-modules.md`. Don't remove them as dead code.
 
 ### Downloads
 
@@ -122,6 +124,7 @@ Settings are declared with `define_option` (`src/utils/lib/options.ml4`) and sav
 
 ## Further documentation
 
+- `docs/developers/Unbuilt-modules.md`: networks that are in the sources but are not built.
 - `docs/developers/Developers.txt`: original architecture notes; some file and directory names are outdated.
 - `docs/`: specifications of the network protocols.
 - `CHANGES.md`: changelog; `#N` refers to GitHub issues.

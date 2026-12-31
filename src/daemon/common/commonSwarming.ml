@@ -3332,6 +3332,10 @@ let subfiles t =
 (*                                                                       *)
 (*************************************************************************)
 
+(* What was read, for the swarmers of downloads that this core can't load *)
+let loaded_values = ref ([] : (string * option_value) list)
+let kept_values = ref ([] : option_value list)
+
 module SwarmerOption = struct
 
   let value_to_priority_interval v =
@@ -3348,6 +3352,7 @@ module SwarmerOption = struct
           let file_size = get_value "file_size" value_to_int64 in
           let file_name = get_value "file_name" value_to_string in
           let s = create_swarmer file_name file_size in
+          loaded_values := (file_name, v) :: !loaded_values;
           (let order =
             try
               get_value "file_download_random" value_to_bool
@@ -3398,9 +3403,6 @@ module SwarmerOption = struct
              | AdvancedStrategy -> true
              | LinearStrategy -> false));
         ]
-
-    let t =
-      define_option_class "Swarmer" value_to_swarmer swarmer_to_value
 
   end
 
@@ -3456,7 +3458,14 @@ let check_swarmer s =
 
 let swarmers =
   define_option CommonComplexOptions.swarmers_section
-    ["swarmers"] "All the swarmers used" (list_option SwarmerOption.t) []
+    ["swarmers"] "All the swarmers used"
+    (define_option_class "Swarmer List" (value_to_list SwarmerOption.value_to_swarmer)
+      (fun list ->
+        list_to_value (function
+          | CommonComplexOptions.Loaded s -> SwarmerOption.swarmer_to_value s
+          | CommonComplexOptions.Kept v -> v)
+          (List.map (fun s -> CommonComplexOptions.Loaded s) list @
+            List.map (fun v -> CommonComplexOptions.Kept v) !kept_values))) []
 
 (*************************************************************************)
 (*                                                                       *)
@@ -3472,6 +3481,12 @@ let _ =
       if s.s_networks <> [] then
         list := s :: !list) swarmers_by_name;
     swarmers =:= !list;
+    (* only the values of the downloads that are not loaded are needed *)
+    let kept = CommonComplexOptions.kept_swarmers () in
+    loaded_values := List.filter (fun (name, _) -> List.mem name kept) !loaded_values;
+    (* a swarmer can also be used by a download that is loaded *)
+    kept_values := List.map snd (List.filter (fun (name, _) ->
+        not (List.exists (fun s -> s.s_filename = name) !list)) !loaded_values);
     (* put primary frontends to the head, so that swarmers' invariants
        can be verified while downloads are being restored from ini files *)
     let primary_files, secondary_files = 

@@ -14,6 +14,7 @@ Changes that may need your attention
 * the passwords of the users have a new hash in users.ini, from the next login of each one. Keep a copy of users.ini before updating: if you go back to an older version, those users can't log in without it. Or set their passwords again with `mlnet -useradd "<user> <passwd>"`
 * scripts that use the web interface must send the header X-MLDonkey-Request (`curl -H 'X-MLDonkey-Request: 1' ...`), the Referer of 3.2.2 is not enough now. The option `http_check_token` turns this off
 * a bookmark of a command of the web interface asks for a confirmation
+* FastTrack is not built by default, the network doesn't exist anymore: build with `--enable-fasttrack` to have it. The next version will not have it. Old configurations continue to work: its options are not used, and its downloads are not loaded but stay in files.ini and in the temp directory
 
 Security
 
@@ -31,8 +32,11 @@ Interfaces
 
 Core
 
+* OpenFT was removed: it could not be built. Its options are not used anymore
+* the unused modules `commonBitzi` and `donkeySupernode` were removed
 * start again after a crash in a container: `mlnet.pid` had the number of the new core
 * `run_as_user`: the directories and options made before the change of user belong to that user, the backup of the options works
+* start with downloads or friends of a network that is not in this core: they are not loaded, and stay in files.ini and friends.ini for a core with that network. Before, the core refused to start, and lost all the friends
 * `cancel` also cancels a finished download that is not in the incoming directory yet, and says why when it can't. A file that got there before the confirmation is not deleted
 * new installations don't download the lists that don't exist anymore (`geoip.dat` of MaxMind, `nodes.gzip` of FastTrack), and have another URL for the hubs of Direct Connect. The others keep their `web_infos`: remove the old URLs with `urlremove`
 * the lists of a network that is off (servers, hubs, nodes) are not downloaded
