@@ -328,7 +328,7 @@ let save_users files =
   !allow_saving_ini_files
   && !initialization_completed
   && (let users = Options.try_save_with_help_private users_ini in
-      let files = not files || Options.try_save_with_help_private files_ini in
+      let files = not files || CommonComplexOptions.save_files_ini () in
       users && files)
 
 let age_to_day date =

@@ -2165,6 +2165,7 @@ action=\\\"javascript:pluginSubmit();\\\"\\>";
                   | 4 ->
                       [
                         strings_of_option save_options_delay;
+                        strings_of_option save_progress_delay;
                         strings_of_option update_gui_delay;
                         strings_of_option server_connection_timeout;
                         strings_of_option compaction_delay;

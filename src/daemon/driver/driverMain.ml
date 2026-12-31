@@ -513,6 +513,10 @@ or getting a binary compiled with glibc %s.\n\n")
 
   add_infinite_option_timer save_options_delay (fun timer ->
       DriverInteractive.save_config ());
+  if !!save_progress_delay > 0. then
+    add_infinite_timer (max 5. !!save_progress_delay) (fun _ ->
+      if !DriverInteractive.initialization_completed then
+        CommonComplexOptions.save_progress ());
   start_interfaces ();
 
   add_infinite_timer 60. minute_timer;

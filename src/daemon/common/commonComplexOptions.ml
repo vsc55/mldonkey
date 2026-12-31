@@ -1143,7 +1143,16 @@ shared_directories *)
 (*                                                                       *)
 (*************************************************************************)
 
+(* files.ini with the last progress, that is not used yet: see save_progress *)
+let next_files_ini = options_file_name files_ini ^ ".next"
+let next_is_ready = ref false
+
+let forget_next_files_ini () =
+  next_is_ready := false;
+  try Sys.remove next_files_ini with _ -> ()
+
 let load () =
+  forget_next_files_ini ();
   Options.load files_ini;
   shorten_all_file_filenames !!max_filenames;
   Options.load servers_ini;
@@ -1171,25 +1180,66 @@ let list_of_downloads () =
 
 let saved_downloads = ref []
 
+(* the only way to save it: the other file would replace this one later *)
+let save_files_ini () =
+  let saved = Options.try_save_with_help_private files_ini in
+  (* it is older now *)
+  forget_next_files_ini ();
+  if saved then saved_downloads := list_of_downloads ();
+  saved
+
 (* files.ini, if the list changed since the last time: all the options are saved
    with much more time between them, and a crash would lose the new downloads *)
 let save_downloads () =
   if !allow_saving_ini_files then
-    let list = list_of_downloads () in
-    if list <> !saved_downloads then begin
+    if list_of_downloads () <> !saved_downloads then begin
       (* the data that files.ini says that is there *)
       (try Unix32.flush () with e ->
         lprintf_nl "Exception %s while flushing" (Printexc2.to_string e));
-      if Options.try_save_with_help_private files_ini then
-        saved_downloads := list
+      ignore (save_files_ini ())
     end
+
+let saved_progress = ref 0L
+let next_save_of_progress = ref 0.
+
+(* The progress of the downloads. files.ini says which data is there, and it must
+   not be in the disk before that data: after a power cut the core would have
+   wrong data as verified. The system writes the data some seconds later (30 in
+   Linux), and waiting for it here would stop the core. So this is written to
+   another file, that replaces files.ini the next time *)
+let save_progress () =
+  let start = Unix.gettimeofday () in
+  if !allow_saving_ini_files && start >= !next_save_of_progress then begin
+    if !next_is_ready then begin
+      next_is_ready := false;
+      try Unix2.rename next_files_ini (options_file_name files_ini)
+      with e ->
+        lprintf_nl "Exception %s while saving the progress of the downloads"
+          (Printexc2.to_string e)
+    end;
+    let progress = List.fold_left (fun sum file -> sum ++ file_downloaded file) 0L !!files in
+    if progress <> !saved_progress then begin
+      (try Unix32.flush () with e ->
+        lprintf_nl "Exception %s while flushing" (Printexc2.to_string e));
+      let filename = options_file_name files_ini in
+      set_options_file files_ini next_files_ini;
+      let saved = Options.try_save_with_help_private files_ini in
+      set_options_file files_ini filename;
+      if saved then begin
+        next_is_ready := true;
+        saved_progress := progress
+      end;
+      (* with thousands of downloads this takes some time: 1% of it at most *)
+      let now = Unix.gettimeofday () in
+      next_save_of_progress := now +. 100. *. (now -. start)
+    end
+  end
 
 let save () =
   if !allow_saving_ini_files then begin
   networks_iter (fun n -> network_save_complex_options n);
 
-  if Options.try_save_with_help_private files_ini then
-    saved_downloads := list_of_downloads ();
+  ignore (save_files_ini ());
   Options.save_with_help searches_ini;
   Options.save_with_help friends_ini;
   Options.save_with_help servers_ini;
