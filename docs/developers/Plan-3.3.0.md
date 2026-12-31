@@ -11,7 +11,7 @@ the passwords in `users.ini`, and the requests of scripts to the web interface.
 State
 -----
 
-On 2026-12-31. All that is done is in the local branch `release-3.3.0`.
+On 2026-12-31. All that is done is in the branch `release-3.3.0`.
 
 | Phase | Content | State |
 | --- | --- | --- |
@@ -186,17 +186,22 @@ in this network (one doesn't answer, the other is blocked by the DNS). It starte
 | All the shared files of eDonkey were hashed again at each start, because their dates were saved without all the decimals. With libmagic, the core also changed the date of the files. The SHA-256 of a later version needs this too | a88c3e72 |
 | The `https` addresses failed without an error, or got the request without encryption if they had a port. A torrent with only `https` trackers gave no warning. See HTTPS below | dedd5744 |
 
-Not done. None stops the release by itself:
+Not done, all of them checked again on 2026-12-31. None stops the release by itself:
 
 | Problem | Effect |
 | --- | --- |
-| The options and the sources are only saved every 15 minutes (`save_options_delay`), and when the core ends well | after a crash or a power cut, the changes of that time are lost |
-| Direct Connect hashes a shared file again only if its size changes (read in the code, not tested) | a file with other contents and the same size keeps the old hash |
+| The options, the sources, and the lists of servers, friends and shared files are only saved every 15 minutes (`save_options_delay`), and when the core ends well. The downloads, their progress, the users and the groups are saved soon: b620cc59, 425b3beb, 4819ac33 | after a crash or a power cut, the changes of that time are lost |
+| Direct Connect: a shared file that changes. With the same size it is not hashed again, not even after a restart. With another size it is, but the old entry stays next to the new one. eDonkey had the second problem until fb0a3897 | the core offers contents that it doesn't have: other clients get data that doesn't match the hash |
 | The core sends its tigertrees without the DIME format | gtk-gnutella ignores them, and downloads the file without them |
-| `make mlnet.static` on Linux with glibc | it doesn't link: `charsetstubs.c` defines `setlocale` again, and with libmagic `-llzma` is missing |
-| `mldonkeytop` with UPnP | it doesn't link |
-| aMule 2.3.3 sometimes stops reading a connection with data in its socket | the download of aMule waits until the connection is closed. It is a problem of aMule, seen when it has no speed limit (`MaxDownload`). The test `amule` gives it one, and a failure says how many bytes aMule has not read |
-| The end-to-end test `magnet` | it can fail when the computer is very busy |
+| `make mlnet.static` on Linux with glibc and libmagic | it doesn't link: only `-llzma` is missing, with it the core is built. Without iconv there is another problem: `charsetstubs.c` defines `setlocale` again |
+| `mldonkeytop` with UPnP | it doesn't link: the libraries of UPnP and NAT-PMP are missing, and the module `Misc` is also in the libraries of OCaml 4.14. With the libraries and `-w -31` it is built |
+| The end-to-end test `magnet` | it can fail when the computer is very busy, 1 of 8 at the same time: the test expects the false client to be the first one, and only gives it 0.3 seconds |
+| The end-to-end tests turn off DHT with `enable_dht`, an option that doesn't exist: it is `dht_port = 0` | none, the tests have no access to other networks |
+| `dht_bootstrap_nodes`: the two addresses by default gave no answer in our network (4.2) | DHT starts only when a peer of a torrent is known. A magnet link without trackers may not start in a new installation |
+
+Not ours: aMule 2.3.3 sometimes stops reading a connection with data in its socket, when it has no speed limit
+(`MaxDownload`), and its download waits until the connection is closed. The test `amule` gives it a limit since
+34ce63da and passes. If it fails, it says how many bytes aMule has not read.
 
 Protocols
 ---------
@@ -315,7 +320,7 @@ Pending
 
 | # | Item | Waits for |
 | --- | --- | --- |
-| R3 | CI with the last changes. With b70e3429 all that is required passes (Ubuntu and Gentoo). OCaml 5 and Windows fail, as expected | the result with 4480c846, that is in GitHub |
+| R3 | CI with the last changes. With 4480c846 all that is required passes (Ubuntu and Gentoo). OCaml 5 and Windows fail, as expected | the last commit before the release |
 | R5 | Release 3.2.2, as it is now | a date |
 | R6 | Release 3.3.0: date in `CHANGES.md`, tag of the version, and `pre-3.3.0-protocol-cleanup` with it | the rest |
 
@@ -330,6 +335,7 @@ Pending
 
 - A complete download in Gnutella2, and any transfer in FastTrack.
 - Downloads of FileTP by FTP and SSH.
+- Uploads to clients of the real networks: nobody asked in the tests of 4.2. The tests with other programs do them.
 - The GTK interfaces: they need lablgtk2, that the last Ubuntu doesn't have.
 - macOS and Windows.
 
@@ -345,6 +351,8 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
 - eDonkey server: see if it is worth recovering.
 - Kademlia version 2, before Soulseek, and Overnet with it.
 - Direct Connect: TLS for NMDC, and see if ADC and ADCS are worth it.
+- BitTorrent: see if encrypted connections, the exchange of peers (PEX) and the version 2 of the torrents are worth
+  it. The core has none of them.
 - Gnutella: use it for a version, then decide if it is on by default.
 - Gnutella2: check a complete download with Shareaza, then the same.
 - The trackers of a download in a new version of the GUI protocol: the address of each one, if it is used, and why
