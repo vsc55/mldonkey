@@ -46,9 +46,9 @@ socketserver.ThreadingTCPServer.daemon_threads = True
 threading.Thread(target=socketserver.ThreadingTCPServer(
     (SERVER_IP, SERVER_PORT), Server).serve_forever, daemon=True).start()
 
-# aMule 2.3.3 sometimes stops reading a connection that is much faster than this: its socket
-# stays full of data that it never takes
-core = Core('core', IP, client_ip='"%s"' % IP, force_client_ip='true', max_hard_upload_rate='1500',
+# aMule 2.3.3 sometimes stops reading a connection that is much faster than this, or any one if it has
+# no limit (MaxDownload): its socket stays full of data that it never takes. A failure says if it was that
+core = Core('core', IP, client_ip='"%s"' % IP, force_client_ip='true', max_hard_upload_rate='3000',
             allowed_ips='["%s";]' % IP, auto_commit='true',
             files={'donkey.ini': {'port': '4662', 'update_server_list_server': 'false'}})
 home = os.path.join(os.path.dirname(core.dir), 'amule')
@@ -71,6 +71,8 @@ AddServerListFromClient=0
 SlotAllocation=1000
 UploadCapacity=10000
 MaxUpload=10000
+DownloadCapacity=10000
+MaxDownload=10000
 IncomingDir=%s/.aMule/Incoming
 TempDir=%s/.aMule/Temp
 [ExternalConnect]
@@ -132,21 +134,28 @@ def here(directory, owner):
             except OSError:
                 pass
     return done
-start = time.monotonic()
-print('     %d s until the files are announced' % (start - connected))
-# The links have the source. The core asks the server only once a minute. And aMule asks it for one
-# file every 20 seconds or so: if the core has finished and closes the connection between the answer
-# and the request of the file, aMule forgets the source, and doesn't ask the server again in time
-def with_source(owner, address):
+print('     %d s until the files are announced' % (time.monotonic() - connected))
+def links_of(owner, address):
+    """with the source: they ask the server for it once a minute, or later"""
     return ['%s|sources,%s:4662|/' % (links[n], address) for n in sums if n.startswith(owner)]
-core.admin(*['dllink ' + l for l in with_source('amule', OTHER_IP)])
-amule(*['add ' + l for l in with_source('mldonkey', IP)])
 from_amule = lambda: here(core.path('incoming/files'), 'amule')
 from_mldonkey = lambda: here(home + '/.aMule/Incoming', 'mldonkey')
-until(lambda: len(from_amule() + from_mldonkey()) == len(sums), 150, 1)
+def unread():
+    out = subprocess.run(inside + ['ss', '-tnH', 'state', 'established', '( sport = :4662 or dport = :4662 )'],
+                         stdout=subprocess.PIPE).stdout.decode()
+    return '%d bytes that aMule does not read' % sum(int(l.split()[0]) for l in out.splitlines())
+# One direction after the other. aMule forgets a source when its connection is closed before it asks
+# for the file: the core closes it when it has finished, and also when both connect at the same time
+start = time.monotonic()
+amule(*['add ' + l for l in links_of('mldonkey', IP)])
+until(lambda: len(from_mldonkey()) == len(SIZES['mldonkey']), 100, 1)
 print('     %d s' % (time.monotonic() - start))
-check('from aMule to MLDonkey', len(from_amule()) == len(SIZES['amule']), (from_amule(), core.admin('vd')[-700:]))
-check('from MLDonkey to aMule', len(from_mldonkey()) == len(SIZES['mldonkey']), (from_mldonkey(), amule('show dl')[-700:]))
+check('from MLDonkey to aMule', len(from_mldonkey()) == len(SIZES['mldonkey']), (unread(), from_mldonkey(), amule('show dl')[-700:]))
+start = time.monotonic()
+core.admin(*['dllink ' + l for l in links_of('amule', OTHER_IP)])
+until(lambda: len(from_amule()) == len(SIZES['amule']), 60, 1)
+print('     %d s' % (time.monotonic() - start))
+check('from aMule to MLDonkey', len(from_amule()) == len(SIZES['amule']), (unread(), from_amule(), core.admin('vd')[-700:]))
 clients = core.admin('vma') + core.admin('uploaders')
 core.stop()
 check('aMule: still running', amuled.poll() is None)
