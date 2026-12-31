@@ -25,6 +25,7 @@ open BasicSocket
 open TcpBufferedSocket
 
 open CommonClient
+open CommonOptions
 open CommonTypes
 
 open FileTPTypes
@@ -64,16 +65,16 @@ let shell_quote s =
 
 let segment_received c num s pos =
   if String.length s > 0 then
+    (* all the downloads from a host share the client: not always the first *)
     let d =
-      match c.client_downloads with
-        [] -> disconnect_client c Closed_by_user; raise Exit
-      | d :: _ ->
-          let file = d.download_file in
-          if file_num file <> num || file_state file <> FileDownloading then begin
-              disconnect_client c Closed_by_user;
-              raise Exit;
-            end;
-          d
+      try
+        List.find (fun d ->
+            let file = d.download_file in
+            file_num file = num && file_state file = FileDownloading
+        ) c.client_downloads
+      with Not_found ->
+          disconnect_client c Closed_by_user;
+          raise Exit
     in
     let file = d.download_file in
 (*
@@ -105,7 +106,7 @@ let segment_received c num s pos =
               download_finished file;
 
       with e ->
-          lprintf "FT: Exception %s in CommonSwarming.received\n"
+          lprintf_nl "Exception %s in CommonSwarming.received"
             (Printexc2.to_string e)
     end;
     c.client_reconnect <- true;
@@ -119,8 +120,6 @@ lprintf "READ: buf_used %d\n" to_read_int;
     (match d.download_ranges with
       | (xx,yy,r) :: tail when  pos >= xx && pos <= yy ->
           let (x,y) = CommonSwarming.range_range r in
-          lprintf "Remaining: %Ld-%Ld/%Ld-%Ld\n"
-            x y xx yy;
           if x = y then begin
               d.download_ranges <- tail;
               (match c.client_sock with
@@ -131,14 +130,14 @@ lprintf "READ: buf_used %d\n" to_read_int;
                     done;
                 | _ -> ());
 (* If we have no more range to receive, disconnect *)
-              lprintf "\n ********** RANGE DOWNLOADED  ********** \n";
+              if !verbose then lprintf_nl "range downloaded: %Ld-%Ld" xx yy;
             end
       | (xx,yy,r) :: tail ->
           let (x,y) = CommonSwarming.range_range r in
-          lprintf "Bad range (%Ld): %Ld-%Ld/%Ld-%Ld\n"  pos
-            x y xx yy;
+          if !verbose then
+            lprintf_nl "Bad range (%Ld): %Ld-%Ld/%Ld-%Ld" pos x y xx yy
       | [] ->
-          lprintf "***** outside of ranges !!!\n"
+          if !verbose then lprintf_nl "%Ld is outside of the ranges" pos
     )
 
 (*************************************************************************)
@@ -172,24 +171,35 @@ let ssh_set_sock_handler c sock =
 let ssh_check_size file url start_download_file =
   let token = create_token unlimited_connection_manager in
   let shell, args = shell_command url.Url.server in
-  lprintf "SHELL: ";
-
-  Array.iter (fun s -> lprintf " %s" s) args;
-  lprintf "\n";
+  if !verbose then
+    lprintf_nl "running %s" (String.concat " " (Array.to_list args));
   let sock, pid = exec_command token  shell args (fun _ _ -> ());
+  in
+  let last_line = ref "" in
+  let found = ref false in
+  let not_found reason =
+    if not !found then begin
+        found := true;
+        let reason = Printf.sprintf "ssh %s: %s" url.Url.server reason in
+        (* get_range has tried, and can't read the file. With other failures,
+           such as a host that is down, try again later *)
+        if String2.starts_with !last_line "Exception" then
+          pause_for_cause file reason (CommonUserDb.admin_user ())
+        else
+          lprintf_nl "No size of %s (%s)" (file_best_name file) reason
+      end
   in
 
   set_rtimer sock (fun _ ->
-      lprintf "SSH TIMER\n";
+      not_found "no answer";
       (try Unix.kill Sys.sigkill pid with _ -> ());
       TcpBufferedSocket.close sock Closed_for_timeout);
   set_closer sock (fun _ s ->
-      lprintf "SSH closed\n";
+      not_found (if !last_line = "" then "the command has ended" else !last_line);
       (try Unix.kill Sys.sigkill pid with _ -> ());
       close sock s);
   TcpBufferedSocket.set_reader sock (fun sock nread ->
       let b = TcpBufferedSocket.buf sock in
-      lprintf "SSH reader %d [%s]\n" nread (String.escaped (Bytes.sub_string b.buf b.pos b.len));
       let rec iter i =
         if i < b.len then
           if Bytes.get b.buf (b.pos + i) = '\n' then begin
@@ -197,13 +207,14 @@ let ssh_check_size file url start_download_file =
                   i - 1
                 else i in
               let line = Bytes.sub_string b.buf b.pos slen in
-              lprintf "SSH LINE [%s]\n" line;
+              if !verbose then lprintf_nl "ssh: [%s]" (String.escaped line);
               buf_used b (i+1);
+              last_line := String.escaped line;
               if String2.starts_with line "[SIZE " then begin
                   let pos = String.index line ']' in
                   let size = String.sub line 6 (pos-6) in
-                  lprintf "Size [%s]\n" size;
                   let result_size = Int64.of_string size in
+                  found := true;
                   start_download_file result_size;
                   (try Unix.kill Sys.sigkill pid with _ ->());
                 end else
@@ -213,9 +224,8 @@ let ssh_check_size file url start_download_file =
       in
       iter 0
   );
-  let command =    (Printf.sprintf "%s size %s ; exit\n" !!get_range
+  let command =    (Printf.sprintf "%s size %s 2>&1 ; exit\n" !!get_range
       (shell_quote ("." ^ url.Url.full_file))) in
-  lprintf "SSH send [%s]\n" command;
   TcpBufferedSocket.write_string sock command;
   set_rtimeout sock 15.
 
@@ -272,7 +282,6 @@ let ssh_connect token c f =
 
               if String2.starts_with line "[SEGMENT " && !segment = Nothing then
                 let line = String.sub line 9 (String.length line - 10) in
-                lprintf "segmented [%s]\n" line;
                 match String2.split_simplify line ' '  with
                 | [file_num; pos; len; elen] ->
                     let file_num = int_of_string file_num in
@@ -280,7 +289,6 @@ let ssh_connect token c f =
                     let len = int_of_string len in
                     let elen = int_of_string elen in
                     segment := SegmentPos (file_num, pos,len,elen);
-                    lprintf "Waiting for segment...\n";
                     iter0 0
 
                 | ["8bits"; file_num; pos; len; elen] ->
@@ -289,17 +297,15 @@ let ssh_connect token c f =
                     let len = int_of_string len in
                     let elen = int_of_string elen in
                     segment := SegmentXPos (file_num, pos,len,elen);
-                    lprintf "Waiting for segment X...\n";
                     iter ()
 
                 | _ ->
-                    lprintf "SSH: unexpected segment\n";
+                    lprintf_nl "ssh: unexpected segment";
                     disconnect_client c (Closed_for_error "unexpected reply")
               else
               if line  = "[/SEGMENT]" then
                 match !segment with
                 | Segment (file_num, pos, len, elen, s) ->
-                    lprintf "******* SEGMENT RECEIVED *******\n";
 (*
                     lprintf "Received/expected: %d/%d\n" (String.length s) elen;
 *)
@@ -312,12 +318,11 @@ let ssh_connect token c f =
                     iter0 0
 
                 | SegmentX (file_num, pos, len, elen, ss) ->
-                    lprintf "******* SEGMENT RECEIVED *******\n";
                     segment_received c file_num ss pos;
                     segment := Nothing;
                     iter0 0
                 | _ ->
-                    lprintf "SSH: unexpected end of segment\n";
+                    lprintf_nl "ssh: unexpected end of segment";
                     disconnect_client c (Closed_for_error "unexpected reply")
 
               else
@@ -325,10 +330,9 @@ let ssh_connect token c f =
                 Nothing -> iter0 0
               | SegmentPos (file_num, pos, len, elen) ->
                   segment := Segment (file_num, pos, len, elen, line);
-                  lprintf "++++++++++++ SEGEMNT RECEIVED ++++++++++\n";
                   iter0 0
               | _ -> begin
-                    lprintf "SSH: unexpected line\n";
+                    lprintf_nl "ssh: unexpected line";
                     disconnect_client c (Closed_for_error "unexpected reply")
                   end
             end else

@@ -107,6 +107,7 @@ let eval auth cmd o =
     if String2.check_prefix cmd "ed2k://" ||
        String2.check_prefix cmd "magnet:" ||
        String2.check_prefix cmd "ftp://" ||
+       String2.check_prefix cmd "ssh://" ||
        String2.check_prefix cmd "http://" then "dllink " ^ cmd
     else if String2.check_prefix cmd "fha://" then "ovlink " ^ cmd
     else cmd in

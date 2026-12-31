@@ -131,6 +131,15 @@ let check_finished swarmer file =
       download_finished file
     end
 
+let start_uploader c d =
+  let file = d.download_file in
+  if d.download_uploader = None && file_size file <> 0L then
+    match file.file_swarmer with
+    | None -> assert false
+    | Some swarmer ->
+        d.download_uploader <- Some (CommonSwarming.register_uploader swarmer
+            (as_client c) (AvailableIntervals [ 0L, file_size file ]))
+
 let get_from_client sock (c: client) =
 
   let rec iter downloads =
@@ -160,6 +169,8 @@ let get_from_client sock (c: client) =
 (*                List.iter (fun b -> CommonSwarming.print_block b) d.download_blocks; *)
                 lprintf "\n\nFinding Range: \n";
               end;
+            (* the size can have arrived after the connection *)
+            start_uploader c d;
             let range =
               match d.download_uploader with
                 None -> assert false
@@ -261,19 +272,7 @@ that the connection will not be aborted (otherwise, disconnect_client
                 c.client_reconnect <- false;
                 let sock = c.client_proto.proto_connect token c (fun sock ->
                     try 
-                      List.iter (fun d ->
-                          let file = d.download_file in
-                          if file_size file <> 0L then begin
-                            let swarmer = match file.file_swarmer with
-                                None -> assert false | Some sw -> sw
-                            in
-                            let chunks = [ 0L, file_size file ] in
-                            let up = CommonSwarming.register_uploader swarmer
-                              (as_client c) (AvailableIntervals chunks) 
-                            in
-                            d.download_uploader <- Some up
-                         end
-                      ) c.client_downloads;
+                      List.iter (start_uploader c) c.client_downloads;
 
                       init_client c sock;
                       get_from_client sock c;
