@@ -365,6 +365,15 @@ let users = define_option users_section ["users"]
 let user2_users_iter f =
   List.iter f ((List.sort (fun u1 u2 -> compare u1.user_name u2.user_name)) !!userlist)
 
+(* a copy of everything that users.ini has, to see if it changed *)
+let user2_state () =
+  let name g = g.group_name in
+  List.map (fun u ->
+      u.user_name, u.user_pass, List.map name u.user_groups,
+      (match u.user_default_group with Some g -> Some (name g) | None -> None),
+      u.user_mail, u.user_commit_dir, u.user_max_concurrent_downloads) !!userlist,
+  List.map (fun g -> g.group_name, g.group_admin) !!grouplist
+
 let update_user name new_user =
   let other_users = List.filter (fun u -> u.user_name <> name) !!userlist in
   userlist =:=

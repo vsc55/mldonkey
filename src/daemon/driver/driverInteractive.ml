@@ -321,6 +321,16 @@ let save_config () =
     );
   ()
 
+(* The changes of users and groups are saved at once: until the next save of all
+   the options, a crash would bring back a removed user, or an old password. The
+   files of the downloads have the names of users and groups. *)
+let save_users files =
+  !allow_saving_ini_files
+  && !initialization_completed
+  && (let users = Options.try_save_with_help_private users_ini in
+      let files = not files || Options.try_save_with_help_private files_ini in
+      users && files)
+
 let age_to_day date =
   (last_time () - date) / Date.day_in_secs
 

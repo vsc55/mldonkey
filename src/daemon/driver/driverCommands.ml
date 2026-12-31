@@ -3407,8 +3407,27 @@ let () =
 (*                                                                       *)
 (*************************************************************************)
 
+(* A command that can change users and groups: the change is saved at once *)
+let saving_users (name, action, desc) =
+  let save o f =
+    let before = user2_state () in
+    let result = f o in
+    if user2_state () <> before
+      && !DriverInteractive.initialization_completed
+      && not (DriverInteractive.save_users false) then
+      print_command_result o "It could not be saved: it will be lost if the core stops";
+    result in
+  let action =
+    match action with
+    | Arg_none f -> Arg_none (fun o -> save o f)
+    | Arg_one f -> Arg_one (fun a o -> save o (f a))
+    | Arg_two f -> Arg_two (fun a b o -> save o (f a b))
+    | Arg_three f -> Arg_three (fun a b c o -> save o (f a b c))
+    | Arg_multiple f -> Arg_multiple (fun args o -> save o (f args)) in
+  name, action, desc
+
 let _ =
-  register_commands "Driver/Users" [
+  register_commands "Driver/Users" (List.map saving_users [
 
     "useradd", Arg_multiple (fun args o ->
         let group_convert g =
@@ -4007,7 +4026,7 @@ class=\\\"sr ac\\\"\\>%s\\</td\\>"
         _s ""
     ), "<user> <num> :\t\t\tchange owner of download <num> to <user>";
 
-  ]
+  ])
 
 
 (*************************************************************************)
