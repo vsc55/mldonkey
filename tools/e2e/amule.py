@@ -114,9 +114,11 @@ def offers(owner, address):
                for n in links if n.startswith(owner))
 core.start()
 core.admin('n %s %d' % (SERVER_IP, SERVER_PORT))
-until(lambda: core.admin('c') and offers('mldonkey', IP), 60, 2)
 amule('add ed2k://|server|%s|%d|/' % (SERVER_IP, SERVER_PORT), 'connect ed2k')
-check('both offer their files', until(lambda: offers('mldonkey', IP) and offers('amule', OTHER_IP), 60),
+# each of them announces its new files once a minute
+connected = time.monotonic()
+check('both offer their files', until(lambda: core.admin('c') and offers('mldonkey', IP)
+                                      and offers('amule', OTHER_IP), 100, 2),
       ({a: len(m) for a, m in offered.items()}, amule('status'), core.admin('vma')))
 
 def here(directory, owner):
@@ -131,6 +133,7 @@ def here(directory, owner):
                 pass
     return done
 start = time.monotonic()
+print('     %d s until the files are announced' % (start - connected))
 # the core asks the server for sources only once a minute: its links have the source
 core.admin(*['dllink %s|sources,%s:4662|/' % (links[n], OTHER_IP) for n in sums if n.startswith('amule')])
 amule(*['add ' + links[n] for n in sums if n.startswith('mldonkey')])
