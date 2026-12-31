@@ -381,6 +381,22 @@ same rules:
   command that does the same. The message is a new version of the GUI protocol, to agree with Sancho and to
   approve before it is written.
 
+Sancho and the core would manage these exceptions in the same way: an exception can be only in Sancho, only in the
+core, or shared by both. The format that Sancho uses, and that the core would take:
+
+- The site is the host in lower case, a colon and the port, always with the port: `nas.local:443`. An IPv6
+  address goes in brackets.
+- What is accepted is the SHA-256 of the certificate of the site (DER) in hexadecimal, or `*` for any.
+- The option that accepts all the certificates of all the sites is separate.
+
+To agree with the protocol:
+
+- The exceptions of the core are for all its users, so only an administrator should see and change them.
+- The core can receive another certificate than Sancho for the same site. A shared exception carries the SHA-256,
+  and if the certificate that the core receives is another one, the core rejects it and asks again.
+- Messages to list, add and remove exceptions, and one that tells the GUI about a rejected certificate, with its
+  data.
+
 #### SHA-256 of the shared files
 
 To compare a file with the SHA-256 that its web site publishes. The networks don't use it to search or to
