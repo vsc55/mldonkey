@@ -11,7 +11,8 @@ the passwords in `users.ini`, and the requests of scripts to the web interface.
 State
 -----
 
-On 2026-12-31. 3.3.0 is released: `master` has it, with the tag `release-3-3-0`.
+On 2026-12-31. 3.2.2 is released. All that is done for 3.3.0 is in the branch `release-3.3.0`, that is not in
+`master` yet.
 
 | Phase | Content | State |
 | --- | --- | --- |
@@ -25,7 +26,8 @@ The clean-up of protocols (4.5) had its own nine steps, all done: analysis, meas
 documentation of the modules that are kept, FastTrack, OpenNap, OpenFT, code without use, final checks,
 documents.
 
-What was not checked and what is left for later are in "Pending", after the phases.
+What is missing before the release, what was not checked and what is left for later are in "Pending", after
+the phases.
 
 Rules
 -----
@@ -324,12 +326,10 @@ Pending
 
 ### Release
 
-Done on 2026-12-31. Both are in `master`, first 3.2.2 and then 3.3.0.
-
-| Release | Tag | CI |
+| Release | State | CI |
 | --- | --- | --- |
-| 3.2.2 | `release-3-2-2` | Ubuntu and Gentoo passed |
-| 3.3.0 | `release-3-3-0` | Ubuntu and Gentoo passed with a8577be5; after it only documents changed |
+| 3.2.2 | released on 2026-12-31: in `master`, with the tag `release-3-2-2` | Ubuntu and Gentoo passed |
+| 3.3.0 | ready in its branch, on top of 3.2.2. Not in `master`, and without a tag | Ubuntu and Gentoo passed with a8577be5; after it only documents changed |
 
 OCaml 5 and Windows fail in CI, as expected.
 
@@ -516,7 +516,7 @@ some intervals. They have a mark in the code (`option_restart`), but only the we
 Order
 -----
 
-Phases 1 to 4 are done, and phase 5 is for a later version. 3.2.2 and 3.3.0 are released.
+Phases 1 to 4 are done, and phase 5 is for a later version. 3.2.2 is released, and 3.3.0 is ready in its branch.
 
 Decisions
 ---------
