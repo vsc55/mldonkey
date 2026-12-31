@@ -1786,10 +1786,6 @@ let _ =
           html_mods_commands buf "commandsTable" "commands" (!custom_commands @ [
             ("bu bbig", "Visit FileHeaven",
              "parent.frames[_getFrameByName('output')].location.href='http://www.fileheaven.org/'", "FileHeaven");
-            ("bu bbig", "Visit FileDonkey",
-             "parent.frames[_getFrameByName('output')].location.href='http://www.filedonkey.com/'", "FileDonkey");
-            ("bu bbig", "Visit eMugle",
-             "parent.frames[_getFrameByName('output')].location.href='http://www.emugle.com/'", "eMugle");
           ]);
         ""
     ), ":\t\t\tview custom queries";
