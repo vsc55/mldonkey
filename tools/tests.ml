@@ -282,13 +282,18 @@ let test_donkey () =
       match G.verification_of_md4s size (Array.make n Md4.Md4.null) with
       | CommonSwarming.Verification a -> string_of_int (Array.length a)
       | _ -> "none") [100L, 1; 9728000L, 2; 9728001L, 2; 19456000L, 3]));
-  t "tag of 64 bits" "6482409472 14" (fun () ->
-    let tag, pos = DonkeyMftp.get_tag DonkeyMftp.file_common_tags
-      "??\011\001\000\002\000\184\097\130\001\000\000\000\003" 2 in
-    match tag with
-    | { CommonTypes.tag_name = CommonTypes.Field_Size; tag_value = CommonTypes.Uint64 v } ->
-        sprintf "%Ld %d" v pos
-    | _ -> "other");
+  t "tags of 64 bits and of bytes" "size 6482409472 14, size abc 10, refused" (fun () ->
+    let tag s = try
+      let tag, pos = DonkeyMftp.get_tag DonkeyMftp.file_common_tags ("??" ^ s) 2 in
+      sprintf "%s %s %d" (CommonGlobals.string_of_field tag.CommonTypes.tag_name)
+        (match tag.CommonTypes.tag_value with
+         | CommonTypes.Uint64 v -> Int64.to_string v
+         | CommonTypes.String s -> s
+         | _ -> "other") pos
+      with _ -> "refused" in
+    String.concat ", " (List.map tag [
+      "\011\001\000\002\000\184\097\130\001\000\000\000\003";
+      "\010\001\000\002\003abcd"; "\010\001\000\002\009abcd"]));
   t "messages of the servers" "| a\n| b_[1m\n| c" (fun () ->
     DonkeyServers.quote_server_message "a\r\nb\027[1m\nc");
   t "one MD4 for each connected client" "false true false" (fun () ->
