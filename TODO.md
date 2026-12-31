@@ -18,6 +18,17 @@ Networks
   client without it can lose its connection if another one, with its MD4, proves an
   identity.
 
+OCaml 5 and GTK 3
+-----------------
+
+For a later version. The details are in `docs/developers/Plan-3.3.0.md`.
+
+* Build with OCaml 5. The last Ubuntu has only that one, so there the core needs
+  OCaml 4.14 from opam.
+
+* GTK interface: change from lablgtk2 to lablgtk3, after OCaml 5. The last Ubuntu
+  doesn't have lablgtk2.
+
 Windows
 -------
 

@@ -346,7 +346,7 @@ only speaks the version 1, and finds only a part of the network (the text of the
 
 - A complete download in Gnutella2, and any transfer in FastTrack.
 - Uploads to clients of the real networks: nobody asked in the tests of 4.2. The tests with other programs do them.
-- The GTK interfaces: they need lablgtk2, that the last Ubuntu doesn't have.
+- The GTK interfaces: they need lablgtk2, that Ubuntu 26.04 doesn't have as a package. opam has it (2.18.14), not tried.
 - Real use in macOS: can't be tested, there is no Mac. It doesn't stop the release. CI builds the core there and
   passes the unit tests (1f106eae). The end-to-end tests are only for Linux.
 
@@ -379,11 +379,32 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
 - HTTPS: in the trackers of BitTorrent, in the downloads of FileTP and in `web_infos`, and in the web
   interface. The same TLS library would be for all of them: see below.
 - SHA-256 of the shared files, computed once and saved: see below.
-- GTK interfaces: remove the names and icons of OpenNap, when they can be built.
-- OCaml 5.
+- OCaml 5, then the GTK interface with lablgtk3: see below. Proposed as the first of this list, because the
+  last Ubuntu can't build the core with its own packages. When the interface can be built, remove the names and
+  icons of OpenNap from it.
 - Windows: what was phase 5.
 - What `TODO.md` says: actions of the web interface with POST, the counters of the BitTorrent tracker, and the
   keys of SecureUserIdent when the core stops.
+
+#### OCaml 5 and lablgtk3
+
+Asked on 2027-01-01. Ubuntu 26.04 has OCaml 5.4, and camlp4, `num` and lablgtk3 for it, but not OCaml 4 nor lablgtk2.
+Today the core needs OCaml 4.14 from opam there, and the GTK interface can't be built with the packages. After both
+changes the packages of the distribution would be enough.
+
+1. OCaml 5 (L). CI stops at the first error, `Unbound module Genlex` in `tools/ocamlpp.ml4`, so there will be more:
+   - `Genlex` (3 files) and `Stream` (7) are not in the standard library anymore: the package `camlp-streams` has them,
+     or write them without it.
+   - `Pervasives` (28 files), `String.lowercase` (71), `String.uppercase` (5) and `String.capitalize` (2) were removed.
+     The numbers are of a search by text: some files can use a module of their own with that name.
+   - `str`, `unix` and `threads` are in directories of their own.
+   - The C stubs: names without `caml_`, pointers outside of the heap in values, and the threads. Not reviewed yet.
+   - Done when the job of OCaml 5 passes the unit and end-to-end tests, and is required in CI. 4.14 continues to work.
+     The oldest version accepted, 4.03 now, can have to go up: to decide then.
+2. GTK interface with lablgtk3 (L). `src/gtk2` has about 25600 lines, 29 files use the widgets, and one uses librsvg.
+   GTK 3 removed or changed some of these widgets. Done when it builds with the packages of Ubuntu, connects to a
+   core and shows its downloads.
+   - `src/gtk` (about 35700 lines, `oldgui` and `newgui1`) is for GTK 1: it is not part of this. To decide apart.
 
 #### HTTPS
 
