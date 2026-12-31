@@ -28,7 +28,7 @@ make e2e                               # the same as the first, without sudo
 | `same_md4` | two eDonkey clients with the same MD4: which one stays, with SecureUserIdent |
 | `magnet` | the torrent of a magnet link, with a false client and a good one, and how the core gives it to others |
 | `slow_peer` | BitTorrent uploads to clients that read slowly, and to a fast one at the same time |
-| `missing_network` | a configuration with downloads and friends of a network that is not in this core: it starts, and they stay in the files |
+| `missing_network` | a configuration with downloads, servers and friends of a network that is not in this core: it starts, and they stay in the files |
 | `natpmp` | the ports that a router with NAT-PMP opens, renews and closes |
 | `transfers` | downloads from one core to another: eDonkey, BitTorrent (also with a magnet link) and HTTP, comparing the files |
 | `recheck` | `verify_chunks` with the data of some blocks in the disk: which blocks and how many bytes the core has after it |
