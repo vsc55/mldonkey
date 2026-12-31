@@ -852,6 +852,7 @@ let gui_reader (gui: gui_record) t _ =
           
           | P.Url url ->
               let query_networks url = 
+                let refused = ref None in
                 if not (networks_iter_until_true
                     (fun n ->
                        try
@@ -860,12 +861,16 @@ let gui_reader (gui: gui_record) t _ =
                               gui.gui_conn.conn_user.ui_user
                               gui.gui_conn.conn_user.ui_user.user_default_group
                          in r
-                       with e ->
+                       with
+                       | Torrent_refused text -> refused := Some text; false
+                       | e ->
                          lprintf "Exception %s for network %s\n"
                            (Printexc2.to_string e) (n.network_name);
                          false
                     )) then
-                   lprintf "Unable to match URL\n"
+                   (match !refused with
+                    | Some text -> raise (Torrent_refused text)
+                    | None -> lprintf "Unable to match URL\n")
                 else
                    lprintf "done\n"
               in
@@ -1246,6 +1251,7 @@ let gui_reader (gui: gui_record) t _ =
       (match t with
       | P.Command _ -> gui_send gui (Console (Printf.sprintf "Failure: %s\n" s))
       | _ -> failed gui P.Refused_other s)
+  | Torrent_refused s -> failed gui P.Refused_other s
   | Torrent_started s ->
       gui_send gui (Console (Printf.sprintf "\nInfo: Torrent %s started\n" s))
   | Torrent_already_exists s ->

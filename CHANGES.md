@@ -35,6 +35,7 @@ Interfaces
 * a port of this host can't be changed while the core runs for one that is in use, by another program or by another option of the core, or that is not a valid port: the option keeps its value, and the GUIs, the web interface and the console get the reason. Until now it was accepted, and the core didn't start the next time. A wrong number was changed for a random port without saying it
 * a network with a port in use is not turned on while the core runs, and the GUIs, the web interface, the console and the log say which port it is. Until now that ended the core, or left the network half on
 * all the GUIs know at once when a network is turned on or off, by its option, a command or another GUI. Until now only the GUI that did it with its menu of networks knew it, and the others when the network had traffic
+* BitTorrent: a torrent or magnet link that is already finished and shared is refused, and the user knows why. The core said that it had started, and nothing appeared. A torrent from a web site that the core already had was tried again and again
 * the switch of a network that is not built, like `enable_gnutella`, is turned off and saved when the core starts, and it can't be turned on: the GUIs, the web interface and the console say why. If you go back to a core with that network, turn it on again
 * if a port is in use when the core starts, it doesn't start, and the log says which port and which option. It checks all of them before it opens any, also the UDP ones: with one of these in use, it started without a part of the network
 

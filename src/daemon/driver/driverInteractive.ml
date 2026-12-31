@@ -2268,7 +2268,11 @@ let dllink_query_networks html url user group =
           let s1 = Printf.sprintf "%s: %s" n.network_name s in
             result := s1 :: !result;
             r
-    with e ->
+    with
+    | Torrent_refused s ->
+        result := Printf.sprintf "%s: %s" n.network_name s :: !result;
+        false
+    | e ->
       let s1 = Printf.sprintf "%s: Exception %s"
         (n.network_name) (Printexc2.to_string e)
       in
