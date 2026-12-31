@@ -184,6 +184,7 @@ in this network (one doesn't answer, the other is blocked by the DNS). It starte
 | A shared file of eDonkey that changed was shared twice, with the old hash and with the new one, until the core was started again | fb0a3897 |
 | The torrents that were complete when the core started had no format (libmagic) in the interfaces | 51e5843f |
 | All the shared files of eDonkey were hashed again at each start, because their dates were saved without all the decimals. With libmagic, the core also changed the date of the files. The SHA-256 of a later version needs this too | a88c3e72 |
+| The `https` addresses failed without an error, or got the request without encryption if they had a port. A torrent with only `https` trackers gave no warning. See HTTPS below | dedd5744 |
 
 Not done. None stops the release by itself:
 
