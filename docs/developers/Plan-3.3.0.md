@@ -345,8 +345,8 @@ only speaks the version 1, and finds only a part of the network (the text of the
 - A complete download in Gnutella2, and any transfer in FastTrack.
 - Uploads to clients of the real networks: nobody asked in the tests of 4.2. The tests with other programs do them.
 - The GTK interfaces: they need lablgtk2, that the last Ubuntu doesn't have.
-- macOS: in CI it builds and passes the unit tests (4480c846), but nobody has used the core there. The end-to-end
-  tests are only for Linux.
+- Real use in macOS: can't be tested, there is no Mac. It doesn't stop the release. CI builds the core there and
+  passes the unit tests (1f106eae). The end-to-end tests are only for Linux.
 
 ### Next version
 
