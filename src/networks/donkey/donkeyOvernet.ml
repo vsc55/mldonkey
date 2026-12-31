@@ -376,26 +376,34 @@ let is_enabled = ref false
 
 *********************************************************************)
 
+(* nothing uses it *)
 let overnet_store_size =
-  define_option overnet_section [Proto.options_section_name; "store_size"] "Size of the filename storage used to answer queries"
+  define_option overnet_section [Proto.options_section_name; "store_size"]
+  ~internal: true
+  "Size of the filename storage used to answer queries"
     int_option 2000
 
 let overnet_search_keyword =
   define_option overnet_section [Proto.options_section_name; "search_keyword"]
-  "allow extended search to search on overnet" bool_option true
+  (Printf.sprintf "allow extended search to search on %s" Proto.options_section_name)
+    bool_option true
 
+(* nothing uses it *)
 let overnet_republish =
   define_option overnet_section [Proto.options_section_name; "republish"]
+  ~internal: true
   "Interval (in seconds) before republish files"
     float_option 10800.
 
 let overnet_md4 = define_option overnet_section
   [Proto.options_section_name; "md4"]
+  ~internal: true
   "The MD4 of the Overnet client" Md4.option (Md4.random ())
 
 let overnet_update_nodes = define_option overnet_section
   [Proto.options_section_name; "update_nodes"]
-  "Set this option to false if you don't want to receive new Overnet peers"
+  (Printf.sprintf "Set this option to false if you don't want to receive new %s peers"
+    Proto.options_section_name)
     bool_option true
 
 let gui_overnet_options_panel =

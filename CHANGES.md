@@ -31,6 +31,7 @@ Interfaces
 * the names of users and groups don't depend on upper and lower case: `Ana` and `ana` are the same one, also to log in. If you already have both, they continue, and need the exact name
 * only admins can change the groups, the default group and the commit directory of a user (`usergroupdel`, `userdgroup`, `usercommit`). Until now users could change their own ones. They can still change their mail and password, and the group of each one of their downloads
 * GUI protocol 44: a GUI can show and manage users and groups, also rename them, with a result for each request. These changes are saved at once
+* the options of Overnet and Kademlia (the port, the use in the extended searches, if they accept new peers, and the protocol versions of Overnet) can be seen and changed in the GUIs, the web interface and the console: `ED2K-Overnet-port`, `ED2K-Kademlia-port`... Until now they were only in `donkey.ini`
 
 Build
 

@@ -39,7 +39,7 @@ make e2e                               # the same as the first, without sudo
 | `shared_changes` | eDonkey shares only what is in the shared files now: files that change, also while the core is stopped, copies, and removed ones. The others are not hashed again, and keep their dates |
 | `file_format` | the format of the shared files, that libmagic finds, also after a restart. Without libmagic it checks nothing |
 | `https` | https addresses get no connection and a clear error, also after a redirection; a proxy gets them. The warning when all the trackers of a torrent or magnet link are https |
-| `overnet` | the ports of Overnet and Kademlia, when they are turned on and off while the core runs |
+| `overnet` | the ports of Overnet and Kademlia, when they are turned on and off while the core runs. Their options in the GUIs, the web interface, the console and the command line |
 | `dc_shares` | Direct Connect shares only what is in the shared directories now: files that change, also while the core is stopped, removed ones, a directory that is not shared anymore, and new files while it hashes others. The list of files for the other clients |
 
 These ones use other programs, so they only run if they are named:
