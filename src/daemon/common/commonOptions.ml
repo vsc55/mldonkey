@@ -1792,6 +1792,98 @@ let client_ip sock =
 
 let start_running_plugins = ref false
 
+(* The options that are a port of this host. While the core runs, they can't get
+   a port that is in use: most of them need a restart, and the core doesn't
+   start if it can't open its ports. *)
+
+exception Port_refused of string
+
+type port_kind = TCP | UDP
+
+type port_user = {
+    port_name : string;                 (* of the option, with its prefix *)
+    port_option : int option_record;
+    port_address : Ip.t option_record;
+    port_active : unit -> bool;         (* its network is on *)
+    port_opens : (port_kind * int) list; (* what it opens: port + number *)
+    mutable port_previous : int list;   (* the values that it had since the start *)
+  }
+
+let port_users = ref ([] : port_user list)
+
+(* [prefix]: of the network. *)
+let register_port ?(prefix = "") ?(address = client_bind_addr) ?(active = fun () -> true)
+    option opens =
+  port_users := {
+      port_name = prefix ^ (strings_of_option option).option_name;
+      port_option = option;
+      port_address = address;
+      port_active = active;
+      port_opens = opens;
+      port_previous = [];
+    } :: !port_users
+
+(* only true if it is sure: another error (a port that needs root, an address that
+   this host doesn't have now) doesn't say anything about the port *)
+let port_in_use kind address port =
+  let fd = Unix.socket Unix.PF_INET
+      (match kind with TCP -> Unix.SOCK_STREAM | UDP -> Unix.SOCK_DGRAM) 0 in
+  let used =
+    try
+      (* as TcpServerSocket: the old connections of a port don't matter. In Windows
+         it would take the port of another program *)
+      if kind = TCP && not Autoconf.windows then Unix.setsockopt fd Unix.SO_REUSEADDR true;
+      Unix.bind fd (Unix.ADDR_INET (Ip.to_inet_addr address, port));
+      if kind = TCP then Unix.listen fd 1;
+      false
+    with
+    | Unix.Unix_error (Unix.EADDRINUSE, _, _) -> true
+    | _ -> false in
+  Unix.close fd;
+  used
+
+(* before the change of an option: raise Port_refused if it is a port that can't
+   be used. 0 is no port. *)
+let check_port_option name value =
+  match List.filter (fun u -> u.port_name = name) !port_users with
+  | [] -> ()
+  | u :: _ ->
+      let refuse fmt =
+        Printf.ksprintf (fun s ->
+            raise (Port_refused (Printf.sprintf "Can't set %s: %s" name s))) fmt in
+      let port = try int_of_string (String.trim value) with _ -> -1 in
+      if port <> 0 && List.exists (fun (_, n) -> port < 1 || port + n > 65535) u.port_opens then
+        refuse "the value is not a valid port";
+      if port <> 0 then
+        List.iter (fun (kind, n) ->
+            let port = port + n in
+            let kind_name = match kind with TCP -> "TCP" | UDP -> "UDP" in
+            let same_address a b = a = b || a = Ip.any || b = Ip.any in
+            List.iter (fun other ->
+                if other.port_name <> name && !!(other.port_option) <> 0 && other.port_active ()
+                  && List.exists (fun (k, n) -> k = kind && !!(other.port_option) + n = port)
+                    other.port_opens
+                  && same_address !!(u.port_address) !!(other.port_address) then
+                  refuse "the %s port %d is already used by the option %s" kind_name port other.port_name
+            ) !port_users;
+            (* the option can go back to a port that the core still has open for it *)
+            let is_mine =
+              List.exists (fun p -> p + n = port) (!!(u.port_option) :: u.port_previous)
+              && (match kind with
+                | TCP -> TcpServerSocket.is_open port
+                | UDP -> UdpSocket.is_open port) in
+            if not is_mine && port_in_use kind !!(u.port_address) port then
+              refuse "the %s port %d is already in use" kind_name port
+        ) u.port_opens;
+      if not (List.mem !!(u.port_option) u.port_previous) then
+        u.port_previous <- !!(u.port_option) :: u.port_previous
+
+let () =
+  register_port ~address:gui_bind_addr gui_port [TCP, 0];
+  register_port ~address:gui_bind_addr gift_port [TCP, 0];
+  register_port ~address:http_bind_addr http_port [TCP, 0];
+  register_port ~address:telnet_bind_addr telnet_port [TCP, 0]
+
 let filter_search_delay = 5.0
 
 (* Infer which nets to start depending on the name used *)

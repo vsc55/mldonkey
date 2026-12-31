@@ -406,7 +406,14 @@ let udp_handler t sock event =
               
   | _ -> t.event_handler t (BASIC_EVENT event)
       
+(* the sockets of this program with a port of its own, not one that the system chose *)
+let open_ports = ref []
+
+let is_open port =
+  List.exists (fun t -> t.port = port && not (closed t)) !open_ports
+
 let create addr port handler =
+  let chosen = port <> 0 in
   let fd = Unix.socket Unix.PF_INET Unix.SOCK_DGRAM 0 in
   Unix.setsockopt fd Unix.SO_REUSEADDR true;
   Unix.bind fd (Unix.ADDR_INET ( (*Unix.inet_addr_any*) addr, port));
@@ -427,6 +434,8 @@ let create addr port handler =
   let sock = BasicSocket.create "udp_socket" fd (udp_handler t) in
   prevent_close sock;
   t.sock <- sock;
+  if chosen then
+    open_ports := t :: List.filter (fun t -> not (closed t)) !open_ports;
   t
   
 let create_sendonly () = create Unix.inet_addr_any 0 (fun _ _ -> ())

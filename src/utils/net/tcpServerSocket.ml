@@ -87,7 +87,13 @@ let tcp_handler t sock event =
   | _ -> t.event_handler t (BASIC_EVENT event)
       
 let dummy_sock = Obj.magic 0  
-  
+
+(* the ports where this program listens *)
+let open_ports = ref []
+
+let is_open port =
+  List.exists (fun (p, t) -> p = port && not t.closed) !open_ports
+
 let create name addr port ?(backlog = 3) handler =
   try
     let fd = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
@@ -105,6 +111,7 @@ let create name addr port ?(backlog = 3) handler =
     let sock = create name fd (tcp_handler t) in
     prevent_close sock;
     t.sock <- sock;
+    open_ports := (port, t) :: List.filter (fun (_, t) -> not t.closed) !open_ports;
     t
   with e ->
     lprint_newline ();

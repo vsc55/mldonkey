@@ -512,6 +512,9 @@ module Overnet = struct
       enable enabler;
       if !!enable_overnet && !tcp_sock = None then begin
       try
+        (* TcpServerSocket ends the core if it can't have the port: only when it starts *)
+        if !CommonOptions.start_running_plugins
+          && port_in_use TCP !!client_bind_addr !!overnet_port then failwith "port in use";
         let sock = TcpServerSocket.create
             "overnet client server"
             (Ip.to_inet_addr !!client_bind_addr)

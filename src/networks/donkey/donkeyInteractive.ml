@@ -822,8 +822,11 @@ let commands = [
 
     "port", Arg_one (fun arg o ->
         if CommonUserDb.user2_is_admin o.conn_user.ui_user then begin
-        donkey_port =:= int_of_string arg;
-        "new port will change at next restart"
+        try
+          CommonInteractive.set_fully_qualified_options
+            (network.network_shortname ^ "-port") arg ();
+          "new port will change at next restart"
+        with Port_refused text -> text
         end else
           _s "You are not allowed to change connection port"
     ),

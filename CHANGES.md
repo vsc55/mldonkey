@@ -32,6 +32,7 @@ Interfaces
 * only admins can change the groups, the default group and the commit directory of a user (`usergroupdel`, `userdgroup`, `usercommit`). Until now users could change their own ones. They can still change their mail and password, and the group of each one of their downloads
 * GUI protocol 44: a GUI can show and manage users and groups, also rename them, with a result for each request. These changes are saved at once
 * the options of Overnet and Kademlia (the port, the use in the extended searches, if they accept new peers, and the protocol versions of Overnet) can be seen and changed in the GUIs, the web interface and the console: `ED2K-Overnet-port`, `ED2K-Kademlia-port`... Until now they were only in `donkey.ini`
+* a port of this host can't be changed while the core runs for one that is in use, by another program or by another option of the core, or that is not a valid port: the option keeps its value, and the GUIs, the web interface and the console get the reason. Until now it was accepted, and the core didn't start the next time. A wrong number was changed for a random port without saying it
 
 Build
 

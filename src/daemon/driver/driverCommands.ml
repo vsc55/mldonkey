@@ -1865,12 +1865,13 @@ let _ =
               ~user:(Some o.conn_user.ui_user.user_name)
               ~ip:ip ~port:port ~gui_type:gui_type ();
             Printf.sprintf "option %s value changed" name
-          with _ ->
+          with Not_found ->
               check_option_can_be_set name;
               Options.set_simple_option downloads_ini name value;
               Printf.sprintf "option %s value changed" name
         with
         | Not_found -> Printf.sprintf "Option %s does not exist" name
+        | Port_refused text -> text
         | e -> Printf.sprintf "Error %s" (Printexc2.to_string e)
           end
         else
