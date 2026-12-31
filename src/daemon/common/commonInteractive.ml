@@ -663,7 +663,9 @@ let download_file o arg =
           let files = CommonResult.result_download
             result [] false user.ui_user in
           List.iter start_download files;
-          "download started"
+          (* no network can use its hashes, or it was refused: see the log *)
+          if files = [] then "could not start download"
+          else "download started"
     with
     | Failure s -> s
     | _ -> "could not start download"

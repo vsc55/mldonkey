@@ -795,6 +795,10 @@ let manage_hosts () = H.manage_hosts ()
 (*************************************************************************)
 
 let _ =
+  (* ask for hosts at once, so there are some when the first timer connects *)
+  plugin_enable_hooks := (fun _ ->
+      if Hashtbl.length H.hosts_by_key = 0 then GnutellaRedirector.connect ())
+    :: !plugin_enable_hooks;
   server_ops.op_server_disconnect <- 
   (fun s -> disconnect_server s Closed_by_user);
   server_ops.op_server_remove <- (fun s ->

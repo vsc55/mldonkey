@@ -38,3 +38,4 @@ These ones use other programs, so they only run if they are named:
 | `amule` | downloads in both directions with aMule, with a simulated eDonkey server | `amule-daemon` `amule-utils` |
 | `torrent_clients` | torrents and magnet links in both directions with libtorrent (qBittorrent, Deluge) and Transmission | `python3-libtorrent` `transmission-daemon` `transmission-cli` |
 | `direct_connect` | downloads in both directions with EiskaltDC++, with a simulated hub | `eiskaltdcpp-daemon` |
+| `gnutella` | finds the network with a simulated web cache, searches, and downloads in both directions with gtk-gnutella. The core needs `--enable-gnutella` | gtk-gnutella, not packaged: build it with `--topless` and give its path in `GTK_GNUTELLA` |

@@ -1197,7 +1197,26 @@ let test_tigertree () =
     if C.tiger_of_ttr 3 uids ttr = leaves then "loaded" else "wrong hashes" in
   t "good" "loaded" (fun () -> load root ttr);
   t "other file" "Tigertree of another file" (fun () -> load (leaf 'd') ttr);
-  t "too short" "Tigertree too short" (fun () -> load root (String.sub ttr 0 100))
+  t "too short" "Tigertree too short" (fun () -> load root (String.sub ttr 0 100));
+  let record flags kind id data =
+    let len n = sprintf "%c%c" (Char.chr (n lsr 8)) (Char.chr (n land 255)) in
+    let pad s = s ^ String.make ((4 - String.length s land 3) land 3) '\000' in
+    sprintf "%c\032\000\000%s%s\000\000%s%s%s%s" flags (len (String.length id))
+      (len (String.length kind)) (len (String.length data)) (pad id) (pad kind) (pad data) in
+  let xml = record '\012' "text/xml" "" "<hashtree/>" in
+  let dime =
+    xml ^ record '\010' "http://open-content.net/spec/thex/breadthfirst" "uuid:1" (ttr ^ "more") in
+  t "dime" "loaded" (fun () -> load root (C.dime_tigertree dime));
+  t "dime without tree" "No tigertree in the DIME message" (fun () -> C.dime_tigertree xml);
+  t "dime empty" "No tigertree in the DIME message" (fun () -> C.dime_tigertree "");
+  for i = 0 to String.length dime - 1 do
+    match C.dime_tigertree (String.sub dime 0 i) with
+    | (_ : string) -> t "dime cut" "refused" (fun () -> string_of_int i)
+    | exception Failure _ -> ()
+    | exception e -> t "dime cut" "refused" (fun () -> sprintf "%d: %s" i (Printexc.to_string e))
+  done;
+  t "dime too long" "DIME record too long" (fun () ->
+    C.dime_tigertree ("\012\032" ^ String.make 6 '\000' ^ "\255\255\255\255"))
 
 let test_fasttrack_cipher () =
   let module N = FasttrackNetwork in

@@ -430,7 +430,7 @@ let make_download_request c s headers =
     (match c.client_host with
         None -> headers
       | Some (ip, port) ->
-          ("Host", Printf.sprintf "Host: %s:%d" (Ip.to_string ip) port) :: headers
+          ("Host", Printf.sprintf "%s:%d" (Ip.to_string ip) port) :: headers
     )
   in
   make_http_header s headers
@@ -520,7 +520,8 @@ and friend_parse_header c gconn sock header =
 *)
   
 let find_file_to_upload gconn url =
-  let file = url.Url.short_file in
+  (* Url.of_string removes the first slash *)
+  let file = "/" ^ url.Url.short_file in
   
   if file = "/uri-res/N2T" then
     match url.Url.args with

@@ -53,6 +53,18 @@ let update_client u =
 (* files in the reply to a query *)
 let max_query_results = 50
 
+(* A result has several hashes of the file: keep the best one to download it *)
+let best_urn urn1 urn2 =
+  let rank uid =
+    match Uid.to_uid uid with
+      Bitprint _ -> 3
+    | Sha1 _ -> 2
+    | Ed2k _ -> 1
+    | _ -> 0 in
+  match urn1 with
+    Some uid when rank uid >= rank urn2 -> urn1
+  | _ -> Some urn2
+
 let find_urn urn =
   try
     [find_by_uid urn]
@@ -196,8 +208,9 @@ try
       List.iter (fun c ->
           match c.g2_payload with
             Q2_URN urn -> 
+              (* there can be several hashes of the same file *)
               by_urn := true;
-              files := find_urn urn
+              if !files = [] then files := find_urn urn
           | Q2_DN dn when String2.starts_with dn "magnet" ->
               let name, uids = parse_magnet dn in
               by_urn := true;
@@ -434,7 +447,7 @@ XML ("audios",
               let res_name = ref "" in
               List.iter (fun c ->
                   match c.g2_payload with
-                    QH2_H_URN urn -> res_urn := Some urn
+                    QH2_H_URN urn -> res_urn := best_urn !res_urn urn
                   | QH2_H_URL url -> res_url := url
                   | QH2_H_DN s ->
                       res_name := s

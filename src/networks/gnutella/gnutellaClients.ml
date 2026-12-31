@@ -118,6 +118,24 @@ let init_client sock =
 (*                                                                       *)
 (*************************************************************************)
 
+(* The most that we read of a tigertree: there can be more levels than the ones
+   that we need, and a description before *)
+let max_ttr_size nblocks =
+  4 * (CommonUploads.tiger_pos nblocks + nblocks) * Tiger.length + 65536
+
+(* A tigertree can be sent complete, without Content-Range, although we have asked
+   for a range, and also a file when the range is all of it. Returns the length *)
+let complete_length c headers =
+  if List.mem_assoc "content-range" headers then raise Not_found;
+  let (len, _) = List.assoc "content-length" headers in
+  let len = Int64.of_string len in
+  match c.client_requests with
+  | { download_ranges = TTRReq nblocks :: _; _ } :: _
+      when len > Int64.zero && len <= Int64.of_int (max_ttr_size nblocks) -> len
+  | { download_ranges = RANGEReq (x, y, _) :: _; _ } :: _
+      when x = Int64.zero && len = y -> len
+  | _ -> raise Not_found
+
 let rec find_request c sock headers =
 (*
     if !verbose_msg_clients then begin
@@ -196,7 +214,7 @@ let rec find_request c sock headers =
 
 (* Send the next request !!! *)
           for i = 1 to GnutellaNetwork.max_queued_ranges do
-            if List.length d.download_ranges <= 
+            if List.length c.client_requests <= 
                 GnutellaNetwork.max_queued_ranges then
               (try get_from_client sock c with _ -> ());
           done;
@@ -211,36 +229,42 @@ save it on disk in the next version. *)
               print_head "" headers;
             end;
           let buf = Buffer.create 100 in
-          let max_size =
-            (CommonUploads.tiger_pos nblocks + nblocks) * Tiger.length in
-          let refuse_ttr error =
-            disconnect_client c (Closed_for_error error);
-            raise Exit in
+          let max_size = max_ttr_size nblocks in
+          let is_dime =
+            try
+              let (content_type, _) = List.assoc "content-type" headers in
+              String2.starts_with (String.lowercase content_type)
+                "application/dime"
+            with Not_found -> false in
           let read_ttr counter_pos b to_read_int =
-            if Buffer.length buf + to_read_int > max_size then
-              refuse_ttr "Tigertree too long";
+            if Buffer.length buf + to_read_int > max_size then begin
+                disconnect_client c (Closed_for_error "Tigertree too long");
+                raise Exit
+              end;
             Buffer.add_subbytes buf b.buf b.pos to_read_int
           in
           let read_more () =
             if !verbose_msg_clients then
               lprintf "[TTR] ttr loaded\n";
-            let array =
-              try
-                CommonUploads.tiger_of_ttr nblocks file.file_uids
-                  (Buffer.contents buf)
-              with e -> refuse_ttr (Printexc2.to_string e) in
-            file.file_ttr <- Some array;
-            
-            (match file.file_swarmer with
-                None -> ()
-              | Some swarmer ->
-                  if !verbose_msg_clients then
-                    lprintf "[TTR] set_verifier\n";
-                  CommonSwarming.set_verifier swarmer 
-                    (Verification (Array.map (fun ttr -> TigerTree ttr) array))
-            );
-            
-            
+(* Without a valid tigertree, the file is verified at the end *)
+            (try
+                let ttr = Buffer.contents buf in
+                let ttr =
+                  if is_dime then CommonUploads.dime_tigertree ttr else ttr in
+                let array =
+                  CommonUploads.tiger_of_ttr nblocks file.file_uids ttr in
+                file.file_ttr <- Some array;
+                match file.file_swarmer with
+                  None -> ()
+                | Some swarmer ->
+                    if !verbose_msg_clients then
+                      lprintf "[TTR] set_verifier\n";
+                    CommonSwarming.set_verifier swarmer 
+                      (Verification (Array.map (fun ttr -> TigerTree ttr) array))
+              with e ->
+                  if !verbose then
+                    lprintf_nl "[TTR] tigertree of %s ignored: %s"
+                      file.file_name (Printexc2.to_string e));
             
             read_more d c sock ()
           in
@@ -283,8 +307,8 @@ and read_some d c counter_pos b to_read_int =
 (*************************************************************************)
 
 and read_more d c sock () = 
-(* If we have no more range to receive, disconnect *)
-  if d.download_ranges = [] then get_from_client sock c
+(* If we have no more range to receive, of this file or of others, disconnect *)
+  if c.client_requests = [] then get_from_client sock c
 
 (*************************************************************************)
 (*                                                                       *)
@@ -353,30 +377,7 @@ and client_parse_header c gconn sock (first_line, headers) =
               (Printexc2.to_string e) range;
             raise e
       with e -> 
-(* TODO: we should be able to reply to a request containing no Content-Range
-iff Content-Length = Requested Length and 
-  Requested Range = 0-Content-Length-1 ??? *)
-
-(*
-          try
-            if code <> 206 && code <> 200 then raise Not_found;
-            let (len,_) = List.assoc "content-length" headers in
-            let len = Int64.of_string len in
-            lprintf "Specified length: %Ld\n" len;
-            match d.download_ranges with
-              [] -> raise Not_found
-            | (start_pos,end_pos,r) :: _ -> 
-                lprintf "WARNING: Assuming client is replying to range\n";
-                if len <> end_pos -- start_pos then
-                  begin
-                    lprintf "\n\nERROR: bad computed range: %Ld-%Ld/%Ld \n"
-                      start_pos end_pos len;
-                    print_head first_line headers;
-                    raise Not_found
-                  end;
-                (start_pos, end_pos)
-          with _ ->  *)
-(* A bit dangerous, no ??? *)
+      try Int64.zero, complete_length c headers with _ ->
           if !verbose_unknown_messages then
             begin
               lprintf "[GDO] ERROR: Could not find/parse range header (exception %s), disconnect\n" 
@@ -508,7 +509,7 @@ and get_from_client sock (c: client) =
 (*          List.iter (fun b -> CommonSwarming.print_block b.up_block) d.download_blocks; *)
                 lprintf "\n\nFinding Range: \n";
               end;
-            let range = 
+            match
               try
                 let rec iter () =
                   match d.download_blocks with
@@ -543,7 +544,7 @@ end;
                           end;
                         d.download_ranges <- d.download_ranges @ 
                           [RANGEReq (x,y,r)];
-                        Printf.sprintf "%Ld-%Ld" x (Int64.pred y)
+                        Some (Printf.sprintf "%Ld-%Ld" x (Int64.pred y))
                       with Not_found ->
                           if !verbose_swarming then 
                             lprintf "Could not find range in current block\n";
@@ -555,8 +556,11 @@ end;
     if !verbose_unknown_messages then
                   lprintf_nl "Unable to get a block !!";
                   check_finished swarmer file;
-                  raise Not_found
-            in
+                  None
+            with
+(* Nothing to ask of this file: the client can have others *)
+            | None -> iter tail
+            | Some range ->
             let s = request_of_download "GET" d in
             let headers =
               ("Range", Printf.sprintf "bytes=%s" range) :: []
@@ -794,12 +798,15 @@ let push_handler cc gconn sock (first_line, headers) =
           if !verbose_msg_clients then begin
               lprintf "FINDING FILE %d\n" index; 
             end;
-          let d = find_download_by_index index c.client_downloads in
-          if !verbose_msg_clients then begin
-              lprintf "FILE FOUND\n";
-            end;
-          
-          c.client_downloads <- d :: (List2.removeq d c.client_downloads);
+(* We don't ask for a file in particular (see ask_for_push), and the client sends
+   back the index 0: then any of its downloads is good *)
+          (try
+              let d = find_download_by_index index c.client_downloads in
+              if !verbose_msg_clients then begin
+                  lprintf "FILE FOUND\n";
+                end;
+              c.client_downloads <- d :: (List2.removeq d c.client_downloads)
+            with Not_found -> ());
           get_from_client sock c;
           gconn.gconn_handler <- HttpReader (4, 
             ["HTTP", client_parse_header c], 

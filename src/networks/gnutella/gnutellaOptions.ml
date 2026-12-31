@@ -49,14 +49,10 @@ let gnutella_hostfiles = define_option gnutella_section
   "A list of GWCache urls"
     (list_option string_option)
   [
-    "http://cache.kicks-ass.net:8000/";
-    "http://g2cache.theg2.net/gwcache/lynnx.asp";
-    "http://gwcrab.sarcastro.com:8001";
-    "http://gwebcache.bearshare.net/";
-    "http://gwebcache.bearshare.net/gcache.php";
-    "http://pokerface.ibiza.bishopston.net:3558/";
-    "http://t.az.is.teh.r0x0r.gtkg.de/";
-    "http://tribaldance.ibiza.bishopston.net:3558/";
+    "http://cache.jayl.de/g2/gwc.php";
+    "http://gweb3.4octets.co.uk/gwc.php";
+    "http://midian.jayl.de/g2/bazooka.php";
+    "http://skulls.gwc.dyslexicfish.net/skulls.php";
   ]
 
 let urlfiles = define_option gnutella_section 
@@ -126,8 +122,9 @@ let sha1_verification_threshold = define_option gnutella_section
   
 let deflate_connections = define_option gnutella_section 
   ["deflate_connections"]
-  "(only for development tests)"  
-    bool_option false
+  "Compress the connections with the ultrapeers. Most of the Gnutella
+  ultrapeers refuse the others."
+    bool_option true
   
 let keep_alive = define_option gnutella_section 
     ["keep_alive"]
