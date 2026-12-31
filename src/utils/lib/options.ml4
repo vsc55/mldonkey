@@ -1071,23 +1071,34 @@ let get_help o =
   let help = o.option_help in if help = "" then "No Help Available" else help
 let advanced o = o.option_advanced
 
+(* The name of the option for the interfaces. Some options have two parts, their
+   section and a name: ["Overnet"; "port"] is "Overnet-port". The others with
+   two parts are data (["cache"; "peers"]), and the interfaces don't have them,
+   nor the internal ones with two parts. *)
+let simple_name o =
+  match o.option_name with
+  | [name] -> Some name
+  | [section; name] when o.option_section.section_name = [section]
+      && not o.option_internal -> Some (section ^ "-" ^ name)
+  | _ -> None
+
 let get_option opfile name =
 (*  lprintf "get_option [%s]\n" name;*)
   let rec iter name list sections =
     match list with
-    | o :: list -> if o.option_name = name then o else 
+    | o :: list -> if simple_name o = Some name then o else 
           iter name list sections
     | [] ->
         match sections with 
           [] ->
             prerr_endline
               (Printf.sprintf "option [%s] not_found in %s"
-                (String.concat ";" name) opfile.file_name);
+                name opfile.file_name);
             raise Not_found
         | s :: tail ->
             iter name s.section_options tail
   in
-  iter [name] [] opfile.file_sections
+  iter name [] opfile.file_sections
   
   
 let set_simple_option opfile name v =
@@ -1151,10 +1162,11 @@ let value_to_tuple2 f x =
   | _ -> assert false
       
 let strings_of_option prefix o =
-  match o.option_name with
-    [] | _ :: _ :: _ -> failwith "Complex option"
-  | [name] ->
-      let desc = if o.option_desc = "" then name else o.option_desc in
+  match simple_name o with
+    None -> failwith "Complex option"
+  | Some name ->
+      let desc =
+        if o.option_desc = "" then String.concat " " o.option_name else o.option_desc in
       {
         M.option_name = Printf.sprintf "%s%s" prefix name;
         M.option_shortname = name;
@@ -1187,12 +1199,7 @@ let simple_args prefix opfile =
        Arg.String
          (fun s ->
             lprintf_nl "Setting option %s" oi.M.option_name;
-            let name =
-              match String2.split oi.M.option_name '-' with
-              | [ _ (* ^ "-" = prefix *); name ] -> name (* opfile is corresponding to prefix *)
-              | _ -> oi.M.option_name
-            in
-            set_simple_option opfile name s),
+            set_simple_option opfile oi.M.option_shortname s),
        Printf.sprintf "<string> : \t%s (current: %s)"
          oi.M.option_help oi.M.option_value)
     (simple_options prefix opfile true)

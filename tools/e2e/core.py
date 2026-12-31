@@ -102,9 +102,9 @@ class Core:
     def path(self, name):
         return os.path.join(self.dir, name)
 
-    def start(self):
+    def start(self, *args):
         self.process = subprocess.Popen(
-            self.inside + [EXE, '-stdout'], env=dict(os.environ, MLDONKEY_DIR=self.dir),
+            self.inside + [EXE, '-stdout', *args], env=dict(os.environ, MLDONKEY_DIR=self.dir),
             stdout=open(self.path('log.txt'), 'w'), stderr=subprocess.STDOUT, cwd=self.dir)
         def ready():
             try:
