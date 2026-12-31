@@ -166,6 +166,7 @@ version before, the download comes back at 124 to 150%.
 
 Also seen: with the addresses that `dht_bootstrap_nodes` has by default, the DHT of BitTorrent got no answer
 in this network (one doesn't answer, the other is blocked by the DNS). It started with the peers of the torrent.
+Since f65c32c1 it has other addresses.
 
 4.6, all of them from before 3.3.0. Done, besides the list of downloads:
 
@@ -187,6 +188,8 @@ in this network (one doesn't answer, the other is blocked by the DNS). It starte
 | The `https` addresses failed without an error, or got the request without encryption if they had a port. A torrent with only `https` trackers gave no warning. See HTTPS below | dedd5744 |
 | Direct Connect: a shared file that changed kept its old hash, or stayed twice in the list. Removed files, and the ones of a directory that is not shared anymore, were offered even after a restart. The files found while another one was hashed had no hash until the next start | 2b4f8469 |
 | The two addresses that `dht_bootstrap_nodes` had by default did not answer, so DHT only started when a peer of a torrent was known. A new installation finds 20 nodes in half a minute now | f65c32c1 |
+| `make mlnet.static` did not link with libmagic, because it needs more libraries, nor without iconv | 6cd504bc |
+| `make mldonkeytop` did not link with UPnP | 6cd504bc |
 
 Not done, all of them checked again on 2026-12-31. None stops the release by itself:
 
@@ -194,8 +197,6 @@ Not done, all of them checked again on 2026-12-31. None stops the release by its
 | --- | --- |
 | The options, the sources, and the lists of servers, friends and shared files are only saved every 15 minutes (`save_options_delay`), and when the core ends well. The downloads, their progress, the users and the groups are saved soon: b620cc59, 425b3beb, 4819ac33 | after a crash or a power cut, the changes of that time are lost |
 | The core sends its tigertrees without the DIME format | gtk-gnutella ignores them, and downloads the file without them |
-| `make mlnet.static` on Linux with glibc and libmagic | it doesn't link: only `-llzma` is missing, with it the core is built. Without iconv there is another problem: `charsetstubs.c` defines `setlocale` again |
-| `mldonkeytop` with UPnP | it doesn't link: the libraries of UPnP and NAT-PMP are missing, and the module `Misc` is also in the libraries of OCaml 4.14. With the libraries and `-w -31` it is built |
 | The end-to-end test `magnet` | it can fail when the computer is very busy, 1 of 8 at the same time: the test expects the false client to be the first one, and only gives it 0.3 seconds |
 | The end-to-end tests turn off DHT with `enable_dht`, an option that doesn't exist: it is `dht_port = 0` | none, the tests have no access to other networks |
 
