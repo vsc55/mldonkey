@@ -29,10 +29,12 @@ end
 
 module MagicInfo : MagicInfo = struct
 
+(* Not with Preserve_atime: libmagic then sets the time of the last change too,
+   without the part of the second *)
   let magic_cookie () =
-    Magiclib.create ?flags:(Some [Symlink;Preserve_atime]) []
+    Magiclib.create ?flags:(Some [Symlink]) []
   let magic_cookie_mime () =
-    Magiclib.create ?flags:(Some [Mime;Symlink;Preserve_atime]) []
+    Magiclib.create ?flags:(Some [Mime;Symlink]) []
 
   let magic_works () =
     try

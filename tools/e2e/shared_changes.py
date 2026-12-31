@@ -11,8 +11,14 @@ def write(name, size, version):
     with open(path, 'wb') as f:
         f.write(os.urandom(size))
     # the date has to change even if the test is fast
-    os.utime(path, (1700000000 + version * 100,) * 2)
+    set_date(path, version * 100)
     return ed2k(path)
+
+dates = {}
+def set_date(path, seconds):
+    """with a part of a second, as real files have"""
+    dates[path] = 1700000000827455660 + seconds * 10**9
+    os.utime(path, ns=(dates[path],) * 2)
 
 def ed2k(path):
     out = subprocess.run([MLD_HASH, '-hash', 'ed2k', path],
@@ -32,7 +38,7 @@ def look_again(what, new, *expected):
         # it does nothing if it is still looking
         core.admin('reshare')
         return hashed() >= new and shares() == expected
-    until(ready, 20, 1)
+    until(ready, 40, 1)
     time.sleep(1)  # and it stays so
     now = hashed(), shares()
     check(what, now == (new, expected), (now, new, expected))
@@ -41,7 +47,7 @@ a, b, c = write('a.bin', 5000, 0), write('b.bin', 6000, 0), write('c.bin', 7000,
 core.start()
 look_again('three files', 3, ('a.bin', a), ('b.bin', b), ('c.bin', c))
 a, b = write('a.bin', 5000, 1), write('b.bin', 9000, 1)
-os.utime(core.path('incoming/files/c.bin'), (1700000900,) * 2)
+set_date(core.path('incoming/files/c.bin'), 900)
 look_again('other data (with the same size and with another one), and only another date', 6,
            ('a.bin', a), ('b.bin', b), ('c.bin', c))
 os.remove(core.path('incoming/files/b.bin'))
@@ -57,5 +63,7 @@ b = write('b.bin', 6000, 3)
 core.start()
 look_again('a file that changed while the core was stopped', 1,
            ('a.bin', a), ('b.bin', b), ('c.bin', c), ('d.bin', d))
+now = {path: os.stat(path).st_mtime_ns for path in dates}
+check('the core does not change the dates of the files', now == dates, (now, dates))
 core.stop()
 finish()
