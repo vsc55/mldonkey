@@ -661,6 +661,7 @@ BUILD_SYSTEM
 UPNP_NATPMP_STATIC_LIBS
 UPNP_NATPMP_LIBS
 UPNP_NATPMP
+MAGIC_STATIC_LIBS
 MAGICLIB
 MAGIC
 BZIP2
@@ -7289,8 +7290,43 @@ fi
 done
 fi
 
+MAGIC_STATIC_LIBS=
 if test "$MAGIC" = "yes"; then
   MAGICLIB=Magic_magic
+  # libmagic.a needs some of these ones, it depends on how it was built. Only
+  # for the static targets: take all the ones that can be linked like that
+  for lib in lzma bz2 zstd lz z; do
+    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for static lib$lib" >&5
+printf %s "checking for static lib$lib... " >&6; }
+    save_LIBS="$LIBS"
+    save_LDFLAGS="$LDFLAGS"
+    LIBS="-l$lib"
+    LDFLAGS="$LDFLAGS -static"
+    cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+int
+main (void)
+{
+
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_link "$LINENO"
+then :
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+printf "%s\n" "yes" >&6; }
+       MAGIC_STATIC_LIBS="$MAGIC_STATIC_LIBS -l$lib"
+else $as_nop
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf "%s\n" "no" >&6; }
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam \
+    conftest$ac_exeext conftest.$ac_ext
+    LIBS="$save_LIBS"
+    LDFLAGS="$save_LDFLAGS"
+  done
 else
   MAGICLIB=Magic_nomagic
   { printf "%s\n" "$as_me:${as_lineno-$LINENO}: libmagic not available" >&5
@@ -11585,6 +11621,7 @@ rm -f core conftest.err conftest.$ac_objext conftest.beam conftest.$ac_ext
   CXXFLAGS="$HARDENING_CFLAGS $CXXFLAGS"
   LDFLAGS=$SAVE_LDFLAGS
 fi
+
 
 
 

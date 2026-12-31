@@ -32,6 +32,11 @@ Interfaces
 * only admins can change the groups, the default group and the commit directory of a user (`usergroupdel`, `userdgroup`, `usercommit`). Until now users could change their own ones. They can still change their mail and password, and the group of each one of their downloads
 * GUI protocol 44: a GUI can show and manage users and groups, also rename them, with a result for each request. These changes are saved at once
 
+Build
+
+* `make mlnet.static` links with libmagic, and without iconv
+* `make mldonkeytop` links with UPnP and NAT-PMP
+
 Core
 
 * OpenFT and OpenNap were removed: they could not be built. Their options are not used anymore
