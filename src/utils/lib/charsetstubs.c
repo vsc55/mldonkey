@@ -44,7 +44,13 @@
   #endif
   #include <iconv.h>
 #else
-  /* This is made up from the headers above. */
+  /* This is made up from the headers above. With other names, in a static
+     executable the ones of the C library are there too. */
+  #define setlocale mld_setlocale
+  #define nl_langinfo mld_nl_langinfo
+  #define iconv_open mld_iconv_open
+  #define iconv mld_iconv
+  #define iconv_close mld_iconv_close
 
   #define LC_CTYPE 0
   char *setlocale (int __category, __const char *__locale)

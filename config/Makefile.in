@@ -200,6 +200,9 @@ LIB_SRCS=   \
 
 ifeq ("$(MAGIC)", "yes")
   MAGIC_LIBS_flags += -cclib -lmagic
+  ifneq ("$(MAGIC_STATIC_LIBS)", "")
+    MAGIC_STATIC_LIBS_opt=-cclib "$(MAGIC_STATIC_LIBS)"
+  endif
   MAGIC_SRCS = $(LIB)/magiclib.ml $(LIB)/magic_magic.ml $(LIB)/magiclib_stub.c
 else
   MAGIC_SRCS = $(LIB)/magic_nomagic.ml
@@ -533,7 +536,8 @@ else
 endif
 
 ifeq ("$(UPNP_NATPMP)", "yes")
-  UPNP_NATPMP_LIBS_flags=-cclib "$(UPNP_NATPMP_LIBS)" -ccopt "$(UPNP_NATPMP_LDFLAGS)"
+  # the space: ocamlmktop loses an empty argument
+  UPNP_NATPMP_LIBS_flags=-cclib "$(UPNP_NATPMP_LIBS)" -ccopt "$(UPNP_NATPMP_LDFLAGS) "
   UPNP_NATPMP_STATIC_LIBS_flags=-cclib "$(UPNP_NATPMP_STATIC_LIBS)" -ccopt "$(UPNP_NATPMP_LDFLAGS)"
 endif
 
@@ -1375,12 +1379,14 @@ TOP_CMAS=$(foreach file, $(TOP_CMXA),   build/$(basename $(file)).cma)
 
 TMPSOURCES += $(TOP_ML4:.ml4=.ml) $(TOP_MLL:.mll=.ml) $(TOP_MLY:.mly=.ml) $(TOP_MLY:.mly=.mli) $(TOP_ZOG:.zog=.ml) 
 
+# -w -31: the libraries of OCaml have another module Misc, it can be an error
 mldonkeytop: $(TOP_OBJS) $(TOP_CMOS) $(TOP_CMAS)
-	$(OCAMLMKTOP) -linkall -o $@  \
+	$(OCAMLMKTOP) -linkall -w -31 -o $@  \
 	$(TOP_OBJS) \
 	$(LIBS_byte) $(LIBS_flags) $(_LIBS_byte) $(_LIBS_flags) \
 	$(CRYPTOPP_LIBS_byte) $(CRYPTOPP_LIBS_flags) \
 	$(MAGIC_LIBS_byte) $(MAGIC_LIBS_flags) \
+	$(UPNP_NATPMP_LIBS_byte) $(UPNP_NATPMP_LIBS_flags) \
 	-I build $(TOP_CMAS) $(TOP_CMOS)
 
 

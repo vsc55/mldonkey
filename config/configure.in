@@ -694,8 +694,24 @@ if test "$MAGIC" != "no"; then
     [MAGIC=no])
 fi
 
+MAGIC_STATIC_LIBS=
 if test "$MAGIC" = "yes"; then
   MAGICLIB=Magic_magic
+  # libmagic.a needs some of these ones, it depends on how it was built. Only
+  # for the static targets: take all the ones that can be linked like that
+  for lib in lzma bz2 zstd lz z; do
+    AC_MSG_CHECKING([for static lib$lib])
+    save_LIBS="$LIBS"
+    save_LDFLAGS="$LDFLAGS"
+    LIBS="-l$lib"
+    LDFLAGS="$LDFLAGS -static"
+    AC_LINK_IFELSE([AC_LANG_PROGRAM([],[])],
+      [AC_MSG_RESULT(yes)
+       MAGIC_STATIC_LIBS="$MAGIC_STATIC_LIBS -l$lib"],
+      [AC_MSG_RESULT(no)])
+    LIBS="$save_LIBS"
+    LDFLAGS="$save_LDFLAGS"
+  done
 else
   MAGICLIB=Magic_nomagic
   AC_MSG_NOTICE(libmagic not available)
@@ -1391,6 +1407,7 @@ AC_SUBST(GD_LDFLAGS)
 AC_SUBST(BZIP2)
 AC_SUBST(MAGIC)
 AC_SUBST(MAGICLIB)
+AC_SUBST(MAGIC_STATIC_LIBS)
 AC_SUBST(UPNP_NATPMP)
 AC_SUBST(UPNP_NATPMP_LIBS)
 AC_SUBST(UPNP_NATPMP_STATIC_LIBS)
