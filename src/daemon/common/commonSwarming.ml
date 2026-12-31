@@ -1538,10 +1538,9 @@ let verify_all_chunks t =
     | VB.State_verified ->
         must_verify_block s i
     | VB.State_missing ->
-        let block_begin = compute_block_begin s i in
-        let block_end = compute_block_end s i in
-        add_file_downloaded None s (block_end -- block_begin);
-        must_verify_block s i
+        (* also the block itself: if not, its bytes are counted again when it is
+           right, and not discounted when it is wrong *)
+        set_completed_block None s i
     | VB.State_partial | VB.State_complete -> ()
   ) s.s_verified_bitmap
 
