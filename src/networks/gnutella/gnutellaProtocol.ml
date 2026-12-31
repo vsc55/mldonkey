@@ -430,7 +430,7 @@ let make_download_request c s headers =
     (match c.client_host with
         None -> headers
       | Some (ip, port) ->
-          ("Host", Printf.sprintf "Host: %s:%d" (Ip.to_string ip) port) :: headers
+          ("Host", Printf.sprintf "%s:%d" (Ip.to_string ip) port) :: headers
     )
   in
   make_http_header s headers
