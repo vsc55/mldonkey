@@ -19,7 +19,7 @@ On 2026-12-31. All that is done is in the local branch `release-3.3.0`.
 | 2 | Security | done, 5 of 5 |
 | 3 | Networks and downloads | done, 10 of 10 |
 | 4 | Other programs, code not reviewed, protocols | done, 6 of 6. 4.2 found that Kademlia works only in part |
-| 5 | Windows | not started, 0 of 3 |
+| 5 | Windows | not in 3.3.0: left for a later version, in `TODO.md` |
 
 The clean-up of protocols (4.5) had its own nine steps, all done: analysis, measures before and tag,
 documentation of the modules that are kept, FastTrack, OpenNap, OpenFT, code without use, final checks,
@@ -212,7 +212,7 @@ nothing, not that nobody uses it.
 | BitTorrent | active | maintained, only the version 1 | on by default | downloads in both directions with libtorrent and Transmission; downloads in the real network | keep | 3.3.0 | high | main network | `num` |
 | Direct Connect | active: about 250 public hubs, 226 of the 259 in dchublist.org are NMDC | NMDC without TLS, no ADC | on by default | downloads in both directions with EiskaltDC++ | keep | 3.3.0 | medium | works with most of the hubs, see its limits below | none |
 | FileTP: HTTP, FTP, SSH | does not apply | maintained | on by default | HTTP checked; FTP and SSH not checked | keep | 3.3.0 | medium | used by itself and as mirrors of other downloads | `ssh` program for SSH |
-| FileTP: HTTPS | does not apply | **never existed**: the core has no TLS | does not apply | an `https://` address gives an error, and leaves a download without sources | nothing to keep; roadmap | none | medium | most of the sites need it today | a TLS library |
+| FileTP: HTTPS | does not apply | **never existed**: the core has no TLS | does not apply | an `https://` address is refused with the reason | nothing to keep; roadmap | none | medium | most of the sites need it today | a TLS library |
 | Gnutella | active, smaller than before | downloads in both directions since 3.3.0 | off by default, `--enable-gnutella` | checked with gtk-gnutella | keep, off | 3.3.0 | low | works, but only from this version | shares its sources with Gnutella2 and FastTrack |
 | Gnutella2 | active (Shareaza) | connects and searches in the real network | off by default, `--enable-gnutella2` | no complete download checked | keep, off | 3.3.0 | low | evaluate it apart from Gnutella | sources of Gnutella (`.mlt`) |
 | FastTrack | defunct, no node found | obsolete | **off by default since 3.3.0**, `--enable-fasttrack` | only its unit tests can be run | off now, remove later | removed in the next version | low | nothing to connect to | sources of Gnutella (`.mlt`) |
@@ -299,15 +299,14 @@ comparison of before and after are in [Protocol-cleanup-3.3.0.md](Protocol-clean
 Phase 5: Windows
 ----------------
 
-The branch `fix-windows-native` builds with current tools, but its CI job is not finished.
+Not in 3.3.0: on 2026-12-31 it was left for a later version, without a number. It is in `TODO.md` too. The
+branch `fix-windows-native` builds with current tools, but its CI job is not finished.
 
 | # | Item | Work | Size |
 | --- | --- | --- | --- |
 | 5.1 | CI | bring the branch up to date with 3.3.0 and finish the job | M |
 | 5.2 | Stubs | the same review as for Unix in `src/config/mingw` | M |
 | 5.3 | Tests | `tools/tests.ml` and a download between two cores on Windows | M |
-
-It depends on nothing in phases 2 to 4. If it is the last thing missing, it goes to 3.3.1.
 
 Pending
 -------
@@ -316,8 +315,7 @@ Pending
 
 | # | Item | Waits for |
 | --- | --- | --- |
-| R3 | CI with the last changes. With b308c0ef all that is required passes (Ubuntu and Gentoo). OCaml 5 and Windows fail, as expected | the branch in GitHub, with what came after |
-| R4 | Phase 5, or move it to 3.3.1 | a decision, and R3 |
+| R3 | CI with the last changes. With b70e3429 all that is required passes (Ubuntu and Gentoo). OCaml 5 and Windows fail, as expected | the result with 4480c846, that is in GitHub |
 | R5 | Release 3.2.2, as it is now | a date |
 | R6 | Release 3.3.0: date in `CHANGES.md`, tag of the version, and `pre-3.3.0-protocol-cleanup` with it | the rest |
 
@@ -333,7 +331,7 @@ Pending
 - A complete download in Gnutella2, and any transfer in FastTrack.
 - Downloads of FileTP by FTP and SSH.
 - The GTK interfaces: they need lablgtk2, that the last Ubuntu doesn't have.
-- macOS, and Windows until phase 5.
+- macOS and Windows.
 
 ### Next version
 
@@ -357,6 +355,7 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
 - SHA-256 of the shared files, computed once and saved: see below.
 - GTK interfaces: remove the names and icons of OpenNap, when they can be built.
 - OCaml 5.
+- Windows: what was phase 5.
 - What `TODO.md` says: actions of the web interface with POST, the counters of the BitTorrent tracker, and the
   keys of SecureUserIdent when the core stops.
 
@@ -453,10 +452,7 @@ the versions up to 44 don't change: older interfaces can fail with a type of uid
 Order
 -----
 
-Phases 1 to 3 and most of 4 are done. What is left:
-
-1. Phase 5, or move it to 3.3.1.
-2. The releases: 3.2.2 first.
+Phases 1 to 4 are done, and phase 5 is for a later version. What is left are the releases: 3.2.2 first.
 
 Decisions
 ---------
@@ -466,12 +462,13 @@ Taken on 2026-12-30:
 1. Passwords: going back to 3.2.x means setting them again. Keeping the MD4 would keep most
    of the problem.
 2. CSRF: the token is checked by default.
-3. Windows goes to 3.3.1 if it is the last thing missing.
+3. Windows goes to 3.3.1 if it is the last thing missing. Changed the next day, see below.
 
 Taken on 2026-12-31:
 
 1. The table of "Protocols": FastTrack off by default, OpenNap and OpenFT removed, the others are kept.
 2. 3.2.2 stays as it is: the fixes found while working in 3.3.0 are not taken to it.
+3. Windows is not in 3.3.0, and has no version yet.
 
 Not in this plan
 ----------------
