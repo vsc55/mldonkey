@@ -337,7 +337,9 @@ Pending
 - Downloads of FileTP by FTP and SSH.
 - Uploads to clients of the real networks: nobody asked in the tests of 4.2. The tests with other programs do them.
 - The GTK interfaces: they need lablgtk2, that the last Ubuntu doesn't have.
-- macOS and Windows.
+- macOS: in CI it builds and passes the unit tests (4480c846), but nobody has used the core there. The end-to-end
+  tests are only for Linux.
+- Windows.
 
 ### Next version
 
