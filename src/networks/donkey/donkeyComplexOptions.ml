@@ -550,7 +550,7 @@ let load_sources () =
     with _ -> ())
 
 let check_result r tags =
-  if r.result_names = [] || r.result_size = Int64.zero then begin
+  if r.result_names = [] || r.result_size <= Int64.zero then begin
       if !verbose then begin
           lprintf_n "Bad search result: ";
           List.iter (fun tag ->
@@ -563,23 +563,32 @@ let check_result r tags =
     end
   else true
 
+(* The size can come in two tags of 32 bits, in any order and with any type of
+   integer, or in only one of 64 bits *)
+let size_of_tags tags =
+  let low = ref Int64.zero in
+  let high = ref Int64.zero in
+  List.iter (fun tag ->
+      match tag.tag_name with
+        Field_Size -> for_int64_tag tag (fun v -> low := v)
+      | Field_Size_Hi -> for_int64_tag tag (fun v -> high := v)
+      | _ -> ()
+  ) tags;
+  Int64.logor !low (Int64.shift_left !high 32)
+
 (* Inserted in complexOptions to be able to access old_files (ugly) *)
 let result_of_file md4 tags =
   let r = {  dummy_result with
       result_uids = [Uid.create (Ed2k md4)];
       result_done = (List.mem md4 !!old_files) || (Hashtbl.mem files_by_md4 md4); 
       result_source_network = network.network_num;
+      result_size = size_of_tags tags;
     } in
   List.iter (fun tag ->
       match tag with
         { tag_name = Field_Filename; tag_value = String s } ->
           r.result_names <- s :: r.result_names
-      | { tag_name = Field_Size; tag_value = (Uint64 v| Fint64 v) } ->
-          r.result_size <- v;
-      | { tag_name = Field_Size; tag_value = (Uint16 v| Uint8 v) } ->
-          r.result_size <- Int64.of_int v;
-      | { tag_name = Field_Size_Hi; tag_value = Uint8 v } ->
-          r.result_size <- Int64.logor r.result_size (Int64.shift_left (Int64.of_int v) 32);
+      | { tag_name = (Field_Size | Field_Size_Hi) } -> ()
       | { tag_name = Field_Format; tag_value = String s } ->
           r.result_tags <- tag :: r.result_tags;
           r.result_format <- s

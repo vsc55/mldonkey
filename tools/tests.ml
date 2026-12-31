@@ -277,6 +277,22 @@ let test_donkey () =
     let s = Buffer.contents b in
     String.concat " " (List.map (fun f -> string_of_int f.CommonTypes.f_port)
       (S.QueryReply.parse (String.length s) s)));
+  t "size of the results" "5 6482409472 6482409472 6482409472 6482409472 none" (fun () ->
+    let open CommonTypes in
+    let size n tags =
+      let tag (name, value) = { tag_name = name; tag_value = value } in
+      match DonkeyComplexOptions.result_of_file (Md4.Md4.string (sprintf "size %d" n))
+        (tag (Field_Filename, String "a") :: List.map tag tags) with
+      | Some r -> Int64.to_string (CommonResult.IndexedResults.get_result r).result_size
+      | None -> "none" in
+    let low = Field_Size, Uint64 2187442176L in
+    String.concat " " (List.mapi size [
+      [Field_Size, Uint8 5];
+      [low; Field_Size_Hi, Uint8 1];
+      [low; Field_Size_Hi, Uint64 1L];
+      [Field_Size_Hi, Uint64 1L; low];
+      [Field_Size, Uint64 6482409472L];
+      [low; Field_Size_Hi, Uint64 0x80000000L]]));
   t "hashes of the blocks" "1 1 2 2" (fun () ->
     String.concat " " (List.map (fun (size, n) ->
       match G.verification_of_md4s size (Array.make n Md4.Md4.null) with
