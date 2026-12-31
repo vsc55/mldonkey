@@ -60,6 +60,7 @@ Core
 * save the users and groups as soon as a command changes them (`useradd`, `passwd`, `groupadd`...), as with GUI protocol 44. Until now they were saved every 15 minutes, and a crash brought back the old password or a removed user
 * save the list of downloads some seconds after it changes: a download that is added, finished or cancelled, or that has another name, owner, group or priority. Until now it was saved every 15 minutes (`save_options_delay`), and after a crash or a power cut the new downloads came back without name and owner
 * save the progress of the downloads every minute (`save_progress_delay`): after a crash or a power cut, the core downloads again only the last one or two minutes. Until now it was saved every 15 minutes
+* `verify_chunks` doesn't count as speed the data that it finds in the disk
 * `verify_chunks`, and the recovery of the files of the temp directory that are not in the list of downloads, count the bytes well: the progress stayed at 100%, or more, with most of the file missing
 * Kademlia (`enable_kademlia`, off by default) works only in part: the core speaks the version 1 of the protocol, and most of the network uses the version 2. It finds some results and sources, not all of them. The description of the option says it now
 * Kademlia: use the sources of the files of more than 4 GB. The answers have the size in an integer of 64 bits, that the core didn't know, and the complete answer was ignored. The same with the values that are a list of bytes

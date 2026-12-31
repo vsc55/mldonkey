@@ -30,7 +30,13 @@ with open(core.path('temp/BT-' + uid), 'r+b' if os.path.exists(core.path('temp/B
 expected = [sum(len(pieces[i]) for i in THERE), PIECES - len(THERE), 0, 0, len(THERE)]
 for time in 'first', 'second':
     core.admin('verify_chunks 1')
-    until(lambda: state() == expected, 20)
+    speeds = []
+    def checked():
+        speeds.extend(re.findall(r'recheck\.bin.* (\S+) +\S+ *$', core.admin('vd'), re.M))
+        return state() == expected
+    until(checked, 20)
+    until(lambda: checked() and False, 3)
+    check('and it is not a download speed', speeds and set(speeds) == {'-'}, speeds)
     check('after the %s check, only what is in the disk' % time, state() == expected, (state(), expected))
 core.stop()
 finish()

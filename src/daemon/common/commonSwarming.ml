@@ -1533,6 +1533,10 @@ let must_verify_block s i =
 
 let verify_all_chunks t =
   let s = t.t_s in
+  let primary = as_file_impl (match s.s_networks with
+    | tprim :: _ -> tprim.t_file
+    | [] -> t.t_file) in
+  let received = primary.impl_file_received in
   VB.iteri (fun i state -> 
     match state with
     | VB.State_verified ->
@@ -1542,7 +1546,9 @@ let verify_all_chunks t =
            right, and not discounted when it is wrong *)
         set_completed_block None s i
     | VB.State_partial | VB.State_complete -> ()
-  ) s.s_verified_bitmap
+  ) s.s_verified_bitmap;
+  (* they were not received now: the speed of the download depends on this *)
+  primary.impl_file_received <- received
 
 (** same, and synchronously calls the verification of all chunks *)
 
