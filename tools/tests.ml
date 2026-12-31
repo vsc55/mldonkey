@@ -282,6 +282,13 @@ let test_donkey () =
       match G.verification_of_md4s size (Array.make n Md4.Md4.null) with
       | CommonSwarming.Verification a -> string_of_int (Array.length a)
       | _ -> "none") [100L, 1; 9728000L, 2; 9728001L, 2; 19456000L, 3]));
+  t "tag of 64 bits" "6482409472 14" (fun () ->
+    let tag, pos = DonkeyMftp.get_tag DonkeyMftp.file_common_tags
+      "??\011\001\000\002\000\184\097\130\001\000\000\000\003" 2 in
+    match tag with
+    | { CommonTypes.tag_name = CommonTypes.Field_Size; tag_value = CommonTypes.Uint64 v } ->
+        sprintf "%Ld %d" v pos
+    | _ -> "other");
   t "messages of the servers" "| a\n| b_[1m\n| c" (fun () ->
     DonkeyServers.quote_server_message "a\r\nb\027[1m\nc");
   t "one MD4 for each connected client" "false true false" (fun () ->
