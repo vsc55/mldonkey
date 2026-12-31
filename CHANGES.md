@@ -32,6 +32,8 @@ Interfaces
 
 Core
 
+* OpenFT was removed: it could not be built. Its options are not used anymore
+* the unused modules `commonBitzi` and `donkeySupernode` were removed
 * start again after a crash in a container: `mlnet.pid` had the number of the new core
 * `run_as_user`: the directories and options made before the change of user belong to that user, the backup of the options works
 * start with downloads or friends of a network that is not in this core: they are not loaded, and stay in files.ini and friends.ini for a core with that network. Before, the core refused to start, and lost all the friends

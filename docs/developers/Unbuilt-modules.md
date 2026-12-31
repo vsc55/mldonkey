@@ -70,10 +70,10 @@ experimental. It is a different thing from:
 | `serverServer`, `serverMessages` | groups of servers that work together, with a protocol of their own |
 | `serverTypes`, `serverGlobals`, `serverOptions`, `serverLog` | data, options and log of requests |
 
-**State.** `config/Makefile.in` doesn't have it, and it was not found when it was last built.
+**State.** `config/Makefile.in` doesn't have it. When it was last built is not known.
 With the compiler called by hand only `serverTypes.ml` and the two `.mli` build. The others fail
-because of old uses of the options (`define_option` with a file instead of a section), of
-`string` instead of `bytes`, and of a function that is in another module now (`get_md4`), or
+because of old uses of the options (`define_option` with a file instead of a section, and
+`enable_server`, that doesn't exist anymore), of `string` instead of `bytes`, and of a function that is in another module now (`get_md4`), or
 because they depend on one that fails.
 
 **Dependencies.** The common layer, and of eDonkey `donkeyMftp`, `donkeyProtoCom`,

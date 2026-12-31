@@ -2,9 +2,9 @@ mldonkey: MLDonkey (multi-network P2P client)
 mldonkey:
 mldonkey: MLDonkey is a multi-platform multi-networks peer-to-peer client.
 mldonkey:
-mldonkey: Currently it supports several large networks, such as ed2k (eDonkey),
-mldonkey: Overnet, Bittorrent, Gnutella (Bearshare, Limewire, etc), Gnutella2
-mldonkey: (Shareaza), Fasttrack (Kazaa, Imesh, Grobster), Soulseek, etc.
+mldonkey: It supports ed2k (eDonkey), Kademlia, BitTorrent and Direct Connect,
+mldonkey: and downloads by HTTP and FTP. Gnutella and Gnutella2 are optional
+mldonkey: when it is built.
 mldonkey:
 mldonkey: http://mldonkey.sf.net
 mldonkey:
