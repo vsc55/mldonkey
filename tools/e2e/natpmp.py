@@ -8,6 +8,7 @@ def router():
     """log each request: seconds, opcode (0 address, 1 UDP, 2 TCP), ports and lifetime"""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.bind((OTHER_IP, 5351))
+    print('ready', flush=True)
     refused = set()
     while True:
         data, address = s.recvfrom(100)
@@ -39,6 +40,9 @@ for half in '0.0.0.0/1', '128.0.0.0/1':
 log = os.path.join(os.environ['E2E_DIR'], 'router.txt')
 process = subprocess.Popen(inside + [sys.executable, os.path.abspath(__file__), 'router'],
                            stdout=open(log, 'w'))
+# a port that finds no router waits for half an hour before trying again
+if not until(lambda: os.path.getsize(log), 20, .1):
+    sys.exit('the router did not start')
 core = Core('core', upnp_port_forwarding='true', clear_upnp_port_at_exit='true',
             files={'donkey.ini': {'port': '4662'},
                    'bittorrent.ini': {'client_port': '6882', 'tracker_port': '6881',
