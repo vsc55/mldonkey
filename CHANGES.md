@@ -57,6 +57,7 @@ Core
 * Gnutella and Gnutella2: downloads and uploads work again. The core refused all the uploads (also in FastTrack), the other clients ignored its searches, and it closed the connection of a source that sends the tigertree in the DIME format, that answers with the complete file, or that has more than one of our downloads. Gnutella2 also lost the hashes of the results
 * eDonkey: the search results of more than 4 GB have the right size. With some servers and clients the core lost the high part of it, and the download started with a wrong size
 * save the list of downloads some seconds after it changes: a download that is added, finished or cancelled, or that has another name, owner, group or priority. Until now it was saved every 15 minutes (`save_options_delay`), and after a crash or a power cut the new downloads came back without name and owner
+* `verify_chunks` doesn't count as speed the data that it finds in the disk
 * `verify_chunks`, and the recovery of the files of the temp directory that are not in the list of downloads, count the bytes well: the progress stayed at 100%, or more, with most of the file missing
 * Kademlia: use the sources of the files of more than 4 GB. The answers have the size in an integer of 64 bits, that the core didn't know, and the complete answer was ignored. The same with the values that are a list of bytes
 * `http` with an address of a protocol that the core doesn't know, like `https`, only says it. Before, it also left a download of 0 bytes without sources
