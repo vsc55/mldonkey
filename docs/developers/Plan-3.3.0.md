@@ -18,7 +18,7 @@ On 2026-12-31. All that is done is in the local branch `release-3.3.0`.
 | 1 | Tests that run by themselves | done, 3 of 3 |
 | 2 | Security | done, 5 of 5 |
 | 3 | Networks and downloads | done, 10 of 10 |
-| 4 | Other programs, code not reviewed, protocols | 5 of 6: 4.6 is missing. 4.2 found that Kademlia works only in part |
+| 4 | Other programs, code not reviewed, protocols | done, 6 of 6. 4.2 found that Kademlia works only in part |
 | 5 | Windows | not started, 0 of 3 |
 
 The clean-up of protocols (4.5) had its own nine steps, all done: analysis, measures before and tag,
@@ -129,7 +129,7 @@ Phase 4: other programs and code not reviewed
 | 4.3 (done) | Direct Connect, Gnutella, Gnutella2, FastTrack | see which ones still have users and servers. Test those, and propose what to do with the others | M |
 | 4.4 (done) | Review of the rest | the readers of files of others first: `commonMultimedia`, `commonPictures`, `donkeyImport`; then `giftParser`, `guiEncoding`, `gettext`, `*Pandora`, `*Supernode`, `commonBitzi` | L |
 | 4.5 (done) | Clean-up of protocols | what 4.3 proposed, with the decisions of the next section | L |
-| 4.6 (proposed) | Problems found and not fixed | the list below | M |
+| 4.6 (done) | Problems found and not fixed | the ones chosen for 3.3.0, below. The others are for later | M |
 
 4.2, on 2026-12-31, with a new installation and official images of Debian and Ubuntu:
 
@@ -167,14 +167,20 @@ version before, the download comes back at 124 to 150%.
 Also seen: with the addresses that `dht_bootstrap_nodes` has by default, the DHT of BitTorrent got no answer
 in this network (one doesn't answer, the other is blocked by the DNS). It started with the peers of the torrent.
 
-4.6, all of them from before 3.3.0. None stops the release by itself:
+4.6, all of them from before 3.3.0. Done, besides the list of downloads:
+
+| Problem | Commit |
+| --- | --- |
+| With Direct Connect built, `dcComplexOptions.ml` replaced the function that `CommonSwarming` runs after loading `files.ini`: the swarmers were never checked. A download merged with another one could say that it had chunks that were not verified. The check also stopped the core when it found something: now it fixes it and goes on | 41095ce9 |
+| The servers of a network that is not built were lost from `servers.ini` | 26058a0c |
+| An address with a protocol that FileTP doesn't know, like `https`, left a download of 0 bytes without sources | 6f14dd54 |
+
+Not done. None stops the release by itself:
 
 | Problem | Effect |
 | --- | --- |
 | The options, the sources, and the users and groups changed with commands are only saved every 15 minutes (`save_options_delay`), and when the core ends well | after a crash or a power cut, the changes of that time are lost. The list of downloads had the same problem, fixed in b620cc59. The changes of users and groups with GUI protocol 44 are saved at once |
-| With Direct Connect built, `dcComplexOptions.ml` replaces the function that `CommonSwarming` runs after loading `files.ini` | the check of the swarmers is never done. The first one to look at: it is about the data of the downloads |
-| The servers of a network that is not built are lost from `servers.ini` | they don't come back with that network. Downloads and friends do |
-| An address with a protocol that FileTP doesn't know, like `https` | an error, and a download of 0 bytes without sources |
+| After `verify_chunks`, the speed of that download | it is too high for less than two minutes. Only the number |
 | The links to Bitzi in the web interface | they go to a site that doesn't work |
 | The core sends its tigertrees without the DIME format | gtk-gnutella ignores them, and downloads the file without them |
 | `make mlnet.static` on Linux with glibc | it doesn't link: `charsetstubs.c` defines `setlocale` again, and with libmagic `-llzma` is missing |
@@ -299,10 +305,9 @@ Pending
 
 | # | Item | Waits for |
 | --- | --- | --- |
-| R1 | 4.6: which ones go in 3.3.0 | a decision, see below |
 | R2 | Kademlia: what to do in 3.3.0 | a decision, see below |
 | R3 | CI with the last changes. With b308c0ef all that is required passes (Ubuntu and Gentoo). OCaml 5 and Windows fail, as expected | the branch in GitHub, with what came after |
-| R4 | Phase 5, or move it to 3.3.1 | R1 to R3 |
+| R4 | Phase 5, or move it to 3.3.1 | R2 and R3 |
 | R5 | Release 3.2.2, as it is now | a date |
 | R6 | Release 3.3.0: date in `CHANGES.md`, tag of the version, and `pre-3.3.0-protocol-cleanup` with it | the rest |
 
@@ -312,8 +317,6 @@ Pending
   network (the text of the option and `CHANGES.md`), and write the version 2 in a later version. It is a big
   change (L): new messages, keys, and packets with obfuscation, with tests against aMule.
 - Overnet: together with Kademlia, see its proposal.
-- 4.6: the list of downloads is done. The proposal is to do in 3.3.0 the ones of Direct Connect, `servers.ini` and
-  FileTP too, and leave the others for later.
 
 ### Not checked
 
@@ -348,7 +351,7 @@ Order
 
 Phases 1 to 3 and most of 4 are done. What is left:
 
-1. 4.6 and Kademlia, what is decided for 3.3.0.
+1. Kademlia, what is decided for 3.3.0.
 2. Phase 5. It can go in parallel with the others.
 3. The releases: 3.2.2 first.
 
