@@ -206,7 +206,8 @@ What was there before is in a tag. It is local, it has not been published:
 | `pre-3.3.0-protocol-cleanup` | `7a51f65c1efa0cad1e57f814289a6f122e650cd1` | 2026-12-31 | last commit with the sources of all the networks |
 
 Each removal is one commit, so `git revert` brings back only that one. Checked for all of them from
-the final state: no conflicts, it builds and the unit tests pass.
+the final state: no conflicts, it builds and the unit tests pass. The commits, the commands and the
+comparison of before and after are in [Protocol-cleanup-3.3.0.md](Protocol-cleanup-3.3.0.md).
 
 Found on the way, and not fixed:
 
