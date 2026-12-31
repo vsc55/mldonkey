@@ -100,7 +100,7 @@ Build
 * use the options of the C compiler and linker against exploits that the system doesn't have by default (stack protector, fortify, relro, PIE); `--disable-hardening` turns them off
 * fix `make` after a change in the sources: some files were not built again, "inconsistent assumptions over interface"
 
-3.2.2 - unreleased
+3.2.2 - 2026/12/31
 ------------------
 
 This release fixes security issues, some of them remotely exploitable: everybody should update.
