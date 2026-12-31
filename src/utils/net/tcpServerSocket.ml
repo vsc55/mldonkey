@@ -94,6 +94,9 @@ let open_ports = ref []
 let is_open port =
   List.exists (fun (p, t) -> p = port && not t.closed) !open_ports
 
+(* A port in use ends the program: only while it starts *)
+let exit_if_used = ref true
+
 let create name addr port ?(backlog = 3) handler =
   try
     let fd = Unix.socket Unix.PF_INET Unix.SOCK_STREAM 0 in
@@ -115,9 +118,9 @@ let create name addr port ?(backlog = 3) handler =
     t
   with e ->
     lprint_newline ();
-    lprintf "Exception: %s at port %d\n" (Printexc2.to_string e) port;
+    lprintf "Exception: %s at port %d of %s\n" (Printexc2.to_string e) port name;
     match e with
-      Unix.Unix_error (Unix.EADDRINUSE, _, _) -> 
+      Unix.Unix_error (Unix.EADDRINUSE, _, _) when !exit_if_used ->
         lprintf "This is normally caused by another application currently using this port.\n";
         lprintf "Close that application and restart MLDonkey, exiting...\n";
         Pervasives.exit 69

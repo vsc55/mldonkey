@@ -72,10 +72,17 @@ val network_is_enabled : CommonTypes.network -> bool
 
 (** an option of the network that is a port of this host, see
     CommonOptions.register_port. The name of the option gets the prefix of the
-    network, and its port is only taken while the network is enabled.
-    @param active false while the network doesn't open the port *)
-val network_register_port : CommonTypes.network -> ?active:(unit -> bool) ->
+    network.
+    @param switches options of downloads.ini that have to be on to open the port,
+    first the one of the network
+    @param own_switch another one, of the options of the network *)
+val network_register_port : CommonTypes.network ->
+  switches:bool Options.option_record list -> ?own_switch:bool Options.option_record ->
   int Options.option_record -> (CommonOptions.port_kind * int) list -> unit
+
+(** before the network is turned on: raise CommonOptions.Port_refused if one of
+    its ports is in use *)
+val network_check_ports : CommonTypes.network -> unit
 
 (** call the op_network_save_complex_options method of a network.
     @param network instance *)

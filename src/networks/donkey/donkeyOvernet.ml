@@ -1683,7 +1683,9 @@ let _ =
   option_hook enable_overnet
     (fun _ ->
       if !CommonOptions.start_running_plugins then
-        if !!enable_overnet = false then disable() else enable ()
+        if !!enable_overnet = false then disable()
+        (* if not, it starts with eDonkey *)
+        else if !!enable_donkey then enable ()
   )
 
 let load_contact_dat filename =

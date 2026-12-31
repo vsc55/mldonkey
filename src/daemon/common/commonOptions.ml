@@ -1792,9 +1792,9 @@ let client_ip sock =
 
 let start_running_plugins = ref false
 
-(* The options that are a port of this host. While the core runs, they can't get
-   a port that is in use: most of them need a restart, and the core doesn't
-   start if it can't open its ports. *)
+(* The options that are a port of this host. The core doesn't start if one of its
+   ports is in use. While it runs, these options can't get a port that is in use,
+   and a network is not turned on if one of its ports is. *)
 
 exception Port_refused of string
 
@@ -1802,26 +1802,37 @@ type port_kind = TCP | UDP
 
 type port_user = {
     port_name : string;                 (* of the option, with its prefix *)
+    port_prefix : string;               (* of the network, "" if it has none *)
     port_option : int option_record;
     port_address : Ip.t option_record;
-    port_active : unit -> bool;         (* its network is on *)
+    (* the options that have to be on, with their names. The first one is the one
+       of the network *)
+    port_switches : (string * bool option_record) list;
     port_opens : (port_kind * int) list; (* what it opens: port + number *)
     mutable port_previous : int list;   (* the values that it had since the start *)
   }
 
 let port_users = ref ([] : port_user list)
 
-(* [prefix]: of the network. *)
-let register_port ?(prefix = "") ?(address = client_bind_addr) ?(active = fun () -> true)
+(* [switches]: options of downloads.ini, [own_switch]: of the same file as the port *)
+let register_port ?(prefix = "") ?(address = client_bind_addr) ?(switches = []) ?own_switch
     option opens =
+  let name prefix o = prefix ^ (strings_of_option o).option_name in
   port_users := {
-      port_name = prefix ^ (strings_of_option option).option_name;
+      port_name = name prefix option;
+      port_prefix = prefix;
       port_option = option;
       port_address = address;
-      port_active = active;
+      port_switches = List.map (fun o -> name "" o, o) switches @
+        (match own_switch with None -> [] | Some o -> [name prefix o, o]);
       port_opens = opens;
       port_previous = [];
     } :: !port_users
+
+(* [assume]: the name of a switch, as if it was on *)
+let port_is_active ?(assume = "") u =
+  !!(u.port_option) <> 0 &&
+  List.for_all (fun (name, o) -> name = assume || !!o) u.port_switches
 
 (* only true if it is sure: another error (a port that needs root, an address that
    this host doesn't have now) doesn't say anything about the port *)
@@ -1842,41 +1853,84 @@ let port_in_use kind address port =
   Unix.close fd;
   used
 
+(* Why [u] can't have the port [port]. GUIs translate these texts: don't change them.
+   [what]: more text about the port. [can_have_mine]: a port that the core has open
+   is right if it was of this option *)
+let port_problem ?assume ?(what = "") ~can_have_mine u port =
+  let problem (kind, n) =
+    let port = port + n in
+    let kind_name = match kind with TCP -> "TCP" | UDP -> "UDP" in
+    let same_address a b = a = b || a = Ip.any || b = Ip.any in
+    let same_port other =
+      other.port_name <> u.port_name && port_is_active ?assume other
+      && List.exists (fun (k, n) -> k = kind && !!(other.port_option) + n = port) other.port_opens
+      && same_address !!(u.port_address) !!(other.port_address) in
+    match List.filter same_port !port_users with
+    | other :: _ ->
+        Some (Printf.sprintf "the %s port %d%s is already used by the option %s"
+            kind_name port what other.port_name)
+    | [] ->
+        let is_mine = can_have_mine
+          && List.exists (fun p -> p + n = port) (!!(u.port_option) :: u.port_previous)
+          && (match kind with
+            | TCP -> TcpServerSocket.is_open port
+            | UDP -> UdpSocket.is_open port) in
+        if not is_mine && port_in_use kind !!(u.port_address) port then
+          Some (Printf.sprintf "the %s port %d%s is already in use" kind_name port what)
+        else None in
+  List.fold_left (fun found o -> if found = None then problem o else found) None u.port_opens
+
+let refuse_port name reason =
+  let text = Printf.sprintf "Can't set %s: %s" name reason in
+  lprintf_nl "%s" text;
+  raise (Port_refused text)
+
+(* before a switch is turned on *)
+let check_port_switch name =
+  List.iter (fun u ->
+      if List.exists (fun (n, o) -> n = name && not !!o) u.port_switches
+        && port_is_active ~assume:name u then
+        match port_problem ~assume:name ~what:(" of " ^ u.port_name) ~can_have_mine:false
+            u !!(u.port_option) with
+        | Some reason -> refuse_port name reason
+        | None -> ()
+  ) (List.rev !port_users)
+
+(* before a network is turned on *)
+let check_port_network prefix =
+  match List.filter (fun u -> u.port_prefix = prefix && u.port_switches <> []) !port_users with
+  | { port_switches = (name, _) :: _ } :: _ -> check_port_switch name
+  | _ -> ()
+
 (* before the change of an option: raise Port_refused if it is a port that can't
-   be used. 0 is no port. *)
+   be used, or if it turns on something with such a port. 0 is no port. *)
 let check_port_option name value =
+  (match String.lowercase (String.trim value) with
+   | "true" | "yes" | "y" -> check_port_switch name
+   | _ -> ());
   match List.filter (fun u -> u.port_name = name) !port_users with
   | [] -> ()
   | u :: _ ->
-      let refuse fmt =
-        Printf.ksprintf (fun s ->
-            raise (Port_refused (Printf.sprintf "Can't set %s: %s" name s))) fmt in
       let port = try int_of_string (String.trim value) with _ -> -1 in
-      if port <> 0 && List.exists (fun (_, n) -> port < 1 || port + n > 65535) u.port_opens then
-        refuse "the value is not a valid port";
-      if port <> 0 then
-        List.iter (fun (kind, n) ->
-            let port = port + n in
-            let kind_name = match kind with TCP -> "TCP" | UDP -> "UDP" in
-            let same_address a b = a = b || a = Ip.any || b = Ip.any in
-            List.iter (fun other ->
-                if other.port_name <> name && !!(other.port_option) <> 0 && other.port_active ()
-                  && List.exists (fun (k, n) -> k = kind && !!(other.port_option) + n = port)
-                    other.port_opens
-                  && same_address !!(u.port_address) !!(other.port_address) then
-                  refuse "the %s port %d is already used by the option %s" kind_name port other.port_name
-            ) !port_users;
-            (* the option can go back to a port that the core still has open for it *)
-            let is_mine =
-              List.exists (fun p -> p + n = port) (!!(u.port_option) :: u.port_previous)
-              && (match kind with
-                | TCP -> TcpServerSocket.is_open port
-                | UDP -> UdpSocket.is_open port) in
-            if not is_mine && port_in_use kind !!(u.port_address) port then
-              refuse "the %s port %d is already in use" kind_name port
-        ) u.port_opens;
+      if port <> 0 then begin
+          if List.exists (fun (_, n) -> port < 1 || port + n > 65535) u.port_opens then
+            refuse_port name "the value is not a valid port";
+          match port_problem ~can_have_mine:true u port with
+          | Some reason -> refuse_port name reason
+          | None -> ()
+        end;
       if not (List.mem !!(u.port_option) u.port_previous) then
         u.port_previous <- !!(u.port_option) :: u.port_previous
+
+(* when the core starts, before it opens any port: what is wrong *)
+let port_problems () =
+  List.fold_left (fun list u ->
+      if port_is_active u then
+        match port_problem ~what:(" of " ^ u.port_name) ~can_have_mine:false
+            u !!(u.port_option) with
+        | Some reason -> reason :: list
+        | None -> list
+      else list) [] !port_users
 
 let () =
   register_port ~address:gui_bind_addr gui_port [TCP, 0];

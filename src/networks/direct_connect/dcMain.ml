@@ -152,7 +152,7 @@ let _ =
         if !!enable_directconnect then network_enable network
       else network_disable network);
   network.network_config_file <- [directconnect_ini];
-  network_register_port network dc_port [TCP, 0; UDP, 0];
+  network_register_port network ~switches:[enable_directconnect] dc_port [TCP, 0; UDP, 0];
   network.op_network_enable <- enable;
     network.op_network_info <- (fun n ->
       { 
