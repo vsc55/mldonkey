@@ -75,6 +75,11 @@ val save : options_file -> unit
 (*d [save ()] saves all the options values to the option file. *)
 val save_with_help : options_file -> unit
 val save_with_help_private : options_file -> unit
+(* an option of the file was set with [=:=] or [set_simple_option] since the last
+   time that it was saved, or [set_changed] was called: it is needed when the
+   value of an option changes in place *)
+val is_changed : options_file -> bool
+val set_changed : options_file -> unit
 (* false if it could not be saved *)
 val try_save_with_help_private : options_file -> bool
 (*d [save_with_help ()] saves all the options values to the option file,

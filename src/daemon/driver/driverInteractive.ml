@@ -321,6 +321,15 @@ let save_config () =
     );
   ()
 
+let save_config_when_changed () =
+  let save opfile = CommonComplexOptions.save_when_changed opfile
+      Options.save_with_help_private in
+  save downloads_ini;
+  save users_ini;
+  networks_iter_all (fun r -> List.iter save r.network_config_file);
+  CommonComplexOptions.save_when_changed CommonUploads.shared_ini
+    (fun _ -> CommonUploads.save ())
+
 (* The changes of users and groups are saved at once: until the next save of all
    the options, a crash would bring back a removed user, or an old password. The
    files of the downloads have the names of users and groups. *)

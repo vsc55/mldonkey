@@ -800,6 +800,7 @@ let commands = [
         Hashtbl.iter (fun ip_s s ->
             if ip_s = ip then begin
               s.server_preferred <- preferred;
+              Options.set_changed servers_ini;
               server_must_update s;
             end
         ) servers_by_key;
@@ -1277,10 +1278,12 @@ let _ =
 
   server_ops.op_server_set_preferred <- (fun s b ->
     s.server_preferred <- b;
+    Options.set_changed servers_ini;
     server_must_update s);
 
   server_ops.op_server_rename <- (fun s name ->
     s.server_name <- name;
+    Options.set_changed servers_ini;
     server_must_update s);
 
   ()

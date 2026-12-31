@@ -77,7 +77,10 @@ let ten_second_timer timer =
         file_commit file
     ) !!CommonComplexOptions.done_files;
   if !DriverInteractive.initialization_completed then
-    CommonComplexOptions.save_downloads ()
+  begin
+    CommonComplexOptions.save_downloads ();
+    CommonComplexOptions.save_changes ()
+  end
 
 let second_timer timer =
   (try
@@ -517,6 +520,10 @@ or getting a binary compiled with glibc %s.\n\n")
     add_infinite_timer (max 5. !!save_progress_delay) (fun _ ->
       if !DriverInteractive.initialization_completed then
         CommonComplexOptions.save_progress ());
+  add_infinite_timer 300. (fun _ ->
+    if !DriverInteractive.initialization_completed then
+      CommonComplexOptions.save_sources_of_downloads ());
+  DriverInteractive.save_config_when_changed ();
   start_interfaces ();
 
   add_infinite_timer 60. minute_timer;

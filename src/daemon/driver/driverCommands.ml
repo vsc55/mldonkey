@@ -2738,6 +2738,7 @@ let _ =
               let d = List.find (fun d -> d.shdir_dirname = arg) !!shared_directories in
               let old_prio = d.shdir_priority in
               d.shdir_priority <- prio;
+              Options.set_changed downloads_ini;
               Printf.sprintf "prio of %s changed from %d to %d"
                 d.shdir_dirname old_prio d.shdir_priority
             with Not_found ->

@@ -1653,7 +1653,10 @@ For high-volume links raise this value to 1.000.000 or higher."
 
 let save_options_delay = define_expert_option current_section ["save_options_delay"]
   ~restart: true
-  "The delay between two saves of the 'downloads.ini' file (default is 15 minutes).
+  "The delay between two saves of all the files of options (default is 15 minutes).
+  The ones that change are saved before, some seconds later: the options, and the
+  lists of downloads, servers, friends and shared files. This is for the rest, such
+  as the statistics.
   Changes to this option require a core restart."
     float_option 900.0
 

@@ -192,12 +192,13 @@ Since f65c32c1 it has other addresses.
 | `make mldonkeytop` did not link with UPnP | 6cd504bc |
 | The end-to-end test `magnet` could fail when the computer was very busy, and the tests turned off DHT with an option that does not exist | dd9285a4 |
 | FileTP: no download by SSH started, and several from one host stopped each other. By FTP they worked | e806f903 |
+| The options and the lists of servers, friends and shared files were only saved every 15 minutes, and the sources of eDonkey only when the core ended well. Now the files that change are saved some seconds later, and the sources every 5 minutes if there are downloads. The statistics and the table of DHT, that change all the time, are still saved every `save_options_delay` | 94b8aac6 |
+| A finished download of FileTP or Gnutella stayed at 100% forever if the core was killed before moving it to the incoming directory | ab8af885 |
 
 Not done, all of them checked again on 2026-12-31. None stops the release by itself:
 
 | Problem | Effect |
 | --- | --- |
-| The options, the sources, and the lists of servers, friends and shared files are only saved every 15 minutes (`save_options_delay`), and when the core ends well. The downloads, their progress, the users and the groups are saved soon: b620cc59, 425b3beb, 4819ac33 | after a crash or a power cut, the changes of that time are lost |
 | The core sends its tigertrees without the DIME format | gtk-gnutella ignores them, and downloads the file without them |
 
 Not ours: aMule 2.3.3 sometimes stops reading a connection with data in its socket, when it has no speed limit

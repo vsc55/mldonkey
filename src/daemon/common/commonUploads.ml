@@ -190,6 +190,11 @@ let old_shared_files = define_option shared_section
 
 let infos_by_name = Hashtbl.create 113
 
+(* it has a new hash, that must be saved *)
+let update_shared_info sh info =
+  IndexedSharedFiles.update_result sh.shared_info info;
+  Options.set_changed shared_ini
+
 let _ =
   set_after_load_hook shared_ini (fun _ ->
       List.iter (fun info ->
@@ -493,7 +498,7 @@ let rec start_job_for sh (wanted_id, handler) =
                     in
                     let uid = Uid.create (Sha1 sha1) in
                     info.shared_uids <- uid :: info.shared_uids;
-                    IndexedSharedFiles.update_result sh.shared_info info;
+                    update_shared_info sh info;
 
                     add_by_uid uid sh;
                     start_job_for sh (wanted_id, handler)
@@ -519,7 +524,7 @@ let rec start_job_for sh (wanted_id, handler) =
               let uid = Uid.create (Bitprint (sha1, tiger)) in
               info.shared_uids <- uid :: info.shared_uids;
               info.shared_bitprint <- Some uid;
-              IndexedSharedFiles.update_result sh.shared_info info;
+              update_shared_info sh info;
 
               add_by_uid uid sh;
 
@@ -558,7 +563,7 @@ computation ??? *)
         in
         let uid = Uid.create (Md5Ext (md5ext)) in
         info.shared_uids <- uid :: info.shared_uids;
-        IndexedSharedFiles.update_result sh.shared_info info;
+        update_shared_info sh info;
 
         add_by_uid uid sh;
         start_job_for sh (wanted_id, handler)
@@ -588,7 +593,7 @@ computation ??? *)
           let uid = Uid.create (Ed2k (ed2k)) in
           info.shared_md4s <- Array.of_list list;
           info.shared_uids <- uid :: info.shared_uids;
-          IndexedSharedFiles.update_result sh.shared_info info;
+          update_shared_info sh info;
 
           add_by_uid uid sh;
           start_job_for sh (wanted_id, handler)
@@ -620,7 +625,7 @@ computation ??? *)
             let uid = Uid.create (TigerTree (tiger)) in
             info.shared_tiger <- array;
             info.shared_uids <- uid :: info.shared_uids;
-            IndexedSharedFiles.update_result sh.shared_info info;
+            update_shared_info sh info;
 
             add_by_uid uid sh;
             start_job_for sh (wanted_id, handler)
