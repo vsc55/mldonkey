@@ -325,8 +325,8 @@ Pending
 
 ### To decide
 
-- The options of Overnet and Kademlia for the GUIs: if they go in 3.3.0 or later. See "Options of Overnet and
-  Kademlia" below.
+- The parts 2 and 3 of the version 45 of the GUI protocol, see below: the options of Overnet and Kademlia, and the
+  notice of a pending restart. The part 1 (SHA-256) is approved.
 - The dates.
 
 Decided on 2026-12-31: the version 2 of Kademlia and Overnet are for a later version. 3.3.0 says that Kademlia
@@ -366,7 +366,8 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
   nothing. Don't send them, as the web interface does. The format doesn't change. `enable_overnet` and
   `enable_kademlia` stay if eDonkey is built, and `enable_servers` always. A GUI can already know which networks
   there are: the core sends a message 20 for each one.
-- The options that need a restart, and the ones that wait for it: see below. In a new version of the GUI protocol.
+- The version 45 of the GUI protocol: the SHA-256, the options of Overnet and Kademlia, and the notice of a pending
+  restart. See below.
 - HTTPS: in the trackers of BitTorrent, in the downloads of FileTP and in `web_infos`, and in the web
   interface. The same TLS library would be for all of them: see below.
 - SHA-256 of the shared files, computed once and saved: see below.
@@ -451,8 +452,19 @@ How (proposal):
 
 #### Version 45 of the GUI protocol
 
-The format was agreed with Sancho and approved on 2026-12-31. Nothing is written yet. It has no new messages, and
-the versions up to 44 don't change: older interfaces can fail with a type of uid that they don't know.
+For after 3.3.0. It has three parts, and nothing of them is written yet:
+
+| Part | What changes in the protocol | State |
+| --- | --- | --- |
+| 1. SHA-256 of the shared files | one more uid in 48; 48 and 35 sent by the core by itself | approved on 2026-12-31 |
+| 2. Options of Overnet and Kademlia | 8 more options in 1 and 38, that 28 accepts | agreed with Sancho, waits for the approval |
+| 3. Pending restart | one more field in 36 and 38; new message 63 | Sancho agrees with the idea, waits for the approval |
+
+The versions up to 44 don't change: a GUI that speaks one of them gets the same as today.
+
+##### Part 1: SHA-256 of the shared files
+
+Older interfaces can fail with a type of uid that they don't know, so they don't get it.
 
 - Message 48 (a shared file): the same fields. If the SHA-256 is known, the list of uids has one more at the end,
   `urn:sha256:` and 64 hexadecimal digits in lower case. If it is not known, nothing is added: a 48 without it
@@ -466,55 +478,66 @@ the versions up to 44 don't change: older interfaces can fail with a type of uid
 - BitTorrent: no SHA-256 in this version. Its `urn:sha1:` is the info hash of the torrent, not the SHA-1 of a file.
 - The uids of the downloads and of the results of searches don't change.
 
-### Options of Overnet and Kademlia
-
-Asked by Sancho on 2026-12-31. A proposal, nothing is written. No message changes its format, so it doesn't need a new
-version of the GUI protocol.
+##### Part 2: options of Overnet and Kademlia
 
 `donkey.ini` has the sections `Overnet` and `Kademlia`, but no interface shows their options: their names have two
 parts (`["Overnet"; "port"]`), and `strings_of_option` drops them.
 
-- Names: `ED2K-Overnet-port`, `ED2K-Kademlia-port`... in the messages 1, 28 and 38, in `set` and in the web interface,
-  with the description "Overnet port", because "port" alone looks like the one of eDonkey.
+| Option | Overnet | Kademlia | A change is used |
+| --- | --- | --- | --- |
+| `port` | yes | yes | after a restart |
+| `search_keyword` | yes | yes | at once |
+| `update_nodes` | yes | yes | at once |
+| `protocol_connect_version` | yes | doesn't exist | after a restart |
+| `protocol_connectreply_version` | yes | doesn't exist | after a restart |
+| `md4` | no | no | not sent: a change breaks the table of peers |
+| `store_size`, `republish` | no | no | not sent: nothing reads them |
+
+- Names: `ED2K-Overnet-port`, `ED2K-Kademlia-port`... The plugin of 38 is "Donkey", as for the others of eDonkey, and
+  the description is "Overnet port", because "port" alone looks like the one of eDonkey.
+- Messages 1 and 38 have the same fields. They have these options only for the GUIs with version 45.
+- The web interface and the commands `set` and `voo` have them too: they don't depend on the version.
 - A name of two parts is only sent if the first one is the name of its section. The lists of peers of Gnutella,
   Gnutella2 and FastTrack (`["cache"; "peers"]`) stay out.
 - `get_option` and `simple_args` in `options.ml4` only find names of one part: they have to change too.
-- Sent: `port`, `search_keyword` and `update_nodes` of both, `protocol_connect_version` and
-  `protocol_connectreply_version` of Overnet.
-- Not sent: `md4`, because a change breaks the table of peers, and `store_size` and `republish`, because nothing
-  reads them.
+
+To fix with it, in commits of their own. They don't depend on the protocol:
+
 - The mark of restart is missing in the port of Kademlia (the core announces the new port and listens on the old
-  one) and in the two versions of the protocol. The port of Kademlia accepts any number: it should be a `port_option`.
-- Found on the way: `enable_overnet` turned on or off while the core runs opens or closes the UDP port, but not the TCP
-  one. Seen in the code, not tested.
+  one) and in the two versions of the protocol.
+- The port of Kademlia accepts any number: it should be a `port_option`.
+- `enable_overnet` turned on or off while the core runs opens or closes the UDP port, but not the TCP one. Seen in
+  the code, not tested.
 
-### Restart pending
+##### Part 3: pending restart
 
-Asked on 2026-12-31, for a later version. Nothing is written. The format is a proposal: to agree with Sancho and to
-approve before it is written.
+Asked by the user on 2026-12-31. Some options are only used when the core starts: ports, addresses, `run_as_user`,
+some intervals. They have a mark in the code (`option_restart`), but only the web interface shows it.
 
-Some options are only used when the core starts: ports, addresses, `run_as_user`, some intervals. They have a mark in
-the code (`option_restart`), but only the web interface shows it. The GUIs should know:
-
-1. Which options need a restart: a field more in the messages 36 and 38.
-2. If the core waits for a restart, and because of which options: a new message with the list of their names, as they
-   are in 36 and 38, with the value in use and the new one. It is sent after the login and each time that the list
-   changes, to admins only. An empty list means that nothing waits.
-
-- The core keeps the value that each of these options had when it started, and compares: an option that gets its
-  old value again leaves the list. It works for a change made from any interface, and after a GUI connects again.
-  A GUI alone can't know it: it only sees its own changes.
-- The values of private options are not in the list, only the name.
-- Sancho answered on 2026-12-31 that this is enough for it. It wants both values, and the mark as the last field of
-  36 and 38, only in the new version. It also proposes: to send the list after the login even if it is empty; a field
-  that says if the values are there, because an empty value is not a private one; the message 1 with the new value
-  before the list; and always the whole list, not the differences. With older cores it uses its own list.
-- For the programs that don't use the GUI protocol, a command with the same list, for telnet and the web interface.
-  The web interface can show a warning too.
-- First, check the marks: they are put by hand, and nobody has checked that no option lacks it. The ones of networks
-  that are not built don't count.
-- Sancho has a list of its own until then, and knows that the core was started again by its uptime in the message 59
+- Messages 36 and 38 (an option): one more field at the end, int8, 1 if the option needs a restart and 0 if not.
+- Message 63, new, from the core to the GUI: the options that wait for a restart. A list (int16 with the number of
+  elements), and for each one three strings: the name as in 36 and 38, the value in use, and the new value.
+- It is always the whole list. Empty means that nothing waits.
+- It is sent after the login, after all the 36 and 38 and even if it is empty, and each time that the list changes.
+  If an option changes, its message 1 goes before.
+- Only for admins. They already get the values of all the options in 1, 36 and 38, so no value is hidden in 63.
+- The core notes the value of these options when it starts, and compares: an option that gets its old value again
+  leaves the list. It works for a change made from any interface, and for a GUI that connects later.
+- A command `restart_pending` gives the same list to admins, for telnet, the web interface and the programs that
+  don't use the GUI protocol. The web interface shows a warning if the list is not empty.
+- Known limit: turning a network off and on can already use its new port, but the option stays in the list until the
+  restart.
+- First, check the marks: they are put by hand, and nobody has checked that no option lacks it.
+- With older cores Sancho uses its own list. It knows that the core was started again by its uptime in the message 59
   (`BasicSocket.start_time`): tell its developers before changing it.
+
+##### Tests of the version 45
+
+- Each message is written and read again (`tools/tests.ml`), and a GUI with version 44 gets the same bytes as today.
+- End to end: the 8 options are read and changed from a GUI, the web interface and the console, and are still there
+  after a restart. The list of 63 after a change from each of them, after going back to the old value, after
+  connecting again, and empty after the restart. A user who is not an admin gets nothing.
+- With Sancho, before it is closed.
 
 Order
 -----
