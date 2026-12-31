@@ -53,6 +53,7 @@ Core
 * a video or audio file made on purpose could stop the core: it reads the headers of the files that are shared or downloaded, and now there are limits
 * BitTorrent: don't close the connection of a client that receives more slowly than we send, its output buffer overflowed. And no error when a download finishes while the core connects to one of its clients
 * BitTorrent: close at once the connections that start with encryption, which the core does not support: the other client tries again without it. About one in 7 waited 30 seconds, and then the client didn't try again for a long time
+* BitTorrent: when a client closes a new connection at once, try again 5 seconds later. Transmission only takes one new connection at a time from each address, so with two downloads from the same client one of them could wait until the next answer of the tracker
 * BitTorrent: downloads from and to Transmission 4.0 start: it didn't read our first messages until it received another one, up to 2 minutes later. And with a magnet link, wait some seconds before connecting again to the client that gave the torrent: it refused the second connection, and was not tried again for a long time
 * Direct Connect: keep the hubs whose name can't be resolved when the core starts, for example without Internet. They were removed from the list
 * Direct Connect: when both clients want to download from the other one, the transfer starts: the core closed the connection also when it was decided who goes first
