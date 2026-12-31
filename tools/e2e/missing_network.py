@@ -17,7 +17,7 @@ def friend(network, name):
     return ('{ client_network = %s client_name = %s client_addr = ("198.51.100.1", 4662) '
             'client_md4 = "%s" }' % (network, name, C))
 
-core = Core('old', enable_fasttrack='true', enable_openft='true', files={
+core = Core('old', enable_fasttrack='true', enable_openft='true', enable_opennap='true', files={
     'files.ini': {
         'swarmers': '[%s; %s; %s]' % (swarmer(A, '1048576', '9728000'), swarmer('B' * 32, '1048576'),
                                       swarmer(B, '9728000')),

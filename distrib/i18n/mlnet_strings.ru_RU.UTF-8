@@ -702,8 +702,6 @@
 
 "Set to true if you also want mldonkey to run as a soulseek client (experimental)" = "Установите true если хотите чтобы mldonkey работал как клиент сети soulseek (экспериментальная)"
 
-"Set to true if you also want mldonkey to run as a napster client (experimental)" = "Установите true если хотите чтобы mldonkey работал как клиент сети napster (экспериметальная)"
-
 "Set to true if you also want mldonkey to run as a donkey client" = "Установите true если хотите чтобы mldonkey работал как клиент сети donkey"
 
 "Set to true if you also want mldonkey to run as an Bittorrent client" = "Установите true если хотите чтобы mldonkey работал как клиент сети Bittorrent"

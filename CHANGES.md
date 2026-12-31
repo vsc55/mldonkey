@@ -32,7 +32,7 @@ Interfaces
 
 Core
 
-* OpenFT was removed: it could not be built. Its options are not used anymore
+* OpenFT and OpenNap were removed: they could not be built. Their options are not used anymore
 * the unused modules `commonBitzi` and `donkeySupernode` were removed
 * start again after a crash in a container: `mlnet.pid` had the number of the new core
 * `run_as_user`: the directories and options made before the change of user belong to that user, the backup of the options works

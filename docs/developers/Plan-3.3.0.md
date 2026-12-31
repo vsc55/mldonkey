@@ -108,7 +108,7 @@ Phase 4: other programs and code not reviewed
 | 4.2 | Real networks | a legal file in eDonkey (high ID and low ID), BitTorrent and Kademlia. Needs ports open in the router | M |
 | 4.3 (done) | Direct Connect, Gnutella, Gnutella2, FastTrack | see which ones still have users and servers. Test those, and propose what to do with the others | M |
 | 4.4 (done) | Review of the rest | the readers of files of others first: `commonMultimedia`, `commonPictures`, `donkeyImport`; then `giftParser`, `guiEncoding`, `gettext`, `*Pandora`, `*Supernode`, `commonBitzi` | L |
-| 4.5 (done, except OpenNap) | Clean-up of protocols | what 4.3 proposed, with the decisions of the next section | L |
+| 4.5 (done) | Clean-up of protocols | what 4.3 proposed, with the decisions of the next section | L |
 
 4.2 is not started.
 
@@ -133,7 +133,7 @@ nothing, not that nobody uses it.
 | Gnutella | active, smaller than before | downloads in both directions since 3.3.0 | off by default, `--enable-gnutella` | checked with gtk-gnutella | keep, off | 3.3.0 | low | works, but only from this version | shares its sources with Gnutella2 and FastTrack |
 | Gnutella2 | active (Shareaza) | connects and searches in the real network | off by default, `--enable-gnutella2` | no complete download checked | keep, off | 3.3.0 | low | evaluate it apart from Gnutella | sources of Gnutella (`.mlt`) |
 | FastTrack | defunct, no node found | obsolete | **off by default since 3.3.0**, `--enable-fasttrack` | only its unit tests can be run | off now, remove later | removed in the next version | low | nothing to connect to | sources of Gnutella (`.mlt`) |
-| OpenNap | **not clear**: no public server found, but there are servers and clients with releases of this month | abandoned | not built, doesn't build | none | **on hold**, see below | to decide | low | the removal was approved if the network is dead, and there are signs that it is not | none |
+| OpenNap | **not clear**: no public server found, but there are servers and clients with releases of this month | abandoned | not built, didn't build | none | **removed** | 3.3.0 | none | the code was of no use: to talk with those programs it had to be written again, see below | none |
 | OpenFT | not found; last release of its plugin in 2005 | abandoned | never could be built from a clean tree | none | **removed** | 3.3.0 | none | no network and no possible build | none |
 | Soulseek | active, clients in development | incomplete | not built, doesn't build | none | keep, recover | none yet | medium, before the eDonkey server | an active network, see [Unbuilt-modules.md](Unbuilt-modules.md) | common layer |
 | Overnet | closed in 2006 | works, without peers | built with eDonkey, off by default (`enable_overnet`) | starts and stops, finds nobody | evaluate; its removal is **not authorised** | none | low | see below | shares `donkeyOvernet.ml` with Kademlia |
@@ -145,9 +145,9 @@ nothing, not that nobody uses it.
 - No TLS, neither with hubs nor with other clients. EiskaltDC++ requires it by default: its
   user has to allow connections without it.
 
-### OpenNap: on hold
+### OpenNap: removed with doubts about the network
 
-The removal was approved after checking that the network is dead. What was found:
+The first condition to remove it was that the network is dead, and that is not clear. What was found:
 
 - For the removal: no public server, list of servers or number of users. The documentation of
   aMule says "inactive, largely defunct".
@@ -157,8 +157,8 @@ The removal was approved after checking that the network is dead. What was found
 
 These are facts about programs. How many people use them is not known.
 
-The code (5389 lines) doesn't build and no other network uses it, so to keep it or to remove it
-changes nothing in the core.
+With this in view, the decision of 2026-12-31 was to remove it: the code (5069 lines) didn't build, no
+other network used it, and for users nothing changes. If somebody asks for OpenNap, it is new work.
 
 ### Overnet: analysis and proposal
 
@@ -191,6 +191,7 @@ in the files.
 | Removed | Files of code | Lines | Why it was sure |
 | --- | --- | --- | --- |
 | OpenFT | 9, and 2 of documentation | 3119 of code | it needed a module that doesn't exist |
+| OpenNap | 12, and 4 of documentation | 5069 of code | it didn't build and nothing used it, see above |
 | `donkeySupernode` | 1 | 199 | no module, tool or test used it |
 | `commonBitzi` | 1 | 259 | no module used it, and the site answers 403 to its queries |
 
@@ -206,7 +207,8 @@ What was there before is in a tag. It is local, it has not been published:
 | `pre-3.3.0-protocol-cleanup` | `7a51f65c1efa0cad1e57f814289a6f122e650cd1` | 2026-12-31 | last commit with the sources of all the networks |
 
 Each removal is one commit, so `git revert` brings back only that one. Checked for all of them from
-the final state: no conflicts, it builds and the unit tests pass. The commits, the commands and the
+the final state: it builds and the unit tests pass. Only OpenFT gives conflicts, if OpenNap is not
+brought back first. The commits, the commands and the
 comparison of before and after are in [Protocol-cleanup-3.3.0.md](Protocol-cleanup-3.3.0.md).
 
 Found on the way, and not fixed:
@@ -273,12 +275,12 @@ Taken on 2026-12-30:
 
 Taken on 2026-12-31: the table of "Protocols".
 
-To take: remove or keep OpenNap, and the proposal of Overnet.
+To take: the proposal of Overnet.
 
 Not in this plan
 ----------------
 
-- To make `opennap`, `soulseek` and `src/networks/server` build.
+- To make `soulseek` and `src/networks/server` build.
 - OCaml 5, HTTPS in the web interface.
 
 Added later: version 44 of the GUI protocol, to manage users and groups. Its messages are

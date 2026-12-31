@@ -14,7 +14,6 @@ let configure_arguments = "@CONFIGURE_ARGUMENTS@"
 let system = "@SYSTEM@"
 let windows = system = "cygwin" || system = "mingw"
 
-let opennapster = "@OPEN_NAPSTER@"
 let gnutella = "@GNUTELLA@"
 let gnutella2 = "@GNUTELLA2@"
 let direct_connect = "@DIRECT_CONNECT@"

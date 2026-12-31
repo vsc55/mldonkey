@@ -81,7 +81,6 @@ MP3=src/utils/mp3tagui
 
 SRC_DONKEY=src/networks/donkey
 SRC_BITTORRENT=src/networks/bittorrent
-SRC_OPENNAP=src/networks/opennap
 SRC_GNUTELLA=src/networks/gnutella
 SRC_GNUTELLA2=src/networks/gnutella2
 SRC_FASTTRACK=src/networks/fasttrack
@@ -342,19 +341,6 @@ DONKEY_SRCS += \
   $(SRC_DONKEY)/donkeyInteractive.ml \
   $(SRC_DONKEY)/donkeyMain.ml
 
-
-OPENNAP_SRCS= \
- $(SRC_OPENNAP)/napigator.mll \
- $(SRC_OPENNAP)/winmx_xor_c.c \
- $(SRC_OPENNAP)/opennapTypes.ml \
- $(SRC_OPENNAP)/opennapProtocol.ml \
- $(SRC_OPENNAP)/opennapOptions.ml \
- $(SRC_OPENNAP)/opennapGlobals.ml \
- $(SRC_OPENNAP)/opennapComplexOptions.ml \
- $(SRC_OPENNAP)/opennapClients.ml \
- $(SRC_OPENNAP)/opennapServers.ml \
- $(SRC_OPENNAP)/opennapInteractive.ml \
- $(SRC_OPENNAP)/opennapMain.ml 
 
 GNUTELLA_SRCS= \
   $(SRC_GNUTELLA)/gnutellaNetwork.ml \
@@ -1197,7 +1183,6 @@ $1+gui_SRCS= $(MAIN_SRCS)
 ]])
 
 EXPAND_DRIVER(mldc,DIRECT_CONNECT,direct_connect)
-EXPAND_DRIVER(mlnap,OPENNAP,opennap)
 EXPAND_DRIVER(mlgnut,GNUTELLA,gnutella)
 EXPAND_DRIVER(mlg2,GNUTELLA2,gnutella2)
 EXPAND_DRIVER(mlfasttrack,FASTTRACK,fasttrack)
@@ -1332,8 +1317,6 @@ endif
 
 EXPAND(mldc,mldc,NO,mldc,GD,NO,MAGIC,NO,UPNP_NATPMP)
 EXPAND(mldc+gui,mldc+gui,GTK,mldc+gui,GD,NO,MAGIC,NO,UPNP_NATPMP)
-EXPAND(mlnap,mlnap,NO,mlnap,GD,NO,MAGIC,UPNP_NATPMP)
-EXPAND(mlnap+gui,mlnap+gui,GTK,mlnap+gui,GD,NO,MAGIC,NO,UPNP_NATPMP)
 EXPAND(MLNET,mlnet,NO,MLNET,GD,CRYPTOPP,MAGIC,BITSTRING,UPNP_NATPMP)
 EXPAND(mlnet+gui,mlnet+gui,GTK,mlnet+gui,GD,CRYPTOPP,MAGIC,BITSTRING,UPNP_NATPMP)
 EXPAND(mlgnut,mlgnut,NO,mlgnut,GD,NO,MAGIC,NO,UPNP_NATPMP)

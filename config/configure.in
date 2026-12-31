@@ -220,7 +220,6 @@ LABLGTK_NAME=lablgtk
 # **********   currently not working Networks, can't be enabled
 
 SOULSEEK=no
-OPEN_NAPSTER=no
 
 # **********   working Networks, enabled by default
 
@@ -296,7 +295,6 @@ if [ test "$MINIMUM" = "all" ]; then
 fi
 
 #AC_ARG_ENABLE(soulseek,      [  --disable-soulseek      disable support for SoulSeek], [SOULSEEK="$enableval"])
-#AC_ARG_ENABLE(opennap,       [  --disable-opennap       disable support for Open Napster], [OPEN_NAPSTER="$enableval"])
 AC_ARG_ENABLE(directconnect,
   AS_HELP_STRING([--disable-directconnect], [disable support for Direct Connect]),
   [DIRECT_CONNECT="$enableval"])
@@ -1028,11 +1026,6 @@ echo "--------------------------------------"
     AC_MSG_RESULT(yes)
   fi
 
-  if test "$OPEN_NAPSTER" = "yes"; then
-    AC_MSG_CHECKING(OpenNapster)
-    AC_MSG_RESULT(yes)
-  fi
-
 echo "-----------------------------------------------"
 echo "     Checking activated networks finished."
 echo "-----------------------------------------------"
@@ -1358,7 +1351,6 @@ AC_SUBST(MORE_SUBDIRS)
 AC_SUBST(LABLGL_CMA)
 AC_SUBST(LABLGL_CMXA)
 AC_SUBST(ICONV)
-AC_SUBST(OPEN_NAPSTER)
 AC_SUBST(DIRECT_CONNECT)
 AC_SUBST(GNUTELLA)
 AC_SUBST(GNUTELLA2)
@@ -1501,13 +1493,6 @@ if test "$DIRECT_CONNECT" = "yes"; then
   echo "enabled"
 else
   echo "        disabled"
-fi
-
-printf " - Open Napster      "
-if test "$OPEN_NAPSTER" = "yes"; then
-  echo "enabled          - currently not usable"
-else
-  echo "        disabled - currently not usable"
 fi
 
 printf " - Soulseek          "

@@ -699,7 +699,6 @@ BITTORRENT
 GNUTELLA2
 GNUTELLA
 DIRECT_CONNECT
-OPEN_NAPSTER
 ICONV
 LABLGL_CMXA
 LABLGL_CMA
@@ -4532,7 +4531,6 @@ LABLGTK_NAME=lablgtk
 # **********   currently not working Networks, can't be enabled
 
 SOULSEEK=no
-OPEN_NAPSTER=no
 
 # **********   working Networks, enabled by default
 
@@ -4617,7 +4615,6 @@ if  test "$MINIMUM" = "all" ; then
 fi
 
 #AC_ARG_ENABLE(soulseek,      [  --disable-soulseek      disable support for SoulSeek], [SOULSEEK="$enableval"])
-#AC_ARG_ENABLE(opennap,       [  --disable-opennap       disable support for Open Napster], [OPEN_NAPSTER="$enableval"])
 # Check whether --enable-directconnect was given.
 if test ${enable_directconnect+y}
 then :
@@ -11143,13 +11140,6 @@ printf %s "checking Soulseek... " >&6; }
 printf "%s\n" "yes" >&6; }
   fi
 
-  if test "$OPEN_NAPSTER" = "yes"; then
-    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking OpenNapster" >&5
-printf %s "checking OpenNapster... " >&6; }
-    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
-printf "%s\n" "yes" >&6; }
-  fi
-
 echo "-----------------------------------------------"
 echo "     Checking activated networks finished."
 echo "-----------------------------------------------"
@@ -11595,7 +11585,6 @@ rm -f core conftest.err conftest.$ac_objext conftest.beam conftest.$ac_ext
   CXXFLAGS="$HARDENING_CFLAGS $CXXFLAGS"
   LDFLAGS=$SAVE_LDFLAGS
 fi
-
 
 
 
@@ -13039,13 +13028,6 @@ if test "$DIRECT_CONNECT" = "yes"; then
   echo "enabled"
 else
   echo "        disabled"
-fi
-
-printf " - Open Napster      "
-if test "$OPEN_NAPSTER" = "yes"; then
-  echo "enabled          - currently not usable"
-else
-  echo "        disabled - currently not usable"
 fi
 
 printf " - Soulseek          "

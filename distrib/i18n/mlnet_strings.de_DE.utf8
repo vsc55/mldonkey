@@ -840,8 +840,6 @@
 
 "Set to true if you also want mldonkey to run as a soulseek client (experimental)" = "true, wenn MLDonkey als Soulseek-Client fungieren soll (experimentell)"
 
-"Set to true if you also want mldonkey to run as a napster client (experimental)" = "true, wenn MLDonkey als Napster-Client fungieren soll (experimental)"
-
 "Set to true if you also want mldonkey to run as a donkey client" = "true, wenn MLDonkey als eDonkey-Client fungieren soll"
 
 "Set to true if you also want mldonkey to run as an Bittorrent client" = "true, wenn MLDonkey als BitTorrent-Client fungieren soll"
