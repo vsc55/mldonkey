@@ -200,6 +200,9 @@ Since f65c32c1 it has other addresses.
 | No interface had the options of Overnet and Kademlia. Now 8 of them, `ED2K-Overnet-port` and so on; not `md4`, that breaks the table of peers, nor `store_size` and `republish`, that nothing uses. The GUI protocol doesn't change | 845cee54 |
 | A port in use could be set in the options, and the core didn't start the next time. Now the option keeps its value, and the interfaces say why | ee38f8ce |
 | A network turned on while the core runs, with one of its ports in use, ended the core. Now it is not turned on, and the interfaces and the log say why. When the core starts with a port in use, it still ends, and the log says which option | 73554e03 |
+| When a network was turned on or off, the GUIs didn't know it until it had traffic, except the one that did it with a message 40. Now all of them get a message 20 | 4063fd46 |
+| The option of a network that is not built stayed on, and the GUIs showed it. Now it is turned off and saved when the core starts, and can't be turned on | cfa3611c |
+| The end-to-end test `crash` could fail with all the tests at the same time | 7d2c81b2 |
 
 All the problems of this list are done.
 
@@ -325,7 +328,7 @@ Pending
 | # | Item | Waits for |
 | --- | --- | --- |
 | R3 | CI with the last changes. Ubuntu and Gentoo have to pass. OCaml 5 and Windows fail, as expected | the push of the last commit |
-| R5 | Release 3.2.2: dated 2026/12/31, with the tag `release-3-2-2`, in the local repository | the push, before 3.3.0 |
+| R5 | Release 3.2.2: dated 2026/12/31. The branch is in the fork and its CI passed. The tag `release-3-2-2` is in the local repository | the push of the tag, before 3.3.0 |
 | R6 | Release 3.3.0: dated 2026/12/31, with the tag `release-3-3-0`, in the local repository. `pre-3.3.0-protocol-cleanup` goes with it | R3, and the push |
 
 ### To decide
