@@ -8,12 +8,32 @@ and nothing in this plan delays it.
 It is 3.3.0 and not 3.2.3 because two changes need attention when updating: the format of
 the passwords in `users.ini`, and the requests of scripts to the web interface.
 
+State
+-----
+
+On 2026-12-31. All that is done is in the local branch `release-3.3.0`.
+
+| Phase | Content | State |
+| --- | --- | --- |
+| 1 | Tests that run by themselves | done, 3 of 3 |
+| 2 | Security | done, 5 of 5 |
+| 3 | Networks and downloads | done, 10 of 10 |
+| 4 | Other programs, code not reviewed, protocols | 4 of 6: 4.2 and 4.6 are missing |
+| 5 | Windows | not started, 0 of 3 |
+
+The clean-up of protocols (4.5) had its own nine steps, all done: analysis, measures before and tag,
+documentation of the modules that are kept, FastTrack, OpenNap, OpenFT, code without use, final checks,
+documents.
+
+What is missing before the release, what is left for later and what has to be decided are in
+"Pending", after the phases.
+
 Rules
 -----
 
 - One branch for each item, merged into `release-3.3.0`.
-- No change in the formats of the networks. The GUI protocol stays at 43: 42 and 43 are used
-  by published versions of Sancho, and no item here needs a new message.
+- No change in the formats of the networks. The GUI protocol is at 44, that manages users and groups, and is
+  closed: a change needs another version. 42 and 43 are used by published versions of Sancho.
 - OCaml 4.03 to 4.14 (CI builds with the last 4.14), C up to C23, no new dependencies.
 - Each item has its tests, a line in `CHANGES.md`, and leaves `TODO.md`.
 
@@ -109,11 +129,27 @@ Phase 4: other programs and code not reviewed
 | 4.3 (done) | Direct Connect, Gnutella, Gnutella2, FastTrack | see which ones still have users and servers. Test those, and propose what to do with the others | M |
 | 4.4 (done) | Review of the rest | the readers of files of others first: `commonMultimedia`, `commonPictures`, `donkeyImport`; then `giftParser`, `guiEncoding`, `gettext`, `*Pandora`, `*Supernode`, `commonBitzi` | L |
 | 4.5 (done) | Clean-up of protocols | what 4.3 proposed, with the decisions of the next section | L |
+| 4.6 (proposed) | Problems found and not fixed | the list below | M |
 
-4.2 is not started.
+4.2 has two parts:
 
-Known and not fixed: the core sends its tigertrees without the DIME format, gtk-gnutella
-ignores them (it downloads the file without them).
+- Without ports open: eDonkey with low ID, BitTorrent with outgoing connections, Kademlia behind the router. It
+  can start at any time. It also tells how Kademlia works with real peers, and the proposal of
+  Overnet waits for it.
+- With ports open in the router: eDonkey with high ID, incoming connections, Kademlia without firewall.
+
+4.6, all of them from before 3.3.0. None stops the release by itself:
+
+| Problem | Effect |
+| --- | --- |
+| With Direct Connect built, `dcComplexOptions.ml` replaces the function that `CommonSwarming` runs after loading `files.ini` | the check of the swarmers is never done. The first one to look at: it is about the data of the downloads |
+| The servers of a network that is not built are lost from `servers.ini` | they don't come back with that network. Downloads and friends do |
+| An address with a protocol that FileTP doesn't know, like `https` | an error, and a download of 0 bytes without sources |
+| The links to Bitzi in the web interface | they go to a site that doesn't work |
+| The core sends its tigertrees without the DIME format | gtk-gnutella ignores them, and downloads the file without them |
+| `make mlnet.static` on Linux with glibc | it doesn't link: `charsetstubs.c` defines `setlocale` again, and with libmagic `-llzma` is missing |
+| `mldonkeytop` with UPnP | it doesn't link |
+| The end-to-end test `magnet` | it can fail when the computer is very busy |
 
 Protocols
 ---------
@@ -211,34 +247,6 @@ the final state: it builds and the unit tests pass. Only OpenFT gives conflicts,
 brought back first. The commits, the commands and the
 comparison of before and after are in [Protocol-cleanup-3.3.0.md](Protocol-cleanup-3.3.0.md).
 
-Found on the way, and not fixed:
-
-- With Direct Connect built, `dcComplexOptions.ml` replaces the function that `CommonSwarming` runs
-  after loading `files.ini`, and the check of the swarmers is never done.
-- The links to Bitzi in the web interface go to a site that doesn't work.
-- The servers of a network that is not built are lost from `servers.ini`, with a message in the log.
-- `mldonkeytop` doesn't link with UPnP.
-- `make mlnet.static` doesn't link on Linux with glibc: `charsetstubs.c` defines `setlocale` again, and
-  with libmagic `-llzma` is missing. It was the same before the clean-up.
-- An address with a protocol that FileTP doesn't know leaves a download without sources.
-- The end-to-end test `magnet` can fail when the computer is very busy.
-
-Later
------
-
-Without a version, in no order except Soulseek before the eDonkey server:
-
-- Soulseek: port it or write it again.
-- Direct Connect: TLS for NMDC.
-- Direct Connect: see if ADC and ADCS are worth it.
-- HTTPS in the downloads of FileTP and in `web_infos`. The same TLS library would be for both.
-- Gnutella: use it for a version, then decide if it is on by default.
-- Gnutella2: check a complete download with Shareaza, then the same.
-- Overnet: the proposal above.
-- eDonkey server: see if it is worth recovering.
-
-With a version: FastTrack is removed in the next one.
-
 Phase 5: Windows
 ----------------
 
@@ -250,18 +258,65 @@ The branch `fix-windows-native` builds with current tools, but its CI job is not
 | 5.2 | Stubs | the same review as for Unix in `src/config/mingw` | M |
 | 5.3 | Tests | `tools/tests.ml` and a download between two cores on Windows | M |
 
-It depends on nothing in phases 2 to 4. If it takes too long, it can go to 3.3.1.
+It depends on nothing in phases 2 to 4. If it is the last thing missing, it goes to 3.3.1.
+
+Pending
+-------
+
+### Before the release
+
+| # | Item | Waits for |
+| --- | --- | --- |
+| R1 | 4.2 without ports open | nothing |
+| R2 | 4.2 with ports open | the ports of the router |
+| R3 | 4.6: which ones go in 3.3.0 | a decision, see below |
+| R4 | CI with the last changes | the branch in GitHub |
+| R5 | Phase 5, or move it to 3.3.1 | R1 to R4 |
+| R6 | Release 3.2.2, as it is now | a date |
+| R7 | Release 3.3.0: date in `CHANGES.md`, tag of the version, and `pre-3.3.0-protocol-cleanup` with it | the rest |
+
+### To decide
+
+- Overnet: the proposal is to remove only its exclusive part, in a later version, after 4.2.
+- 4.6: the proposal is to look at the first three in 3.3.0, and leave the others for later.
+
+### Not checked
+
+- A complete download in Gnutella2, and any transfer in FastTrack.
+- Downloads of FileTP by FTP and SSH.
+- The GTK interfaces: they need lablgtk2, that the last Ubuntu doesn't have.
+- macOS, and Windows until phase 5.
+
+### Next version
+
+- Remove FastTrack.
+
+### Later, without a version
+
+In no order, except Soulseek before the eDonkey server:
+
+- Soulseek: port it or write it again.
+- eDonkey server: see if it is worth recovering.
+- Overnet, if its proposal is accepted.
+- Direct Connect: TLS for NMDC, and see if ADC and ADCS are worth it.
+- Gnutella: use it for a version, then decide if it is on by default.
+- Gnutella2: check a complete download with Shareaza, then the same.
+- HTTPS: in the downloads of FileTP and in `web_infos`, and in the web interface. The same TLS library would be
+  for all of them.
+- GTK interfaces: remove the names and icons of OpenNap, when they can be built.
+- OCaml 5.
+- What `TODO.md` says: actions of the web interface with POST, the counters of the BitTorrent tracker, and the
+  keys of SecureUserIdent when the core stops.
 
 Order
 -----
 
-1. Release 3.2.2.
-2. Phase 1.
-3. The small items: 2.1, 2.2, 3.3 to 3.7, 3.9. They are independent.
-4. 2.4 and 2.5, one after the other: both change the login of the web interface.
-5. 2.3, 3.1, 3.2, 3.8.
-6. Phase 4, with the rest already in. What it finds goes before the release.
-7. Phase 5, at any time after phase 1.
+Phases 1 to 3 and most of 4 are done. What is left:
+
+1. 4.2 without ports open, and then with them.
+2. 4.6, what is decided for 3.3.0.
+3. Phase 5. It can go in parallel with the others.
+4. The releases: 3.2.2 first.
 
 Decisions
 ---------
@@ -273,15 +328,15 @@ Taken on 2026-12-30:
 2. CSRF: the token is checked by default.
 3. Windows goes to 3.3.1 if it is the last thing missing.
 
-Taken on 2026-12-31: the table of "Protocols".
+Taken on 2026-12-31:
 
-To take: the proposal of Overnet.
+1. The table of "Protocols": FastTrack off by default, OpenNap and OpenFT removed, the others are kept.
+2. 3.2.2 stays as it is: the fixes found while working in 3.3.0 are not taken to it.
 
 Not in this plan
 ----------------
 
-- To make `soulseek` and `src/networks/server` build.
-- OCaml 5, HTTPS in the web interface.
+What is in "Later, without a version".
 
-Added later: version 44 of the GUI protocol, to manage users and groups. Its messages are
-described in `src/daemon/common/guiProto.ml`.
+Added after the first version of the plan: version 44 of the GUI protocol, to manage users and groups. Its
+messages are described in `src/daemon/common/guiProto.ml`.
