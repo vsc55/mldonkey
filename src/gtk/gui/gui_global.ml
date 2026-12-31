@@ -71,7 +71,6 @@ let network_name num = try
     match (Hashtbl.find networks num).net_name with
     | "Direct Connect" -> "DC"
     | "Donkey" -> "eDK"
-    | "OpenFT" -> "oFT"
     | "OpenNapster" -> "NAP"
     | "LimeWire" -> "GTL"
     | "Gnutella" -> "GTL"

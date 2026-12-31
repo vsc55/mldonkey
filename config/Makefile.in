@@ -84,7 +84,6 @@ SRC_BITTORRENT=src/networks/bittorrent
 SRC_OPENNAP=src/networks/opennap
 SRC_GNUTELLA=src/networks/gnutella
 SRC_GNUTELLA2=src/networks/gnutella2
-SRC_OPENFT=src/networks/openFT
 SRC_FASTTRACK=src/networks/fasttrack
 SRC_SOULSEEK=src/networks/soulseek
 SRC_DIRECTCONNECT=src/networks/direct_connect
@@ -460,17 +459,6 @@ BITTORRENT_SRCS= \
   $(SRC_BITTORRENT)/bTInteractive.ml \
   $(SRC_BITTORRENT)/bTMain.ml
   
-OPENFT_SRCS= \
-  $(SRC_OPENFT)/openFTTypes.ml \
-  $(SRC_OPENFT)/openFTOptions.ml \
-  $(SRC_OPENFT)/openFTGlobals.ml \
-  $(SRC_OPENFT)/openFTComplexOptions.ml \
-  $(SRC_OPENFT)/openFTProtocol.ml \
-  $(SRC_OPENFT)/openFTClients.ml \
-  $(SRC_OPENFT)/openFTServers.ml \
-  $(SRC_OPENFT)/openFTInteractive.ml \
-  $(SRC_OPENFT)/openFTMain.ml
-
 FILETP_SRCS= \
   $(SRC_FILETP)/fileTPTypes.ml \
   $(SRC_FILETP)/fileTPOptions.ml \
@@ -545,12 +533,6 @@ BT_DHT_NODE_SRCS = \
 GET_RANGE_SRCS = \
   $(EXTLIB_SRCS) $(CDK_SRCS) $(LIB_SRCS) $(NET_SRCS) $(MP3TAG_SRCS) \
   tools/get_range.ml
-
-ifeq ("$(OPENFT)" , "yes")
-SUBDIRS += $(SRC_OPENFT)
-
-CORE_SRCS += $(OPENFT_SRCS)
-endif
 
 ifeq ("$(GD)", "yes")
   GD_LIBS_flags=-cclib "-lgd $(GD_LIBS)" -ccopt "$(GD_LDFLAGS)"

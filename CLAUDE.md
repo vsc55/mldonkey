@@ -108,7 +108,6 @@ Each plugin uses the same module names with its own prefix (`donkey`, `bT`, `dc`
 Not built, and with no configure switch:
 
 - `soulseek`, `opennap` and `server` (a server of eDonkey): they are kept on purpose, see `docs/developers/Unbuilt-modules.md`. Don't remove them as dead code.
-- `openFT`
 
 ### Downloads
 

@@ -830,8 +830,6 @@
 
 "Set to true if you also want mldonkey to download HTTP files (experimental)" = "true, wenn MLDonkey auch HTTP-Files herunterladen soll (experimentell)"
 
-"Set to true if you also want mldonkey to run as a OpenFT sub node (experimental)" = "true, wenn MLDonkey als OpenFT-Subnode fungieren soll (experimentel)"
-
 "Set to true if you also want mldonkey to run as a direct-connect node (experimental)" = "true, wenn MLDonkey als Direct-Connect-Node fungieren soll (experimentell)"
 
 "Set to true if you also want mldonkey to run as a Fasttrack sub node (experimental)" = "true, wenn MLDonkey als Fasttrack-Subnode fungieren soll (experimentell)"

@@ -692,8 +692,6 @@
 
 "Set to true if you also want mldonkey to download HTTP files (experimental)" = "Установите true если хотите чтобы mldonkey скачивал HTTP файлы (экспериментальная)"
 
-"Set to true if you also want mldonkey to run as a OpenFT sub node (experimental)" = "Установите true если хотите чтобы mldonkey работал как подузел OpenFT (экспериментальная)"
-
 "Set to true if you also want mldonkey to run as a direct-connect node (experimental)" = "Установите true если хотите чтобы mldonkey работал как клиент сети direct-connect (экспериментальная)"
 
 "Set to true if you also want mldonkey to run as a Fasttrack sub node (experimental)" = "Установите true если хотите чтобы mldonkey работал как подузел Fasttrack (экспериментальная)"
