@@ -307,6 +307,7 @@ let _ =
 
   network.op_network_load_complex_options <- (fun _ -> load () );
   network.op_network_save_complex_options <- (fun _ -> save () );
+  CommonComplexOptions.save_when_changed dc_shared_files_ini (fun _ -> save ());
   server_ops.op_server_sort <- (fun s ->
       connection_last_conn s.server_connection_control);
   network.op_network_server_of_option <- value_to_server;

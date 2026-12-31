@@ -70,6 +70,8 @@ and options_file =
     mutable file_sections : options_section list;
     mutable file_rc : option_module;
     mutable file_pruned : bool;
+    (* an option was set since the last time that the file was saved *)
+    mutable file_changed : bool;
     
     mutable file_before_save_hook : (unit -> unit);
     mutable file_after_save_hook : (unit -> unit);
@@ -100,6 +102,7 @@ let create_options_file name =
       file_sections = [];
       file_rc = []; 
       file_pruned = false;
+      file_changed = false;
       
       file_before_save_hook = (fun _ -> ());
       file_after_save_hook = (fun _ -> ());
@@ -465,7 +468,15 @@ let append opfile filename =
     Not_found -> lprintf "No %s found\n" filename
       
 let ( !! ) o = o.option_value
-let ( =:= ) o v = o.option_value <- v; exec_chooks o; exec_hooks o
+
+let set_changed opfile = opfile.file_changed <- true
+let is_changed opfile = opfile.file_changed
+
+let set_value o v =
+  if v != o.option_value then set_changed o.option_section.section_file;
+  o.option_value <- v
+
+let ( =:= ) o v = set_value o v; exec_chooks o; exec_hooks o
     
 let value_to_stringoption v =
   match v with
@@ -942,6 +953,8 @@ let save opfile =
     );
     end; (* remove temp_file *)
     opfile.file_after_save_hook ();
+    (* the hooks set options too *)
+    if not !save_failed then opfile.file_changed <- false
   with e -> 
     opfile.file_after_save_hook ();
     raise e
@@ -1080,8 +1093,8 @@ let get_option opfile name =
 let set_simple_option opfile name v =
   let o = get_option opfile name in
   begin match o.option_class.string_wrappers with
-    None -> o.option_value <- o.option_class.from_value (string_to_value v)
-  | Some (_, from_string) -> o.option_value <- from_string v
+    None -> set_value o (o.option_class.from_value (string_to_value v))
+  | Some (_, from_string) -> set_value o (from_string v)
   end;
   exec_chooks o;
   exec_hooks o

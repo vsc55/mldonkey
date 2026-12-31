@@ -1208,6 +1208,12 @@ let save_downloads () =
       ignore (save_files_ini ())
     end
 
+(* the time for the next save of something that took this time: with a lot of
+   downloads it is some time, and this makes it 1% of the time at most *)
+let next_save start delay =
+  let now = Unix.gettimeofday () in
+  now +. max delay (100. *. (now -. start))
+
 let saved_progress = ref 0L
 let next_save_of_progress = ref 0.
 
@@ -1238,11 +1244,36 @@ let save_progress () =
         next_is_ready := true;
         saved_progress := progress
       end;
-      (* with thousands of downloads this takes some time: 1% of it at most *)
-      let now = Unix.gettimeofday () in
-      next_save_of_progress := now +. 100. *. (now -. start)
+      next_save_of_progress := next_save start 0.
     end
   end
+
+(* The files of options that are saved soon after they change, as the list of
+   downloads: with a crash or a power cut, what was not saved is lost. The ones
+   that change all the time (statistics, nodes of DHT) are not here, they are
+   saved every save_options_delay. *)
+let files_to_save = ref []
+
+let save_when_changed opfile save =
+  files_to_save := (opfile, save, ref 0.) :: !files_to_save
+
+let _ =
+  List.iter (fun opfile -> save_when_changed opfile Options.save_with_help)
+    [servers_ini; friends_ini; searches_ini]
+
+let save_changes () =
+  if !allow_saving_ini_files then
+    List.iter (fun (opfile, save, next) ->
+        let start = Unix.gettimeofday () in
+        if Options.is_changed opfile && start >= !next then begin
+          if !verbose then lprintf_nl "%s has changed" (options_file_name opfile);
+          (try save opfile with e ->
+            lprintf_nl "Exception %s while saving %s"
+              (Printexc2.to_string e) (options_file_name opfile));
+          (* a file that changes often is not written all the time *)
+          next := next_save start 60.
+        end
+    ) !files_to_save
 
 let save () =
   if !allow_saving_ini_files then begin
@@ -1275,6 +1306,17 @@ let save_sources () =
   networks_iter (fun n -> network_save_sources n);
   lprintf_nl (_b "Sources correctly saved")
   end
+
+let next_save_of_sources = ref 0.
+
+(* the sources change all the time, but only matter if there are downloads *)
+let save_sources_of_downloads () =
+  let start = Unix.gettimeofday () in
+  if !allow_saving_ini_files && start >= !next_save_of_sources
+    && (match !!files with [] -> false | _ -> true) then begin
+      networks_iter (fun n -> network_save_sources n);
+      next_save_of_sources := next_save start 0.
+    end
 
 let backup_zip archive files =
   try 

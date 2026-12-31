@@ -55,3 +55,8 @@ val shared_directories_including_user_commit : unit -> CommonTypes.shared_direct
 val sharing_only_directory : CommonTypes.sharing_strategy
 
 val swarmers_section : Options.options_section
+
+(* save this file with this function some seconds after it changes *)
+val save_when_changed : Options.options_file -> (Options.options_file -> unit) -> unit
+val save_changes : unit -> unit
+val save_sources_of_downloads : unit -> unit

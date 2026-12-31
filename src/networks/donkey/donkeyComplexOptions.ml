@@ -617,6 +617,8 @@ let _ =
   
   network.op_network_load_complex_options <- load;
   network.op_network_save_complex_options <- save;
+  CommonComplexOptions.save_when_changed shared_files_ini (fun opfile ->
+      if !config_files_loaded then Options.save_with_help opfile);
   network.op_network_save_sources <- save_sources;
   
   let cleaner = DonkeySources.attach_sources_to_file file_sources_section in

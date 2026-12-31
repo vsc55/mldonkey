@@ -35,6 +35,7 @@ make e2e                               # the same as the first, without sudo
 | `transfers` | downloads from one core to another: eDonkey, BitTorrent (also with a magnet link) and HTTP, comparing the files |
 | `recheck` | `verify_chunks` with the data of some blocks in the disk: which blocks and how many bytes the core has after it |
 | `crash` | a core killed in the middle of an eDonkey download: what it has of it when it starts again, with and without its `files.ini`, and the users made just before |
+| `killed` | the options, servers, shared directories and hashes that a core has after it is killed some seconds after they change; a finished download that was not in the incoming directory yet; and that a core where nothing changes does not write its files |
 | `shared_changes` | eDonkey shares only what is in the shared files now: files that change, also while the core is stopped, copies, and removed ones. The others are not hashed again, and keep their dates |
 | `file_format` | the format of the shared files, that libmagic finds, also after a restart. Without libmagic it checks nothing |
 | `https` | https addresses get no connection and a clear error, also after a redirection; a proxy gets them. The warning when all the trackers of a torrent or magnet link are https |
