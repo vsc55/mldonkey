@@ -58,6 +58,7 @@ Core
 * save the list of downloads some seconds after it changes: a download that is added, finished or cancelled, or that has another name, owner, group or priority. Until now it was saved every 15 minutes (`save_options_delay`), and after a crash or a power cut the new downloads came back without name and owner
 * `verify_chunks`, and the recovery of the files of the temp directory that are not in the list of downloads, count the bytes well: the progress stayed at 100%, or more, with most of the file missing
 * Kademlia: use the sources of the files of more than 4 GB. The answers have the size in an integer of 64 bits, that the core didn't know, and the complete answer was ignored. The same with the values that are a list of bytes
+* `http` with an address of a protocol that the core doesn't know, like `https`, only says it. Before, it also left a download of 0 bytes without sources
 * a result that no network can download says "could not start download" instead of "download started"
 
 Build
