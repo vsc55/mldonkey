@@ -774,9 +774,23 @@ let warn_trackers file =
       CommonEvent.add_event (File_warning_event (as_file file, text));
       "WARNING: " ^ text
 
+(* The core still knows the torrents that it finished and shares: there is
+   nothing to start, and the user would wait for a download *)
+let finished_torrent file_id =
+  match (try Some (Hashtbl.find files_by_uid file_id) with Not_found -> None) with
+  | Some file when file_state file = FileShared ->
+      let text = Printf.sprintf
+        "Torrent %s is already downloaded, and this core shares it" file.file_name in
+      lprintf_nl "%s" text;
+      Some text
+  | _ -> None
+
 let load_torrent_string s user group =
   if !verbose then lprintf_nl "load_torrent_string";
   let file_id, torrent = BTTorrent.decode_torrent s in
+  (match finished_torrent file_id with
+   | Some text -> raise (Torrent_refused text)
+   | None -> ());
 
   (* Save the torrent, because we later want to put
      it in the seeded directory. *)
@@ -964,7 +978,13 @@ let load_torrent_from_web r user group ft =
     | _ -> () in
   H.wget ~ferr r (fun filename ->
       if ft_state ft = FileDownloading then begin
-          ignore (load_torrent_file filename user group);
+          (* it would stay there, and get the torrent again *)
+          let refused text =
+            CommonEvent.add_event (File_warning_event (as_ft ft, text)) in
+          (try ignore (load_torrent_file filename user group) with
+           | Torrent_refused text -> refused text
+           | Torrent_already_exists _ ->
+               refused "A torrent with this name is already in the download queue");
           cancel ()
         end)
 
@@ -993,6 +1013,9 @@ let op_network_parse_url url user group =
               | btih::_ ->
                 if !verbose then
                   lprintf_nl "Got btih %S" (Sha1.to_string btih);
+                match finished_torrent btih with
+                | Some text -> raise (Torrent_refused text)
+                | None ->
                 let hashstr = (Sha1.to_string btih) in 
                 let torrent = {
                   torrent_name = hashstr; (*magnet#name*)
@@ -1077,8 +1100,10 @@ let op_network_parse_url url user group =
           try
             load_torrent_file url user group, true
           with
-            Torrent_already_exists _ -> "A torrent with this name is already in the download queue", false
-        with e ->
+          | Torrent_already_exists _ -> "A torrent with this name is already in the download queue", false
+        with
+        | Torrent_refused _ as e -> raise e
+        | e ->
           lprintf_nl "Exception %s while 2nd loading" (Printexc2.to_string e);
           let s = Printf.sprintf "Can not load load torrent file: %s"
             (Printexc2.to_string e) in
@@ -1370,9 +1395,11 @@ let commands =
       if CommonUserDb.user2_is_admin o.conn_user.ui_user
         && Sys.file_exists url then
         begin
-          let warning = load_torrent_file url o.conn_user.ui_user o.conn_user.ui_user.user_default_group in
-          Printf.bprintf buf "loaded file %s\n" url;
-          if warning <> "" then Printf.bprintf buf "%s\n" warning
+          (match load_torrent_file url o.conn_user.ui_user o.conn_user.ui_user.user_default_group with
+           | exception Torrent_refused text -> Printf.bprintf buf "%s\n" text
+           | warning ->
+               Printf.bprintf buf "loaded file %s\n" url;
+               if warning <> "" then Printf.bprintf buf "%s\n" warning)
         end
       else
         begin

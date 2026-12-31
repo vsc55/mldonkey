@@ -42,6 +42,7 @@ make e2e                               # the same as the first, without sudo
 | `overnet` | the ports of Overnet and Kademlia, when they are turned on and off while the core runs. Their options in the GUIs, the web interface, the console and the command line |
 | `used_ports` | ports that are in use, by another program or by another option of the core: an option doesn't get one, a network with one is not turned on, and the core doesn't start. The error in the GUIs, the web interface, the console and the log |
 | `network_state` | a network that is turned on or off, by its option, a command or a GUI: all the GUIs get its new state |
+| `finished_torrent` | a torrent that is already finished and shared is sent again, by a GUI, the console, a magnet link or a web site: nothing starts, and the user knows why |
 | `dc_shares` | Direct Connect shares only what is in the shared directories now: files that change, also while the core is stopped, removed ones, a directory that is not shared anymore, and new files while it hashes others. The list of files for the other clients |
 
 These ones use other programs, so they only run if they are named:
