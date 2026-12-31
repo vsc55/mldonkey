@@ -75,7 +75,7 @@ How to bring it back
 --------------------
 
 The branch `pre-3.3.0-protocol-cleanup` (commit `7a51f65c1efa0cad1e57f814289a6f122e650cd1`) has the sources
-before the clean-up. It is local, and nothing is committed to it.
+before the clean-up. Nothing is committed to it.
 
 To see a file as it was, without changing anything:
 

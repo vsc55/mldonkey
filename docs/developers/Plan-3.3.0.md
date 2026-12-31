@@ -11,7 +11,7 @@ the passwords in `users.ini`, and the requests of scripts to the web interface.
 State
 -----
 
-On 2026-12-31. All that is done is in the branch `release-3.3.0`.
+On 2026-12-31. 3.3.0 is released: `master` has it, with the tag `release-3-3-0`.
 
 | Phase | Content | State |
 | --- | --- | --- |
@@ -25,8 +25,7 @@ The clean-up of protocols (4.5) had its own nine steps, all done: analysis, meas
 documentation of the modules that are kept, FastTrack, OpenNap, OpenFT, code without use, final checks,
 documents.
 
-What is missing before the release, what is left for later and what has to be decided are in
-"Pending", after the phases.
+What was not checked and what is left for later are in "Pending", after the phases.
 
 Rules
 -----
@@ -297,7 +296,7 @@ stay: `donkeyPandora` is in `mldonkeytop`, a console for developers, to read cap
 the network (`tools/pandora`). The others belong to Gnutella, Gnutella2 and FastTrack, outside of this
 clean-up.
 
-What was there before is in a branch. It is local, it has not been published, and nothing is committed to it:
+What was there before is in a branch, and nothing is committed to it:
 
 | Branch | Commit | Date | Purpose |
 | --- | --- | --- | --- |
@@ -323,13 +322,16 @@ branch `fix-windows-native` builds with current tools, but its CI job is not fin
 Pending
 -------
 
-### Before the release
+### Release
 
-| # | Item | Waits for |
+Done on 2026-12-31. Both are in `master`, first 3.2.2 and then 3.3.0.
+
+| Release | Tag | CI |
 | --- | --- | --- |
-| R3 | CI with the last changes. Ubuntu and Gentoo have to pass. OCaml 5 and Windows fail, as expected | the push of the last commit |
-| R5 | Release 3.2.2: dated 2026/12/31. The branch is in the fork and its CI passed | its publication, before 3.3.0 |
-| R6 | Release 3.3.0: dated 2026/12/31, in the local repository | R3, and the push |
+| 3.2.2 | `release-3-2-2` | Ubuntu and Gentoo passed |
+| 3.3.0 | `release-3-3-0` | Ubuntu and Gentoo passed with a8577be5; after it only documents changed |
+
+OCaml 5 and Windows fail in CI, as expected.
 
 ### To decide
 
@@ -514,7 +516,7 @@ some intervals. They have a mark in the code (`option_restart`), but only the we
 Order
 -----
 
-Phases 1 to 4 are done, and phase 5 is for a later version. What is left is to publish the releases: 3.2.2 first.
+Phases 1 to 4 are done, and phase 5 is for a later version. 3.2.2 and 3.3.0 are released.
 
 Decisions
 ---------
