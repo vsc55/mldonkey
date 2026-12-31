@@ -235,7 +235,6 @@ COMMON_SRCS = \
   $(COMMON)/commonUserDb.ml \
   $(COMMON)/commonMessages.ml \
   $(COMMON)/commonGlobals.ml \
-  $(COMMON)/commonBitzi.ml \
   $(COMMON)/guiDecoding.ml \
   $(COMMON)/guiEncoding.ml \
   $(COMMON)/giftLexer.mll \
