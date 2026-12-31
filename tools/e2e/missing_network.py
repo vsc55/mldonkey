@@ -1,0 +1,56 @@
+"""A directory of a core with a network that this one doesn't have: it starts, and keeps its data."""
+from core import *
+
+one_host()
+A, B, C = 'A' * 32, '1' * 32, '2' * 32
+
+def swarmer(name, *chunks):
+    return ('{ file_size = 4000000 file_name = "temp/%s" file_disk_allocation_bitmap = "0101" '
+            'file_chunk_sizes = [%s] }' % (name, ';'.join(chunks)))
+
+def download(network, name, swarmer, primary='true', **fields):
+    return ('{ file_network = %s file_size = 4000000 file_state = Downloading file_filename = "%s" '
+            'file_age = 798708754 file_primary = %s file_swarmer = "temp/%s" %s }'
+            % (network, name, primary, swarmer, ' '.join('%s = "%s"' % f for f in fields.items())))
+
+def friend(network, name):
+    return ('{ client_network = %s client_name = %s client_addr = ("198.51.100.1", 4662) '
+            'client_md4 = "%s" }' % (network, name, C))
+
+core = Core('old', enable_fasttrack='true', enable_openft='true', files={
+    'files.ini': {
+        'swarmers': '[%s; %s; %s]' % (swarmer(A, '1048576', '9728000'), swarmer('B' * 32, '1048576'),
+                                      swarmer(B, '9728000')),
+        'done_files': '[%s]' % download('OldNetwork', 'finished.bin', 'D' * 32),
+        'files': '[%s; %s; %s; %s]' % (
+            download('OldNetwork', 'merged-old.bin', A, file_chunks='0123', file_other='text'),
+            download('OldNetwork', 'old.bin', 'B' * 32, file_chunks='3210'),
+            download('Donkey', 'normal.bin', B, file_md4=B),
+            # shares the data of the first one
+            download('Donkey', 'merged.bin', A, 'false', file_md4=C))},
+    'friends.ini': {'friends': '[%s; %s]' % (friend('OldNetwork', 'oldfriend'), friend('Donkey', 'goodfriend'))}})
+
+def saved():
+    files, friends = ''.join(open(core.path('files.ini'))), ''.join(open(core.path('friends.ini')))
+    swarmers = files.split('done_files')[0]
+    for text in ('"finished.bin"', '"merged-old.bin"', '"old.bin"', '"normal.bin"', '"merged.bin"',
+                 '0123', '3210', 'file_other = text'):
+        check('%s is saved once' % text, len(re.findall(r'%s\b' % text if text[0] != '"'
+              else '_filename = ' + text, files)) == 1 or text in ('0123', '3210') and text in files, files)
+    for name in A, 'B' * 32, B:
+        check('swarmer %s... is saved once' % name[:4], swarmers.count('temp/' + name) == 1, swarmers)
+    check('swarmers with their bitmaps', swarmers.count('0101') >= 2, swarmers)
+    check('friends are saved', 'oldfriend' in friends and 'goodfriend' in friends, friends)
+
+for start in 'first', 'second':
+    core.start()
+    downloads = core.admin('vd')
+    check('%s start: the downloads of its networks' % start,
+          'normal.bin' in downloads and 'old.bin' not in downloads and 'merged' not in downloads, downloads)
+    check('%s start: the friends of its networks' % start, 'goodfriend' in core.admin('friends'), core.admin('friends'))
+    log = core.log()
+    check('%s start: says it' % start, log.count('no support for the network OldNetwork') == 4
+          and 'merged.bin is merged with a download that is not loaded' in log, log[-1500:])
+    core.stop()
+    saved()
+finish()
