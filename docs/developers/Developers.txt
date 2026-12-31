@@ -65,7 +65,6 @@ Peer-to-peer modules (not necessary):
 audio_galaxy/	Audio-Galaxy (not useful anymore)
 direct_connect/	Direct-Connect (must work on that)
 limewire/	LimeWire (Gnutella client)
-opennap/		Open-Napster
 
 donkey/		the client part of donkey
 server/		the server part of donkey

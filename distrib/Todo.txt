@@ -109,11 +109,6 @@ Soulseek:
  + Remove all downloads from a given user
  + Display the number of new message per room
 
-Opennap:
- * Network does currently not work due to missing bindings with common module
- * Register files on server
- * Implement Upload completely
-
 Direct-Connect:
  * Network does currently not work due to missing bindings with common module
  * Implement Upload completely

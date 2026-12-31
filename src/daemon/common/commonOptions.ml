@@ -736,10 +736,6 @@ let enable_donkey = define_option current_section ["enable_donkey"]
   "Set to true if you also want mldonkey to run as a donkey client"
     bool_option false
 
-let enable_opennap = define_option current_section ["enable_opennap"]
-  "Set to true if you also want mldonkey to run as a napster client (experimental)"
-    bool_option false
-
 let enable_soulseek = define_option current_section ["enable_soulseek"]
   "Set to true if you also want mldonkey to run as a soulseek client (experimental)"
     bool_option false
@@ -1802,7 +1798,6 @@ let _ =
   | "mldonkey" -> enable_donkey =:= true;
   | "mlslsk" -> enable_soulseek =:= true
   | "mlbt" -> enable_bittorrent =:= true
-  | "mlnap" -> enable_opennap =:= true
   | _ ->
 (* default *)
       enable_donkey =:= true;

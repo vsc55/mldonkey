@@ -2224,9 +2224,6 @@ action=\\\"javascript:pluginSubmit();\\\"\\>";
                         (if Autoconf.fasttrack = "yes" then [(strings_of_option enable_fasttrack)] else [])
                         @ [
                         ] @
-                        (if Autoconf.opennapster = "yes" then [(strings_of_option enable_opennap)] else [])
-                        @ [
-                        ] @
                         (if Autoconf.soulseek = "yes" then [(strings_of_option enable_soulseek)] else [])
                         @ [
                         ] @
