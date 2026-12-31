@@ -160,6 +160,11 @@ let get_tag (names_of_tag : (string * field) list) s pos =
         Uint16 v, pos2 + 2
     | 9 -> let v = get_uint8 s pos2 in
         Uint8 v, pos2 + 1
+    | 0x0b -> let v = get_int64 s pos2 in
+        Uint64 v, pos2 + 8
+    | 0x0a -> (* bytes, with their number before *)
+        let len = get_uint8 s pos2 in
+        String (String.sub s (pos2 + 1) len), pos2 + 1 + len
     | _ when t >= 0x11 && t <= 0x20 -> let v = String.sub s pos2 (t-0x10) in
         String v, pos2 + t - 0x10
     | _ -> 
