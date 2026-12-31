@@ -183,6 +183,7 @@ in this network (one doesn't answer, the other is blocked by the DNS). It starte
 | When a client closed our BitTorrent connection at once, it was forgotten until the next answer of the tracker. Transmission does it with the second connection from the same address, if the first one has not finished its handshake: with two downloads from it, one of them waited | d5473956 |
 | A shared file of eDonkey that changed was shared twice, with the old hash and with the new one, until the core was started again | fb0a3897 |
 | The torrents that were complete when the core started had no format (libmagic) in the interfaces | 51e5843f |
+| All the shared files of eDonkey were hashed again at each start, because their dates were saved without all the decimals. With libmagic, the core also changed the date of the files. The SHA-256 of a later version needs this too | a88c3e72 |
 
 Not done. None stops the release by itself:
 
