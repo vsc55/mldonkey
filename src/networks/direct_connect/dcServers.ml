@@ -498,6 +498,7 @@ let connect_server s =
             (*printf_char 's'; *)
             let ip = Ip.ip_of_addr s.server_addr in
             if not (Ip.valid ip) then failwith "Bad server address";
+            if !Ip.banned (ip, None) <> None then failwith "Blocked address";
             let sock = TcpBufferedSocket.connect token "directconnect to server" 
                        (Ip.to_inet_addr ip) s.server_port (server_handler s) in
               set_server_state s Connecting;

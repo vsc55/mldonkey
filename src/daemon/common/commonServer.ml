@@ -272,7 +272,10 @@ let server_find (num : int) =
 
 let server_blocked s =
   let info = server_info s in
-  !Ip.banned (Ip.ip_of_addr info.G.server_addr, info.G.server_country_code) <> None
+  (* this is also for the lists of servers. A name that was not resolved yet is
+     checked when it connects *)
+  try !Ip.banned (Ip.known_ip_of_addr info.G.server_addr, info.G.server_country_code) <> None
+  with Not_found -> false
 
 let server_connect s =
   if not (server_blocked s) then

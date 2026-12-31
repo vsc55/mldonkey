@@ -73,6 +73,9 @@ type addr =
   AddrIp of t | AddrName of string
   
 val ip_of_addr : addr -> t
+(** only if it is already known: it doesn't wait for the DNS, that stops the core.
+    Raise [Not_found] if not *)
+val known_ip_of_addr : addr -> t
 val async_ip_of_addr : addr -> (t -> unit) -> (unit -> unit) -> unit
 val string_of_addr : addr -> string
 val addr_of_ip : t -> addr

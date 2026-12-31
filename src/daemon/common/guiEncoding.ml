@@ -630,7 +630,7 @@ let buf_addr proto buf addr cc =
   );
   if proto > 33 then begin
     let is_blocked =
-      try !Ip.banned (Ip.ip_of_addr addr, cc) <> None
+      try !Ip.banned (Ip.known_ip_of_addr addr, cc) <> None
       with _ -> false
     in
     buf_bool buf is_blocked 
