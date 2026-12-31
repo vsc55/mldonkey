@@ -348,13 +348,38 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
 - Direct Connect: TLS for NMDC, and see if ADC and ADCS are worth it.
 - Gnutella: use it for a version, then decide if it is on by default.
 - Gnutella2: check a complete download with Shareaza, then the same.
-- HTTPS: in the downloads of FileTP and in `web_infos`, and in the web interface. The same TLS library would be
-  for all of them.
+- HTTPS: in the trackers of BitTorrent, in the downloads of FileTP and in `web_infos`, and in the web
+  interface. The same TLS library would be for all of them: see below.
 - SHA-256 of the shared files, computed once and saved: see below.
 - GTK interfaces: remove the names and icons of OpenNap, when they can be built.
 - OCaml 5.
 - What `TODO.md` says: actions of the web interface with POST, the counters of the BitTorrent tracker, and the
   keys of SecureUserIdent when the core stops.
+
+#### HTTPS
+
+What happens now, checked with a real core:
+
+- The trackers with `https` are disabled, and nothing tells the user. A torrent that only has trackers of these
+  depends on DHT, and a private torrent doesn't use DHT.
+- An `https` address with a port gets a request without encryption. Without a port, it fails and says nothing.
+
+Before TLS, two small changes are proposed: a warning when all the trackers of a torrent are `https`, and a clear
+error for the `https` addresses, with nothing sent to them. They are not written yet.
+
+With TLS, the proposed order is the trackers first, then the downloads and `web_infos`, and the web interface.
+
+Certificates that are not trusted, proposed because internal services use self-signed ones. Sancho plans the
+same rules:
+
+- They are rejected by default. An option accepts all of them, and it is off by default.
+- A list of allowed sites, by host and port. A site allowed when its certificate fails is saved with the SHA-256
+  of that certificate, and it asks again if the certificate changes. For a site written by hand, any certificate
+  is good.
+- The error says the reason: unknown authority or self-signed, expired, or for another name.
+- The core has no window to ask in: it needs a message for the GUIs, to show the certificate and to answer, and a
+  command that does the same. The message is a new version of the GUI protocol, to agree with Sancho and to
+  approve before it is written.
 
 #### SHA-256 of the shared files
 
