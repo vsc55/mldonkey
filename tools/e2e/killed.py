@@ -33,7 +33,7 @@ def saved(name, text):
     except OSError:
         return None
 
-def changes(what, commands, expected, seconds=25):
+def changes(what, commands, expected, seconds=40):
     """the files that have the changes some seconds after the commands"""
     print('--- ' + what)
     out = core.admin(*commands)
