@@ -33,7 +33,7 @@ let can_share ip other =
   Ip.other_host ip && not (special_ip ip) && (not (Ip.local_ip ip) || Ip.local_ip other)
 
 (* when the last message of each address in each torrent was taken *)
-let received = Hashtbl.create 100
+let received : (Sha1.t * Ip.t, int) Hashtbl.t = Hashtbl.create 100
 
 (** Can we take a message now? It is not for each connection, a client could
   connect again to send more *)

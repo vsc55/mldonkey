@@ -600,12 +600,12 @@ let test_exchange_of_peers () =
       "198.19.0.1"; "198.51.100.1"; "203.0.113.1"; "100.63.0.1"; "100.128.0.1"] in
     parse (List.map (fun s -> ip s, 2000) all));
   t "a message each 45 seconds from each address" "true false true true false true true" (fun () ->
-    let a = host 1 and b = host 2 in
+    let a = host 1 and b = host 2 and x = Sha1.null and y = Sha1.random () in
     (* one after the other, in this order *)
     let r = List.map (fun (torrent, ip, now) ->
       P.clean_received now;
       string_of_bool (P.can_receive torrent ip now))
-      ["x", a, 1000; "x", a, 1044; "x", b, 1044; "y", a, 1044; "x", b, 1088; "x", a, 1045; "x", a, 100] in
+      [x, a, 1000; x, a, 1044; x, b, 1044; y, a, 1044; x, b, 1088; x, a, 1045; x, a, 100] in
     Hashtbl.clear P.received;
     String.concat " " r);
   t "too many" "100" (fun () ->
