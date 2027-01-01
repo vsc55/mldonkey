@@ -778,6 +778,11 @@ let commands = [
 
   "dcmsglog", Arg_multiple (fun args o ->
     let buf = o.conn_buf in
+    match args with
+(* the private messages are the same for all the users of the core *)
+    | [_; _] when not (CommonUserDb.user2_is_admin o.conn_user.ui_user) ->
+        _s "You are not allowed to use this command"
+    | _ ->
     let counter = ref 0 in
     let messages,name,topic =
       (match args with

@@ -94,7 +94,7 @@ let admin_only_commands = [
   "debug_disk"; "debug_dir"; "debug_fileinfo"; "debug_pictures"; "dllinks";
   "import"; "import_temp"; "servers"; "ov_load"; "kad_load"; "compute_torrent";
 (* read secrets, or the files of other users *)
-  "voo"; "options"; "log"; "torrents"; "debug_socks";
+  "voo"; "options"; "log"; "torrents"; "debug_socks"; "message_log";
 (* logs *)
   "open_log"; "close_log"; "clear_log"; "stdout"; "debug_client";
   "clear_debug"; "clear_message_log";
@@ -717,7 +717,8 @@ let _ =
             log_chat_message "FROM ME" cnum ("TO: " ^ g.client_name) msg;
             Printf.sprintf "Sending msg to client #%d: %s" cnum msg;
         | _ ->
-            if use_html_mods o then begin
+            (* this page has the names of the clients of message_log *)
+            if use_html_mods o && user2_is_admin o.conn_user.ui_user then begin
 
                 Printf.bprintf buf "\\<script type=\\\"text/javascript\\\"\\>
 \\<!--

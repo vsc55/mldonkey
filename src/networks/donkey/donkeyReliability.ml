@@ -185,7 +185,7 @@ let corrupted_block_detected b =
             print_reliability ip;
             if max_neighbors = 0 then
               let message = Printf.sprintf "IP %s SHOULD BE BANNED (CORRUPTED DATA)\n" (Ip.to_string ip) in
-              CommonEvent.add_event (Console_message_event message)
+              CommonEvent.add_event (Root_console_message_event message)
           ) contributors
 
 let allowed_by_reliability b c =

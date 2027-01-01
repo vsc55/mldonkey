@@ -247,6 +247,11 @@ let send_event gui ev =
         gui_send gui (P.Console (Printf.sprintf "\nWARNING: download %s: %s\n"
           (file_num_and_name file user) text))
 
+  | User_message_event f ->
+      (match f gui.gui_conn.conn_user.ui_user with
+      | Some msg -> gui_send gui (P.Console msg)
+      | None -> ())
+
   | Root_console_message_event msg ->
       if user2_is_admin gui.gui_conn.conn_user.ui_user then gui_send gui (P.Console msg)
 
@@ -407,7 +412,7 @@ let gui_initialize gui =
   networks_iter_all (fun n ->
       gui_send gui (Network_info (network_info n)));
   gui_send gui (Console (Printf.sprintf "Welcome to MLDonkey %s\n" Autoconf.current_version));
-  (match DriverInteractive.real_startup_message () with
+  (match DriverInteractive.real_startup_message gui.gui_conn.conn_user.ui_user with
     Some s -> gui_send gui (Console s);
   | None -> ());
   
@@ -1501,7 +1506,7 @@ let rec update_events list =
               gui.gui_new_events <- event :: gui.gui_new_events
               
           | Console_message_event _ | Root_console_message_event _
-          | File_commit_error_event _ | File_warning_event _ ->
+          | User_message_event _ | File_commit_error_event _ | File_warning_event _ ->
               Fifo.put console_messages event;
               if Fifo.length console_messages > !!gui_log_size then
                   ignore (Fifo.take console_messages);

@@ -106,8 +106,11 @@ let send_dirfull_warning ?(log = true) dir full line1 =
     in
     if send_mail_again then begin
       if full then Hashtbl.replace last_sent_dir_warning dir current_time;
-      CommonEvent.add_event (Console_message_event
-        (Printf.sprintf "\nWARNING: %s %s, %s\n" dir status line1));
+      (* only the admins see the directory *)
+      CommonEvent.add_event (User_message_event (fun user ->
+        Some (if user2_is_admin user then
+          Printf.sprintf "\nWARNING: %s %s, %s\n" dir status line1
+        else Printf.sprintf "\nWARNING: the disk %s, %s\n" status line1)));
       match String2.tokens !!mail with
       | [] -> ()
       | mails ->
@@ -324,7 +327,7 @@ let file_try_commit file =
           Incoming_full ->
             let reason = "all incoming directories are full" in
             failed := Some reason;
-            (* all the users see it: without the name *)
+            (* all the users get it: without the name *)
             send_dirfull_warning ~log:(is_new reason) "" true
               (Printf.sprintf "all incoming dirs are full, can not commit download %d" (file_num file))
         | e ->

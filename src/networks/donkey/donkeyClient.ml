@@ -237,7 +237,7 @@ let log_client_info c sock =
   ) c.client_source.DonkeySources.source_files;      
   Buffer.add_char buf '\n';
   let m = Buffer.contents buf in
-  CommonEvent.add_event (Console_message_event m)
+  CommonEvent.add_event (Root_console_message_event m)
   
 let disconnect_client c reason =
   match c.client_source.DonkeySources.source_sock with

@@ -874,7 +874,9 @@ and event =
 | Server_new_user_event of server * user
 | Search_new_result_event of gui_result_handler * gui_events * int * result
 | Root_console_message_event of string
-| Console_message_event of string
+| Console_message_event of string (* all the users get it *)
+(* what each user gets, if anything *)
+| User_message_event of (userdb -> string option)
 | File_commit_error_event of file * string
 | File_warning_event of file * string
   
