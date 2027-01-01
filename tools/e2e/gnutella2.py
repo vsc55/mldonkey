@@ -255,6 +255,20 @@ if check('with a push for us, it connects', s, core.log()[-1500:]):
     check('our file can be downloaded', b' 20' in status and
           f.read(int(headers.get('content-length', 0))) == mine, (status, headers))
 
+# the same file, slower: one request that needs 40 seconds. What follows needs more
+core.admin('set max_hard_upload_rate 50')
+slow = []
+def slow_client():
+    s = socket.create_connection((IP, CORE_PORT), 5)
+    s.sendall(b'GET /uri-res/N2R?urn:sha1:%s HTTP/1.1\r\nUser-Agent: test\r\n\r\n' % base64.b32encode(sha1))
+    began = time.monotonic()
+    f = s.makefile('rb')
+    while f.readline() not in (b'\r\n', b''):
+        pass
+    data = f.read(len(mine))
+    slow.append((time.monotonic() - began, data))
+threading.Thread(target=slow_client, daemon=True).start()
+
 # the sources are saved
 download('kept')
 def details():
@@ -266,9 +280,12 @@ check('a file with two sources', until(lambda: '2 sources' in details(), 10), de
 check('a busy source is tried again when it says', until(lambda: len(calls) > 1, 100) and
       30 <= calls[1] - calls[0] <= 95, [t - calls[0] for t in calls])
 check('and its file is downloaded', until(lambda: arrived(busy), 20), core.admin('vd')[-500:])
+until(lambda: slow, 30)
+check('a slow upload is not cut', slow and slow[0][1] == mine and slow[0][0] > 35,
+      [(t, len(d)) for t, d in slow])
 totals = core.totals()
 check('the totals have what was sent and received', totals.get('G2') == totals.get(None) ==
-      (len(mine), sum(len(s.data) for s in sources + [busy])), totals)
+      (2 * len(mine), sum(len(s.data) for s in sources + [busy])), totals)
 check('without a push', not pushes(busy.guid, 'hub', 'other hub'))
 new = sources[0]
 check('the hub knows the words of a finished download', until(

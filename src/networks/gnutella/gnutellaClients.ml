@@ -983,6 +983,9 @@ let find_slot sock =
 (* requests of a connection that wait for the end of the first one *)
 let max_waiting_requests = 20
 
+(* A client that takes nothing in that time is gone, in seconds *)
+let upload_timeout = 120.
+
 let get_handler get_request cc gconn sock (first_line, headers) = 
   if !verbose_msg_clients then begin
       lprintf "[GUP] GET";
@@ -1073,6 +1076,9 @@ let get_handler get_request cc gconn sock (first_line, headers) =
                   if !verbose_msg_clients then
                     lprintf "[GUP] Writting %d\n" rlen;
                   TcpBufferedSocket.write sock upload_buffer 0 rlen;
+(* The timeout only looks at what we read, and the client sends nothing until it
+   has all this. Its last part can also be in the buffers of the system *)
+                  TcpBufferedSocket.set_rtimeout sock upload_timeout;
                   if is_file then
                     CommonStats.global_count_upload network
                       (Lazy.force country) (Int64.of_int rlen);
