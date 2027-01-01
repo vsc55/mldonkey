@@ -226,12 +226,13 @@ let _ =
   network.op_network_save_sources <- (fun _ -> ());
   network.op_network_update_options <- (fun _ -> ());
   set_after_load_hook gnutella_ini (fun _ ->
+(* The last new host is the first one that is tried (the lifo of
+  Queues.workflow), and the best ones are saved first *)
+      List.iter (fun (ip,port) -> 
+          ignore (H.new_host ip port Ultrapeer)) (List.rev !!ultrapeers);
       
       List.iter (fun (ip,port) -> 
-          ignore (H.new_host ip port Ultrapeer)) !!ultrapeers;
-      
-      List.iter (fun (ip,port) -> 
-          ignore (H.new_host ip port Peer)) !!peers;      
+          ignore (H.new_host ip port Peer)) (List.rev !!peers);
       
       ultrapeers =:= [];
       peers =:= [];
