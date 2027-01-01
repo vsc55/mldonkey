@@ -45,6 +45,7 @@ Interfaces
 * a full disk is also told in the GUIs when `smtp_server` is empty, `smtp_port` is 0 or `hdd_send_warning_interval` is 0, and in the log without a mail server: these options only turn off the mails now
 * the numbers with decimals that the GUIs get, like the rate of a download, are right when the first decimal is 0: 12.05 was sent as 12.5
 * the totals of what the core uploads and downloads have the data of all the networks: Direct Connect, FileTP, Gnutella and Gnutella2 were not counted, neither in the statistics of countries nor in the list of networks of the GUIs
+* Gnutella and Gnutella2: try first the other hubs that a full one names. Gnutella2 did not read them (`X-Try-Hubs`). Without them it could take many minutes to find a hub with a free place
 * Gnutella and Gnutella2: an upload is not cut after 30 seconds. A client that asked for a big part, and everybody with a low `max_hard_upload_rate` (10 kB/s by default), never got it complete
 * Gnutella and Gnutella2 don't keep an open connection to a source that has nothing more for us: the next download from that source waited 30 seconds, and then asked for a push that was not needed. It waited up to 10 minutes if the source had closed the connection
 * all the GUIs know at once when a network is turned on or off, by its option, a command or another GUI. Until now only the GUI that did it with its menu of networks knew it, and the others when the network had traffic

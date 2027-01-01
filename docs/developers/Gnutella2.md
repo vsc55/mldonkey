@@ -25,7 +25,7 @@ Entering the network
 1. The addresses of some hubs come from a web cache (GWC), asked once a day at most
    (`g2Redirector.ml`): `GET <cache>?get=1&hostfile=1&net=gnutella2&client=MLDK&version=<version>`. The answer has
    lines `H|<ip>:<port>|...` for hubs and `U|<url>|...` for other caches. The last hubs are saved in
-   `gnutella2.ini`, and the hubs give more (`KHL`, and `X-Try-Ultrapeers` in the handshake).
+   `gnutella2.ini`, and the hubs give more (`KHL`, and `X-Try-Hubs` in the handshake).
 2. TCP connection to the hub, and a handshake of three parts with headers as in HTTP:
 
    ```
@@ -38,7 +38,8 @@ Entering the network
 
    A 503 is a full hub (`Maximum connections reached`), a leaf (`Shielded leaf node`), or a hub where this public
    address is already (`Duplicate connection`): two clients behind one router need different hubs. Its
-   `X-Try-Hubs` are others to try. `Remote-IP` is how we know our public address.
+   `X-Try-Hubs` (`X-Try-Ultrapeers` in other clients) are others to try, and we try them in the
+   next minute, before the ones that we knew. `Remote-IP` is how we know our public address.
    With `Content-Encoding: deflate`, everything after the handshake is compressed.
 3. Then both sides only send G2 packets.
 
@@ -214,8 +215,6 @@ What is missing
 ---------------
 
 - IPv6.
-- To read `X-Try-Hubs`, the other hubs that a full one names: we only read the old name, `X-Try-Ultrapeers`, that
-  Shareaza doesn't send to us. So it can take some minutes to find a hub with a free place.
 - To ask the web caches sooner. The saved hubs are tried first, 15 each minute, so if none of them works any more it
   can take half an hour to connect.
 - The other sources that Shareaza gives with each part, `Alt-Location` and `X-Alt`: we only read the old name,
