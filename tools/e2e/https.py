@@ -106,6 +106,27 @@ check('a download that is redirected: paused, with the reason in the log',
       until(lambda: re.search(r'Pausing file .*a.iso \(' + REASON, core.log()), 10), core.log()[-600:])
 check('nothing went to the https address', not arrived, arrived)
 
+class Moved(http.server.BaseHTTPRequestHandler):
+    """/other goes to another host, and /same to this one"""
+    got = []
+    def do_GET(self):
+        host = self.headers['Host'].split(':')[0]
+        self.got.append((host, self.path, self.headers.get('Referer')))
+        to = {'/other/a': 'http://%s:8098/end' % OTHER_IP, '/same/a': '/end'}.get(self.path)
+        self.send_response(302 if to else 404)
+        if to:
+            self.send_header('Location', to)
+        self.end_headers()
+    do_HEAD = do_GET
+    def log_message(self, *args):
+        pass
+ip('addr', 'add', OTHER_IP + '/32', 'dev', 'lo')
+threading.Thread(target=http.server.ThreadingHTTPServer(('', 8098), Moved).serve_forever, daemon=True).start()
+for path, host, referer in (('/same/a', IP, 'http://%s:8098/same/a' % IP), ('/other/a', OTHER_IP, 'http://%s:8098/' % IP)):
+    Moved.got.clear()
+    core.admin('dllink http://%s:8098%s' % (IP, path))
+    check('a redirection of %s: the Referer' % path, until(lambda: (host, '/end', referer) in Moved.got, 10), Moved.got)
+
 asked.clear()
 core.admin('set http_proxy_server ' + IP, 'set http_proxy_port 8099', 'dllink %s/p.torrent' % HTTPS)
 check('a proxy still gets the https addresses', until(lambda: HTTPS + '/p.torrent' in asked, 10), asked)
