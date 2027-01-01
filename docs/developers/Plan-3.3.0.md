@@ -229,7 +229,7 @@ nothing, not that nobody uses it.
 | FileTP: HTTP, FTP, SSH | does not apply | maintained | on by default | HTTP, FTP (vsftpd) and SSH (OpenSSH) checked | keep | 3.3.0 | medium | used by itself and as mirrors of other downloads | `ssh` program for SSH |
 | FileTP: HTTPS | does not apply | **never existed**: the core has no TLS | does not apply | an `https://` address is refused with the reason | nothing to keep; roadmap | none | medium | most of the sites need it today | a TLS library |
 | Gnutella | active, smaller than before | downloads in both directions since 3.3.0 | off by default, `--enable-gnutella` | checked with gtk-gnutella | keep, off | 3.3.0 | low | works, but only from this version | shares its sources with Gnutella2 and FastTrack |
-| Gnutella2 | active (Shareaza) | connects and searches in the real network | off by default, `--enable-gnutella2` | no complete download checked | keep, off | 3.3.0 | low | evaluate it apart from Gnutella | sources of Gnutella (`.mlt`) |
+| Gnutella2 | active (Shareaza) | downloads from the real network since 3.3.0 | off by default, `--enable-gnutella2` | 4 files from Shareaza clients, the biggest of 348 MB, with the right hashes (2027-01-01) | keep, off | 3.3.0 | low | evaluate it apart from Gnutella | sources of Gnutella (`.mlt`) |
 | FastTrack | defunct, no node found | obsolete | **off by default since 3.3.0**, `--enable-fasttrack` | only its unit tests can be run | off now, remove later | removed in the next version | low | nothing to connect to | sources of Gnutella (`.mlt`) |
 | OpenNap | **not clear**: no public server found, but there are servers and clients with releases of this month | abandoned | not built, didn't build | none | **removed** | 3.3.0 | none | the code was of no use: to talk with those programs it had to be written again, see below | none |
 | OpenFT | not found; last release of its plugin in 2005 | abandoned | never could be built from a clean tree | none | **removed** | 3.3.0 | none | no network and no possible build | none |
@@ -344,7 +344,7 @@ only speaks the version 1, and finds only a part of the network (the text of the
 
 ### Not checked
 
-- A complete download in Gnutella2, and any transfer in FastTrack.
+- Any transfer in FastTrack: no node was found.
 - Uploads to clients of the real networks: nobody asked in the tests of 4.2. The tests with other programs do them.
 - The GTK interfaces: they need lablgtk2, that Ubuntu 26.04 doesn't have as a package. opam has it (2.18.14), not tried.
 - Real use in macOS: can't be tested, there is no Mac. It doesn't stop the release. CI builds the core there and
@@ -367,7 +367,15 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
 - BitTorrent: see if encrypted connections, the exchange of peers (PEX) and the version 2 of the torrents are worth
   it. The core has none of them.
 - Gnutella: use it for a version, then decide if it is on by default.
-- Gnutella2: check a complete download with Shareaza, then the same.
+- Gnutella2: the same. What it lacks, compared with Shareaza:
+  - the clients that can't receive connections, in both directions (*push*), a right address and size in our
+    answers to the searches, and the sources after a restart. Written and tested, in the branches
+    `gnutella2-own-hits`, `gnutella2-push` and `gnutella-saved-sources`, not merged yet.
+  - a client that is busy answers when to try again (`Retry-After`, usually 30 seconds), and the core waits 10
+    minutes or more.
+  - the tigertree of Shareaza has 256 parts at most: in the files of more than 256 MB they are bigger than our
+    blocks, so these files are only checked at the end.
+  - IPv6.
 - The trackers of a download in a new version of the GUI protocol: the address of each one, if it is used, and why
   not. Today only the command `vd` shows them. The format is not decided: to agree with Sancho and to approve
   before it is written.
