@@ -125,6 +125,17 @@ let check_host s =
 let clean_header s =
   String.map (fun c -> if c = '\r' || c = '\n' then ' ' else c) s
 
+let is_secret_header name =
+  List.mem (String.lowercase name)
+    ["authorization"; "proxy-authorization"; "cookie"; "set-cookie"]
+
+let request_for_log s =
+  let lines = List.map (fun line ->
+      let name, _ = String2.cut_at line ':' in
+      if is_secret_header name then name ^ ": (hidden)\r" else line)
+    (String2.split s '\n') in
+  String.escaped (String.concat "\n" lines)
+
 let make_full_request r =
   let url = r.req_url in
   ignore (check_host url.server);
@@ -185,7 +196,7 @@ let make_full_request r =
     Buffer.add_string res "\r\n";
   let s = Buffer.contents res in
   if !verbose then
-    lprintf_nl "make_full_request on URL: %s" (String.escaped s);
+    lprintf_nl "make_full_request on URL: %s" (request_for_log s);
   s
 
 let split_head s =
@@ -311,7 +322,7 @@ let rec get_page r content_handler f ferr =
 
         let nread = ref false in
         if !verbose then 
-          lprintf_nl "get_page: %s" (String.escaped request);
+          lprintf_nl "get_page: %s" (request_for_log request);
         TcpBufferedSocket.write_string sock request;
         TcpBufferedSocket.set_reader sock (http_reply_handler nread
             (default_headers_handler url level));
@@ -326,7 +337,7 @@ let rec get_page r content_handler f ferr =
   and default_headers_handler old_url level sock ans_code headers =
     let print_headers () =
       List.iter (fun (name, value) ->
-          lprintf_nl "[%s]=[%s]" name value;
+          lprintf_nl "[%s]=[%s]" name (if is_secret_header name then "(hidden)" else value);
         ) headers;
     in
     if !verbose then print_headers ();

@@ -62,8 +62,35 @@ let keep_console_output () =
     Some c when c = stderr || c = stdout -> true
   | _ -> false
 
+(* what there is between "://" and the last '@' before a '/' or a space, from
+   its first ':' *)
+let hide_passwords s =
+  let len = String.length s in
+  let res = Buffer.create len in
+  let rec user_info i colon at =
+    if i >= len || s.[i] = '/' || s.[i] <= ' ' then colon, at else
+    match s.[i] with
+    | ':' when colon < 0 -> user_info (i+1) i at
+    | '@' -> user_info (i+1) colon i
+    | _ -> user_info (i+1) colon at in
+  (* until [copied] it is in the result *)
+  let rec iter copied pos =
+    match (try String.index_from s pos ':' with _ -> len) with
+    | i when i >= len - 3 -> Buffer.add_string res (String.sub s copied (len - copied))
+    | i when s.[i+1] = '/' && s.[i+2] = '/' ->
+        let colon, at = user_info (i+3) (-1) (-1) in
+        if colon >= 0 && colon < at then begin
+          Buffer.add_string res (String.sub s copied (colon + 1 - copied));
+          Buffer.add_string res "***";
+          iter at at
+        end else iter copied (i+3)
+    | i -> iter copied (i+1) in
+  iter 0 0;
+  Buffer.contents res
+
 let () =
   set_lprintf_handler (fun time s ->
+      let s = hide_passwords s in
       (match !syslog_oc with
       | None -> ()
       | Some oc -> Syslog.syslog oc `LOG_INFO s);

@@ -135,6 +135,24 @@ let test_shell_urls () =
     assert (not (Options.(!!) CommonOptions.allow_shell_urls))
   end
 
+let test_log_passwords () =
+  let t s expected =
+    test ~s:("log passwords: " ^ s) (fun () ->
+      let r = Printf2.hide_passwords s in
+      if r <> expected then failwith (sprintf "got %S, expected %S" r expected)) in
+  let same s = t s s in
+  t "http://ana:secret@host/a" "http://ana:***@host/a";
+  t "ftp://ana:se:cr@et@host:21/a@b and ssh://x:y@z" "ftp://ana:***@host:21/a@b and ssh://x:***@z";
+  t "http://:p@h" "http://:***@h";
+  t "(http://a:@h)" "(http://a:***@h)";
+  List.iter same [""; ":"; "://"; "a://"; "x:/"; "http://host/"; "http://host:80/a:b@c"; "http://ana@host/";
+    "http://host:80 mail a@b"; "12:30:05 a@b"; "http://[::1]:80/"; "http://h:1/http"];
+  test ~s:"log passwords: request" (fun () ->
+    let r = Http_client.request_for_log
+      "GET /a HTTP/1.0\r\nHost: h:80\r\ncookie: k=v\r\nAuthorization: Basic eA==\r\n\r\n" in
+    let expected = "GET /a HTTP/1.0\\r\\nHost: h:80\\r\\ncookie: (hidden)\\r\\nAuthorization: (hidden)\\r\\n\\r\\n" in
+    if r <> expected then failwith r)
+
 let test_torrent_names () =
   let open Bencode in
   let torrent ?encoding ?(info = []) name =
@@ -1322,6 +1340,7 @@ let () =
   test_http_token ();
   test_shell_urls ();
   test_permissions ();
+  test_log_passwords ();
   test_torrent_names ();
   test_dht ();
   test_donkey ();
