@@ -946,14 +946,16 @@ let udp_send ip port msg =
       with e ->
           lprintf "Exception %s in udp_send\n" (Printexc2.to_string e)
           
-let udp_send_ack ip port counter =
+(* each part of a message is acknowledged *)
+let udp_send_ack ip port counter part =
   match !udp_sock with
     None -> ()
   | Some sock ->
       try
-        let s =   Printf.sprintf "GND\000%c%c\001\000" 
+        let s =   Printf.sprintf "GND\000%c%c%c\000" 
           (char_of_int (counter land 0xff))
           (char_of_int ((counter lsr 8) land 0xff))
+          (char_of_int part)
         in
         (* if !verbose then lprintf_nl "udp_send_ack: %s %d" (Ip.to_string ip) port; *)
         UdpSocket.write sock false (Bytes.unsafe_of_string s) ip port
@@ -1024,6 +1026,23 @@ exception AckPacket
 exception FragmentedPacket
 
 let udp_fragmented_packets = Fifo.create ()
+
+(* The complete messages of the last minute: who sent them, and their number.
+  They come again if our acknowledgement is lost, or from a client that does
+  not listen to it. *)
+let udp_last_messages = Fifo.create ()
+let max_udp_last_messages = 200
+
+let new_udp_message msg =
+  let old (_, time) = time + 60 < last_time () in
+  while not (Fifo.empty udp_last_messages) &&
+    (old (Fifo.head udp_last_messages) ||
+      Fifo.length udp_last_messages > max_udp_last_messages) do
+    ignore (Fifo.take udp_last_messages)
+  done;
+  let is_new = not (List.mem_assoc msg (Fifo.to_list udp_last_messages)) in
+  if is_new then Fifo.put udp_last_messages (msg, last_time ());
+  is_new
   
 let parse s s_pos =
   let cb = get_uint8 s s_pos in
@@ -1083,8 +1102,8 @@ let parse_udp_packet ip port buf =
   - multi-parts message
   - acknowledgement
 *)
-  if nFlags land 2 <> 0 then begin
-      udp_send_ack ip port nSequence;
+  if nFlags land 2 <> 0 && nCount > 0 then begin
+      udp_send_ack ip port nSequence (get_uint8 buf 6);
 (*      lprintf "Need ack\n"; *)
     end;
   
@@ -1134,6 +1153,7 @@ let parse_udp_packet ip port buf =
       
       end else buf
   in
+  if not (new_udp_message (ip, port, nSequence)) then raise AckPacket;
   try
     let len = String.length buf in
     let trailer = String.sub buf 8 (len - 8) in

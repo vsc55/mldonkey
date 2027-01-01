@@ -39,6 +39,7 @@ def named(name, *how):
 def pushes(guid, *how):
     return [p for p in named('PUSH', *how) if [c[1] for c in p[2].get('TO', [])] == [guid]]
 
+acks = []  # (number of the message, part)
 def udp(how, host):
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.bind((host, PORT))
@@ -49,6 +50,8 @@ def udp(how, host):
                 s.sendto(b'GND\0' + data[4:7] + b'\0', sender)
                 if not data[3] & 1:
                     received.append((how, parse(data[8:])[0]))
+            elif data[:3] == b'GND':
+                acks.append((int.from_bytes(data[4:6], 'little'), data[6]))
     threading.Thread(target=run, daemon=True).start()
     return s
 hub_udp = udp('hub udp', HUB)
@@ -209,6 +212,17 @@ if check('the hub finds our file', found, core.admin('upstats')[-500:]):
     check('its size', int.from_bytes(file['SZ'][0][1], 'little') == len(mine), file['SZ'])
     sha1 = hashlib.sha1(mine).digest()
     check('and its hash', any(sha1 in c[1] for c in file['URN']), file['URN'])
+
+# a message by UDP, in two parts, that comes twice
+asks = packet('PI')
+before = len(named('PO', 'hub udp'))
+for number, part, data in [(700, 1, asks[:2]), (700, 2, asks[2:])] * 2:
+    hub_udp.sendto(b'GND\2' + struct.pack('<HBB', number, part, 2) + data, (IP, CORE_PORT))
+    time.sleep(.2)
+check('each part of a message is acknowledged', until(lambda: len(acks) >= 4, 5) and
+      acks[-4:] == [(700, 1), (700, 2)] * 2, acks)
+time.sleep(1)
+check('and the message is read only once', len(named('PO', 'hub udp')) == before + 1, named('PO', 'hub udp'))
 
 behind = socket.create_server((CLOSED, 7778))
 def push(to):
