@@ -11,8 +11,7 @@ the passwords in `users.ini`, and the requests of scripts to the web interface.
 State
 -----
 
-On 2027-01-01. 3.2.2 is released. All that is done for 3.3.0 is in the branch `release-3.3.0`, that is not in
-`master` yet.
+On 2027-01-02. 3.2.2 and 3.3.0 are released.
 
 | Phase | Content | State |
 | --- | --- | --- |
@@ -382,7 +381,7 @@ Pending
 | Release | State | CI |
 | --- | --- | --- |
 | 3.2.2 | released on 2026-12-31: in `master`, with the tag `release-3-2-2` | Ubuntu and Gentoo passed |
-| 3.3.0 | ready in its branch, on top of 3.2.2. Not in `master`, and without a tag | Ubuntu 26.04 and Gentoo passed with 50ccc97a, in the push and in the pull request, with the tests of Gnutella2 too. macOS passed with c7db6d3e, and CI doesn't use it since then, see below |
+| 3.3.0 | released on 2027-01-02: in `master`, with the tag `release-3-3-0` | Ubuntu 26.04 and Gentoo passed with 50ccc97a, in the push and in the pull request, with the tests of Gnutella2 too. macOS passed with c7db6d3e, and CI doesn't use it since then, see below |
 
 OCaml 5 and Windows fail in CI, as expected.
 
@@ -697,7 +696,7 @@ For the details of a torrent, only when a GUI asks. Today only the command `vd` 
 Order
 -----
 
-Phases 1 to 4 are done, and phase 5 is for a later version. 3.2.2 is released, and 3.3.0 is ready in its branch.
+Phases 1 to 4 are done, and phase 5 is for a later version. 3.2.2 and 3.3.0 are released.
 
 Decisions
 ---------
