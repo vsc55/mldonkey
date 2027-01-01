@@ -1316,7 +1316,8 @@ let run_as_useruid = define_option current_section ["run_as_useruid"]
   ~restart: true
   "The UID of the user (0=disabled) you want mldonkey to run as, after the ports
   have been bound (can be used not to run with root privileges when
-  a port < 1024 is needed)"
+  a port < 1024 is needed). If the system has no user with it, its group is the
+  one with the same number, or run_as_groupgid"
     int_option 0
 
 let run_as_group = define_option current_section ["run_as_group"]

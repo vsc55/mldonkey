@@ -95,6 +95,7 @@ let fork_and_exec cmd ?vars args =
 let setuid = Unix.setuid
 let setgid = Unix.setgid
 let initgroups = Unix.initgroups
+let setgroups = Unix.setgroups
 let set_close_on_exec = Unix.set_close_on_exec
 let set_signal signal f = Sys.set_signal signal f
   
