@@ -112,6 +112,10 @@ until(lambda: core.log().count('Pausing file') == 3, 30)
 for name in 'refused.bin', 'missing-ftp.bin', 'missing-ssh.bin':
     check(name + ' is paused', re.search('Pausing file.*' + name, core.log()), core.log()[-600:])
 
+totals = core.totals()
+check('the total has what was received', totals.get('FileTP') == totals.get(None) ==
+      (0, sum(len(data[n]) for n in small + ['user.bin'])), totals)
+
 # the big ones: the core dies in the middle, and continues with them
 for name in big:
     core.admin('set max_hard_download_rate 4000')

@@ -87,8 +87,8 @@ let _ =
         network_netflags = network.network_flags;
         network_netname = network.network_name;
         network_enabled = network.op_network_is_enabled ();
-        network_uploaded = Int64.zero;
-        network_downloaded = Int64.zero;
+        network_uploaded = CommonStats.network_uploaded network;
+        network_downloaded = CommonStats.network_downloaded network;
         network_connected_servers = 0;
       });
   CommonInteractive.register_gui_options_panel "FileTP"

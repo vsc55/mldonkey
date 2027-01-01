@@ -307,6 +307,9 @@ check('a file with two sources', until(lambda: '2 sources' in details(), 10), de
 check('a busy source is tried again when it says', until(lambda: len(calls) > 1, 100) and
       30 <= calls[1] - calls[0] <= 95, [t - calls[0] for t in calls])
 check('and its file is downloaded', until(lambda: arrived(busy), 20), core.admin('vd')[-500:])
+totals = core.totals()
+check('the totals have what was sent and received', totals.get('G2') == totals.get(None) ==
+      (len(mine), sum(len(s.data) for s in sources + [busy])), totals)
 check('without a push', not pushes(busy.guid, 'hub', 'other hub'))
 new = sources[0]
 check('the hub knows the words of a finished download', until(

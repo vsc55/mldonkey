@@ -88,6 +88,12 @@ def both():
     return found == {'a_b.bin': pair[0], 'a_b (1).bin': pair[1]}
 until(lambda: len(arrived()) == len(SIZES) and both(), 150, 2)
 result = arrived()
+totals = buyer.totals()
+check('the total of the downloads by HTTP', totals.get('FileTP') == (0, SIZES['web']), totals)
+check('the total of all the networks', totals.get(None) == tuple(
+    sum(v[i] for n, v in totals.items() if n) for i in (0, 1)) and totals[None][1] >= sum(SIZES.values()), totals)
+totals = seller.totals()
+check('the total of the uploads', totals.get(None, (0, 0))[0] >= sum(SIZES.values()) - SIZES['web'], totals)
 print('     %d of %d files in %d s' % (len(result), len(SIZES), time.monotonic() - start))
 for name in SIZES:
     check('%s: the same file arrives' % name, result.get(name) == md5[name],

@@ -294,7 +294,7 @@ and read_some d c counter_pos b to_read_int =
 
   begin
     try
-      CommonSwarming.received up
+      CommonStats.received network c.client_country_code up
         counter_pos (Bytes.unsafe_to_string b.buf) b.pos to_read_int;
     with e -> 
         lprintf "FT: Exception %s in CommonSwarming.received\n"
@@ -1007,6 +1007,9 @@ let get_handler get_request cc gconn sock (first_line, headers) =
     find_slot sock;    
     let uc = read_request url headers gconn sock in
     let header_sent = ref false in
+    let country = lazy (Geoip.get_country_code_option (peer_ip sock)) in
+(* the tigertree of a file is not a part of it *)
+    let is_file = not (String2.starts_with url "/uri-res/N2T") in
 
 (* For HEAD request, do as if we had already sent the data *)
     if not get_request then  uc.uc_chunk_pos <- uc.uc_chunk_end;
@@ -1062,6 +1065,9 @@ let get_handler get_request cc gconn sock (first_line, headers) =
                   if !verbose_msg_clients then
                     lprintf "[GUP] Writting %d\n" rlen;
                   TcpBufferedSocket.write sock upload_buffer 0 rlen;
+                  if is_file then
+                    CommonStats.global_count_upload network
+                      (Lazy.force country) (Int64.of_int rlen);
                   
                   uc.uc_chunk_pos <- uc.uc_chunk_pos ++ (Int64.of_int rlen);
                   if remaining_to_write sock = 0 then refill sock

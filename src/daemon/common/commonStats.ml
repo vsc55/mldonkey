@@ -126,15 +126,41 @@ let country_seen cc =
     c.country_session_seen <- c.country_session_seen ++ 1L;
     c.country_total_seen <- c.country_total_seen ++ 1L
 
+(* what each network has sent and received since the core started *)
+let network_totals = Hashtbl.create 13
+
+let totals_of_network n =
+  try Hashtbl.find network_totals n.network_num with Not_found ->
+      let totals = ref 0L, ref 0L in
+      Hashtbl.add network_totals n.network_num totals;
+      totals
+
+let network_uploaded n = !(fst (totals_of_network n))
+let network_downloaded n = !(snd (totals_of_network n))
+
+(** [n] sent [v] bytes of the files that we share, to the country [cc] *)
 let global_count_upload n cc v =
   upload_counter := !upload_counter ++ v;
+  let total, _ = totals_of_network n in
+  total := !total ++ v;
   country_upload cc v;
   network_must_update n
 
+(** [n] received [v] bytes of our downloads, that we did not have *)
 let global_count_download n cc v =
   download_counter := !download_counter ++ v;
+  let _, total = totals_of_network n in
+  total := !total ++ v;
   country_download cc v;
   network_must_update n
+
+(** [CommonSwarming.received], that also counts what is new *)
+let received n cc up pos s first len =
+  let swarmer = CommonSwarming.uploader_swarmer up in
+  let before = CommonSwarming.downloaded swarmer in
+  CommonSwarming.received up pos s first len;
+  let data = CommonSwarming.downloaded swarmer -- before in
+  if data > 0L then global_count_download n cc data
 
 let find_int_of_brand brand brand_list =
   let rec iter l i =
