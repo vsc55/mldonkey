@@ -24,7 +24,10 @@ def programs(messages):
 gui = core.gui('admin', 45)
 check('no client at first', not [d for op, d in gui.first if op == 15])
 sock = come(b'-TR4110-')
-got = gui.read(3)
+# the core sends something each second: wait for some time, not for a silence
+got, end = [], time.monotonic() + 3
+while time.monotonic() < end:
+    got += gui.read(.2)
 check('the GUI gets its program and its version, once', len(programs(got)) == 1,
       [(op, d) for op, d in got if op in (15, 16)])
 check('and that it is connected', [d for op, d in got if op in (15, 16)], [op for op, d in got])
