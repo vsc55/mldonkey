@@ -81,6 +81,7 @@ let connect_urlfile () =
           H.req_url = Url.of_string url;
           H.req_proxy = !CommonOptions.http_proxy;
           H.req_user_agent = get_user_agent ();
+          H.req_filter_ip = valid_cache_ip;
         } in
       if !verbose then
         lprintf_nl "Connecting to urlfile %s\n" url;
@@ -139,6 +140,7 @@ let rec connect_hostfile _ =
           H.req_url = Url.of_string url;
           H.req_proxy = !CommonOptions.http_proxy;
           H.req_user_agent = get_user_agent ();
+          H.req_filter_ip = valid_cache_ip;
         } in
       if !verbose then
         lprintf_nl "Connecting to hostfile %s" url;

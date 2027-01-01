@@ -10,10 +10,10 @@ inside, other_host = two_hosts()
 CACHE, PORT, GTKG_PORT = '10.99.0.9', 6346, 6350
 ip('addr', 'add', CACHE + '/32', 'dev', 'lo')
 
-asked = []
+asked, asked_here = [], []
 class Cache(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        asked.append(self.path)
+        (asked if self.server.server_address[0] == CACHE else asked_here).append(self.path)
         self.send_response(200)
         self.end_headers()
         self.wfile.write(b'H|%s:%d|120\r\nI|access|period|3600\r\n' % (OTHER_IP.encode(), GTKG_PORT))
@@ -22,10 +22,14 @@ class Cache(http.server.BaseHTTPRequestHandler):
 threading.Thread(target=http.server.ThreadingHTTPServer((CACHE, 8000), Cache).serve_forever,
                  daemon=True).start()
 
+# a cache with a name of this host: nothing must ask it
+threading.Thread(target=http.server.ThreadingHTTPServer(('127.0.0.1', 8001), Cache).serve_forever,
+                 daemon=True).start()
+
 core = Core('core', IP, client_ip='"%s"' % IP, force_client_ip='true', allowed_ips='["%s";]' % IP,
             auto_commit='true', enable_gnutella='true', enable_gnutella2='false', enable_donkey='false',
             enable_bittorrent='false', verbosity='"mc ms mr verb"',
-            files={'gnutella.ini': {'client_port': str(PORT), 'hostfiles': '["http://%s:8000/";]' % CACHE}})
+            files={'gnutella.ini': {'client_port': str(PORT), 'hostfiles': '["http://%s:8000/";"http://localhost:8001/";]' % CACHE}})
 top = os.path.dirname(core.dir)
 home, share, downloads = (os.path.join(top, d) for d in ('gtkg', 'share', 'downloads'))
 for d in home, share, downloads, downloads + '/tmp', downloads + '/bad':
@@ -137,6 +141,10 @@ shell(magnet)
 check('and gets it again', until(lambda: arrived(name, downloads), 60), (shell('downloads'), gtkg_log()[-1500:]))
 bad = set(re.findall(r'bad slice #(\d+)', gtkg_log()))
 check('only that one', len(bad) == 1, gtkg_log()[-1500:])
+# the caches are asked one by one
+check('the one with a name of this host has its turn', until(lambda: 'hostfile http://localhost:8001/' in core.log(), 130))
+time.sleep(1)
+check('and gets nothing', asked_here == [], asked_here)
 core.stop()
 check('gtk-gnutella: still running', gtkg.poll() is None)
 gtkg.terminate()

@@ -302,9 +302,13 @@ let rec get_page r content_handler f ferr =
     in
 (*    lprintf "async_ip ...\n"; *)
     Ip.async_ip server (fun ip ->
-        match r.req_filter_ip ip with
-        | false -> ferr (`Block ip)
-        | true ->
+        (* the one of the request: the proxy is chosen by the user *)
+        let target =
+          if r.req_proxy = None then Some ip
+          else try Some (Ip.of_string url.server) with _ -> None in
+        match target with
+        | Some ip when not (r.req_filter_ip ip) -> ferr (`Block ip)
+        | _ ->
 (*         lprintf "IP done %s:%d\n" (Ip.to_string ip) port;*)
         let token = create_token unlimited_connection_manager in
         let sock = TcpBufferedSocket.connect token "http client connecting"
