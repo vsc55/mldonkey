@@ -415,6 +415,7 @@ let new_user kind =
 (*          user_gnutella2 = false; *)
           user_software = "";
           user_nick = "";
+          user_hubs = [];
         }  and user_impl = {
           dummy_user_impl with
             impl_user_ops = user_ops;

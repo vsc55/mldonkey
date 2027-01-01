@@ -596,6 +596,16 @@ and disconnect_client c r =
               lprintf_nl "Disconnected from source for %s" (string_of_reason r); 
           c.client_requests <- [];
           connection_failed c.client_connection_control;
+(* Most of the clients that don't answer can't receive connections: their hubs,
+   if we know them, can tell them to connect to us *)
+          (match client_sock, CommonClient.client_state (as_client c) with
+            | Connection _, Connecting
+                when c.client_user.user_hubs <> [] && r <> Closed_by_user
+                && List.exists (fun d ->
+                    file_state d.download_file = FileDownloading) c.client_downloads ->
+                GnutellaProto.ask_for_push c.client_user.user_uid
+                  c.client_user.user_hubs
+            | _ -> ());
           set_client_disconnected c r;
           c.client_sock <- NoConnection;
           (match client_sock with
@@ -648,7 +658,7 @@ and connect_client c =
   | (Connection _ | ConnectionWaiting _), _ -> ()
 (* Not counted: if the client doesn't answer, nobody would tell us *)
   | NoConnection, Indirect_location (_, uid, _, _) ->
-      GnutellaProto.ask_for_push uid
+      GnutellaProto.ask_for_push uid c.client_user.user_hubs
 (* The address comes from the other peers *)
   | NoConnection, Known_location (ip, port)
       when not (Ip.other_host ip) || port <= 0 || port > 65535 -> ()
@@ -754,6 +764,10 @@ let find_pushed_client uid =
       match kind, c.client_downloads with
       | Indirect_location (_, client_uid, _, _), _ :: _
           when Md4.equal client_uid uid -> found := Some c
+(* asked after trying its address, see disconnect_client *)
+      | Known_location _, _ :: _
+          when c.client_user.user_hubs <> [] && !found = None
+          && Md4.equal c.client_user.user_uid uid -> found := Some c
       | _ -> ()) clients_by_uid;
   match !found with
   | Some c -> c
@@ -1125,10 +1139,15 @@ let listen () =
 (*************************************************************************)
       
 let push_connection guid index ip port =
-  if can_open_connection connection_manager then
+  if can_open_connection connection_manager
+    && !Ip.banned (ip, Geoip.get_country_code_option ip) = None then
   let _ =
     add_pending_connection connection_manager (fun token ->
-        let sh =Hashtbl.find shareds_by_id index in
+(* The index can be 0: the client only wants a connection, and then it asks for
+   the file (always in Gnutella2, where there are no indexes) *)
+        let name = try
+            (Hashtbl.find shareds_by_id index).shared_codedname
+          with Not_found -> "" in
         let sock = connect token "gnutella download" 
             (Ip.to_inet_addr ip) port
             (fun sock event -> 
@@ -1158,7 +1177,7 @@ let push_connection guid index ip port =
             ], GnutellaFunctions.default_handler));
         write_string sock 
           (Printf.sprintf "GIV %d:%s/%s\n\n" 
-            index (Md4.to_string guid) sh.shared_codedname)
+            index (Md4.to_string guid) name)
     )
 
   in

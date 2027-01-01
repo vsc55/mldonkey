@@ -662,9 +662,7 @@ let get_file_from_source c file =
             connection_failed c.client_connection_control;
             
             let uri = (find_download file c.client_downloads).download_uri in
-            List.iter (fun s ->
-                GnutellaProto.server_send_push s uid uri
-            ) !connected_servers;
+            GnutellaProto.ask_for_push_of uid c.client_user.user_hubs uri
         | _ ->
             GnutellaClients.connect_client c
       end
