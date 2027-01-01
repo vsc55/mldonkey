@@ -39,7 +39,7 @@ def left():
     return downloads() + os.listdir(core.path('torrents/downloads'))
 
 def send(gui, torrent):
-    return gui.send(gui_message(63, int32(network), struct.pack('<H', len(torrent) + 2) + b'\0\0' + torrent))
+    return gui.send(gui_message(63, int32(network), struct.pack('<H', len(torrent) + 2) + b'\0\0' + torrent), expect=19)
 MAGNET = 'magnet:?xt=urn:btih:%s&dn=done.bin' % info_hash
 
 for version in 42, 44:
@@ -48,7 +48,7 @@ for version in 42, 44:
         messages = send(gui, raw)
         check('GUI %d, %s time' % (version, time_), 'Failure: ' + TEXT in console(messages) and 'started' not in console(messages)
               and refusals(messages) == ([(63, 0, -1, '', TEXT)] if version == 44 else []), messages)
-    messages = gui.send(gui_message(8, string(MAGNET)))
+    messages = gui.send(gui_message(8, string(MAGNET)), expect=19)
     check('GUI %d: magnet link' % version, 'Failure: ' + TEXT in console(messages)
           and refusals(messages) == ([(8, 0, -1, '', TEXT)] if version == 44 else []), messages)
     check('GUI %d: nothing is left' % version, not left(), left())
