@@ -2064,7 +2064,7 @@ let talk_to_tracker file need_sources =
   talk_to_tracker file need_sources
 
 (** Check to see if file is finished, if not
-  try to get sources for it
+  try to get sources for it. Called each minute
 *)
 let recover_files () =
   if !verbose_share then
@@ -2078,7 +2078,10 @@ let recover_files () =
             FileDownloading ->
               if !verbose_share then
                 lprintf_file_nl (as_file file) "recover downloading";
-              (try talk_to_tracker file true with _ -> ())
+              (try talk_to_tracker file true with _ -> ());
+              (* the clients that had to wait because there were too many connections:
+                the next answer of the tracker or of the DHT can be much later *)
+              resume_clients file
           | FileShared ->
               if !verbose_share then
                 lprintf_file_nl (as_file file) "recover shared";
