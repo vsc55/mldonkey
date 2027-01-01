@@ -40,7 +40,7 @@ make e2e                               # the same as the first, without sudo
 | `file_format` | the format of the shared files, that libmagic finds, also after a restart. Without libmagic it checks nothing |
 | `https` | https addresses get no connection and a clear error, also after a redirection; a proxy gets them. The warning when all the trackers of a torrent or magnet link are https |
 | `overnet` | the ports of Overnet and Kademlia, when they are turned on and off while the core runs. Their options in the GUIs, the web interface, the console and the command line |
-| `used_ports` | ports that are in use, by another program or by another option of the core: an option doesn't get one, a network with one is not turned on, and the core doesn't start. The error in the GUIs, the web interface, the console and the log |
+| `used_ports` | ports that are in use, by another program or by another option of the core: an option doesn't get one, a network with one is not turned on, and the core doesn't start. The error in the GUIs, the web interface, the console and the log. Also a port that the core had before |
 | `network_state` | a network that is turned on or off, by its option, a command or a GUI: all the GUIs get its new state |
 | `finished_torrent` | a torrent that is already finished and shared is sent again, by a GUI, the console, a magnet link or a web site: nothing starts, and the user knows why |
 | `console_messages` | the messages of the console: a user who is not an admin doesn't get paths, names of downloads of others, private messages, nor that `admin` has no password |

@@ -33,7 +33,6 @@ type connections_controler = {
   
 and t = {
     mutable name : string;
-    mutable closed : bool;
     mutable sock : BasicSocket.t;
     mutable accept_control : connections_controler option;
     mutable event_handler : handler;
@@ -60,7 +59,7 @@ let sock t = t.sock
   
 let closed t = closed t.sock
 let close t reason = 
-  if not t.closed then begin
+  if not (closed t) then begin
       close t.sock reason;
       match t.accept_control with
         None -> () | Some _ -> t.accept_control <- None
@@ -92,7 +91,7 @@ let dummy_sock = Obj.magic 0
 let open_ports = ref []
 
 let is_open port =
-  List.exists (fun (p, t) -> p = port && not t.closed) !open_ports
+  List.exists (fun (p, t) -> p = port && not (closed t)) !open_ports
 
 (* A port in use ends the program: only while it starts *)
 let exit_if_used = ref true
@@ -109,12 +108,11 @@ let create name addr port ?(backlog = 3) handler =
         sock = dummy_sock;
         event_handler = handler;
         accept_control = None;
-        closed = false;
       } in
     let sock = create name fd (tcp_handler t) in
     prevent_close sock;
     t.sock <- sock;
-    open_ports := (port, t) :: List.filter (fun (_, t) -> not t.closed) !open_ports;
+    open_ports := (port, t) :: List.filter (fun (_, t) -> not (closed t)) !open_ports;
     t
   with e ->
     lprint_newline ();
