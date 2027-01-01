@@ -1497,51 +1497,19 @@ let on_send_pings () =
     server_send_lni s.server_sock s 0L 0L;
    ) !connected_servers
 
-let bitv_to_string bitv =
-  let s = Bytes.make ((Bitv.length bitv) / 8) '\000' in
-  Bitv.iteri_true (fun i ->
-      let pos = i / 8 in
-      let bit = 7 - (i mod 8) in
-      let x = (1 lsl bit) in
-      Bytes.set s pos (char_of_int ( (int_of_char @@ Bytes.get s pos) lor x ));
-  ) bitv;
-  Bytes.unsafe_to_string s
-    
-(* http://www.gnutella2.com/index.php/Query_Hash_Tables *)
+(* The words of our files: a hub only sends us the searches that have them. It starts
+   with a table without words, and each bit that is set here changes the one of the
+   table: then the bits that are set are the words that we have *)
 let create_qrt_table words table_size =
-  let table_length = (1 lsl table_size) in
-  let bitv = Bitv.create table_length true in
+  let table = Bytes.make (1 lsl (table_size - 3)) '\000' in
   List.iter (fun w ->
-      let pos = bloom_hash w table_size in
-      let pos = Int64.to_int pos in
-      Bitv.set bitv pos false;
-      if !verbose then lprintf "ADDING WORD %s at pos %d\n" w pos;
+      let pos = Int64.to_int (bloom_hash w table_size) in
+      let byte = pos lsr 3 in
+      Bytes.set table byte (char_of_int (
+          int_of_char (Bytes.get table byte) lor (1 lsl (pos land 7))))
   ) words;
-  bitv_to_string bitv
-    
-let create_qrt_table2 words table_size =
-  let table_length = 1 lsl (table_size-3) in (* index_out_of_bounds *)
-  if !verbose then
-    lprintf "table_length %d\n" table_length;
+  Bytes.unsafe_to_string table
 
-  let array = Array.make table_length 0 in
-  List.iter (fun w ->
-      let pos = bloom_hash w table_size in
-      let pos = Int64.to_int pos in
-      if !verbose then
-        lprintf "ADDING WORD at pos %d\n" pos; 
-      let bit = (1 lsl (pos land 7)) in
-      array.(pos) <- array.(pos) lor bit; (* index_out_of_bounds *)
-  ) words;
-  let string_size = table_length in
-  let table = String.create  string_size in
-  for i = 0 to string_size - 1 do
-    table.[i] <- char_of_int array.(i)
-  done;
-  table
-  
-let cached_qrt_table = ref ""
-  
 let send_qrt_sequence s update_table =
   
   if update_table then cached_qrt_table := "";
