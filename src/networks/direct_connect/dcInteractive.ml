@@ -1189,6 +1189,7 @@ msgWindow.location.reload();
             end else raise Not_found 
           with _ -> filename, empty_string) 
         in
+        let username = nick_of_filelist username in
         let spaces num =   (* add as many "...":s to string that counter num *)
           let s = ref "" in
           let rec iter num =

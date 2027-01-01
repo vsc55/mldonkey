@@ -835,9 +835,7 @@ let rec client_reader c t sock =
             let filelist_name = Filename.concat filelist_directory (
               (match c.client_user with
               | Some u -> 
-                (* the nick comes from the hub: keep the file in filelist_directory *)
-                let nick = String.map (fun c ->
-                    match c with '/' | '\\' | ':' | '\000' -> '_' | c -> c) u.user_nick in
+                let nick = filelist_nick u.user_nick in
                 (match c.client_supports with
                 | Some c_supports ->
                     if c_supports.xmlbzlist then nick ^ mylistxmlbz2_ext

@@ -52,6 +52,7 @@ Build
 Core
 
 * OpenFT and OpenNap were removed: they could not be built. Their options are not used anymore
+* Direct Connect: the links in the list of files of a user with `/`, `\` or `:` in the nick work
 * the unused modules `commonBitzi` and `donkeySupernode` were removed
 * start again after a crash in a container: `mlnet.pid` had the number of the new core
 * `run_as_user`: the directories and options made before the change of user belong to that user, the backup of the options works

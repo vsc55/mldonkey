@@ -444,6 +444,16 @@ let has_my_nick u =
   in iter !connected_servers
       
 (* Find user by name *)
+(* the nick comes from the hub: as the name of a file in filelist_directory *)
+let filelist_nick nick =
+  String.map (function '/' | '\\' | ':' | '\000' -> '_' | c -> c) nick
+
+(* the nick of the user of a list, from the name of its file *)
+let nick_of_filelist name =
+  if Hashtbl.mem users_by_name name then name else
+    Hashtbl.fold (fun nick _ found ->
+      if filelist_nick nick = name then nick else found) users_by_name name
+
 let search_user_by_name nick =
   try
       Hashtbl.find users_by_name nick
