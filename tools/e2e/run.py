@@ -9,7 +9,7 @@ TESTS = ['startup', 'permissions', 'sessions', 'accounts', 'passwords', 'web',
          'file_format', 'https', 'dc_shares', 'overnet', 'used_ports', 'network_state', 'finished_torrent',
          'console_messages', 'search_waiting', 'recover_temp', 'two_networks']
 
-# with programs that have to be installed: only if they are named
+# with programs that have to be installed, or slow: only if they are named
 OTHERS = ['ftp_ssh', 'amule', 'torrent_clients', 'direct_connect', 'gnutella', 'gnutella2', 'g2_two_cores', 'g2_cut',
           'saved_hubs']
 

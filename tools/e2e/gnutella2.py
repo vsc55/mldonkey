@@ -1,5 +1,5 @@
 """Gnutella2 with a simulated hub: searches, and downloads in both directions with clients that
-can't receive connections (push). The core needs --enable-gnutella2."""
+can't receive connections (push)."""
 import base64, hashlib, os, re, socket, struct, threading, time
 from core import *
 from g2 import *

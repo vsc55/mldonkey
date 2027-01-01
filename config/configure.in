@@ -225,8 +225,8 @@ SOULSEEK=no
 
 DONKEY=yes
 BITTORRENT=yes
-GNUTELLA=no
-GNUTELLA2=no
+GNUTELLA=yes
+GNUTELLA2=yes
 FILETP=yes
 DIRECT_CONNECT=yes
 
@@ -1493,16 +1493,16 @@ fi
 
 printf " - Gnutella          "
 if test "$GNUTELLA" = "yes"; then
-  echo "enabled (warning: this network module is unmaintained)"
+  echo "enabled (off until you turn it on)"
 else
-  echo "        disabled - unmaintained"
+  echo "        disabled"
 fi
 
 printf " - Gnutella2         "
 if test "$GNUTELLA2" = "yes"; then
-  echo "enabled (warning: this network module is unmaintained)"
+  echo "enabled (off until you turn it on)"
 else
-  echo "        disabled - unmaintained"
+  echo "        disabled"
 fi
 
 printf " - Direct Connect    "

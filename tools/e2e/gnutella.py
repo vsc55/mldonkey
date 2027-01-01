@@ -1,5 +1,5 @@
 """Gnutella: finds the first host with a simulated web cache, searches, and downloads in both
-directions with gtk-gnutella. The core needs --enable-gnutella."""
+directions with gtk-gnutella."""
 import hashlib, http.server, os, shutil, subprocess, sys, threading, time
 from core import *
 

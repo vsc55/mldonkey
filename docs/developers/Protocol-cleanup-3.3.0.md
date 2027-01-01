@@ -11,7 +11,8 @@ Summary
 | State | Protocols or modules |
 | --- | --- |
 | On by default | eDonkey, BitTorrent, Direct Connect, FileTP (HTTP, FTP, SSH) |
-| Off by default | Gnutella, Gnutella2, FastTrack (since 3.3.0), Overnet and Kademlia (built, `enable_overnet` and `enable_kademlia` are off) |
+| Built, and turned off until the user turns them on | Overnet and Kademlia. Gnutella and Gnutella2 too since 2027-01-01, after this clean-up: before they were not built by default |
+| Not built by default | FastTrack (since 3.3.0) |
 | Kept, not built | Soulseek, eDonkey server |
 | Removed | OpenFT, OpenNap, `donkeySupernode`, `commonBitzi` |
 

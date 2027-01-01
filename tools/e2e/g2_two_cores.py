@@ -1,5 +1,5 @@
 """Gnutella2 between two cores, each one with its own simulated hub: what one shares, the other finds
-and downloads, and the files are compared. The cores need --enable-gnutella2."""
+and downloads, and the files are compared."""
 import os
 from g2_pair import *
 

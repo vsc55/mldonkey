@@ -1,6 +1,5 @@
 """Downloads by Gnutella2 between two cores that are cut in the middle: first the core that downloads
-dies, and then the one that shares. What was downloaded is kept and completed. The cores need
---enable-gnutella2."""
+dies, and then the one that shares. What was downloaded is kept and completed."""
 import hashlib, http.client, os, re
 from g2_pair import *
 
