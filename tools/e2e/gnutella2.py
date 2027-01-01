@@ -1,0 +1,222 @@
+"""Gnutella2 with a simulated hub: searches, and downloads in both directions with clients that
+can't receive connections (push). The core needs --enable-gnutella2."""
+import base64, hashlib, os, re, socket, struct, threading
+from core import *
+
+one_host()
+HUB, OTHER_HUB, CLOSED, PORT, CORE_PORT = '10.99.0.9', '10.99.0.8', '10.99.0.7', 6346, 6347
+for a in HUB, OTHER_HUB, CLOSED:
+    ip('addr', 'add', a + '/32', 'dev', 'lo')
+
+def address(a, port):
+    return socket.inet_aton(a) + struct.pack('<H', port)
+
+def packet(name, payload=b'', *children):
+    body = b''.join(children) + (b'\0' + payload if children and payload else payload)
+    return (struct.pack('<BH', 0x80 | (len(name) - 1) << 3 | (4 if children else 0), len(body)) +
+            name.encode() + body)
+
+def parse(data):
+    """the first packet, as (name, payload, {name of the child: [child]}), and what follows it"""
+    length = data[0] >> 6
+    start = 1 + length + (data[0] >> 3 & 7) + 1
+    if len(data) < start:
+        return None, data
+    end = start + int.from_bytes(data[1:1 + length], 'little')
+    if len(data) < end:
+        return None, data
+    name, body, children = data[1 + length:start].decode(), data[start:end], {}
+    if data[0] & 4:
+        while body and body[0]:
+            child, body = parse(body)
+            children.setdefault(child[0], []).append(child)
+        body = body[1:]
+    return (name, body, children), data[end:]
+
+received = []  # (how, packet)
+def named(name, *how):
+    return [p for h, p in list(received) if p[0] == name and h in how]
+def pushes(guid, *how):
+    return [p for p in named('PUSH', *how) if [c[1] for c in p[2].get('TO', [])] == [guid]]
+
+def udp(how, host):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.bind((host, PORT))
+    def run():
+        while True:
+            data, sender = s.recvfrom(65536)
+            if data[:3] == b'GND' and data[7]:
+                s.sendto(b'GND\0' + data[4:7] + b'\0', sender)
+                if not data[3] & 1:
+                    received.append((how, parse(data[8:])[0]))
+    threading.Thread(target=run, daemon=True).start()
+    return s
+hub_udp = udp('hub udp', HUB)
+udp('other hub', OTHER_HUB)
+
+links = []
+def hub(listener):
+    while True:
+        s, _ = listener.accept()
+        try:
+            data = b''
+            while b'\r\n\r\n' not in data:
+                data += s.recv(65536)
+            s.sendall(b'GNUTELLA/0.6 200 OK\r\nUser-Agent: test\r\nX-Ultrapeer: True\r\n'
+                      b'Accept: application/x-gnutella2\r\nContent-Type: application/x-gnutella2\r\n\r\n')
+            data = b''
+            while b'\r\n\r\n' not in data:
+                data += s.recv(65536)
+            data = data.split(b'\r\n\r\n', 1)[1]
+            links.append(s)
+            while True:
+                while data:
+                    p, data = parse(data)
+                    if not p:
+                        break
+                    received.append(('hub', p))
+                    if p[0] == 'PI':
+                        s.sendall(packet('PO'))
+                    elif p[0] == 'Q2':
+                        answer(s, p)
+                d = s.recv(65536)
+                if not d:
+                    break
+                data += d
+        except OSError:
+            pass
+threading.Thread(target=hub, args=(socket.create_server((HUB, PORT)),), daemon=True).start()
+
+class Source:
+    def __init__(self, name, *where):
+        self.name, self.where, self.guid = name, where, os.urandom(16)
+        self.data = os.urandom(3000000)
+        self.sha1 = hashlib.sha1(self.data).digest()
+    def hit(self, query):
+        return packet('QH2', b'\0' + query, packet('GU', self.guid), packet('NH', address(OTHER_HUB, PORT)),
+                      packet('V', b'TEST'), *self.where,
+                      packet('H', b'', packet('URN', b'sha1\0' + self.sha1), packet('URL'),
+                             packet('DN', struct.pack('<I', len(self.data)) + self.name.encode())))
+    def connect(self):
+        """what a client does when it gets the push"""
+        s = socket.create_connection((IP, CORE_PORT), 5)
+        s.sendall(b'GIV 0:%s/\n\n' % self.guid.hex().upper().encode())
+        threading.Thread(target=self.serve, args=(s,), daemon=True).start()
+    def serve(self, s):
+        data = b''
+        while True:
+            while b'\r\n\r\n' not in data:
+                d = s.recv(65536)
+                if not d:
+                    return
+                data += d
+            head, data = data.split(b'\r\n\r\n', 1)
+            m = re.search(rb'(?i)\r\nRange: *bytes=(\d+)-(\d*)', head)
+            if not m or b'/uri-res/N2R?' not in head:
+                s.sendall(b'HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n')
+                continue
+            first, last = int(m.group(1)), int(m.group(2) or len(self.data) - 1)
+            part = self.data[first:last + 1]
+            s.sendall(b'HTTP/1.1 206 Partial Content\r\nServer: test\r\nContent-Type: application/binary\r\n'
+                      b'Content-Range: bytes %d-%d/%d\r\nContent-Length: %d\r\n\r\n'
+                      % (first, first + len(part) - 1, len(self.data), len(part)) + part)
+
+sources = [Source('pushed-firewalled.bin', packet('NA', address(CLOSED, 7777)), packet('FW')),
+           Source('pushed-without-address.bin'),
+           # the second address is an IPv6 one
+           Source('pushed-closed.bin', packet('NA', address(CLOSED, 7777)), packet('NA', bytes(range(18))))]
+def answer(s, p):
+    if b'pushed' in b' '.join(c[1] for c in p[2].get('DN', [])):
+        for source in sources:
+            s.sendall(source.hit(p[1]))
+
+core = Core('core', IP, client_ip='"%s"' % IP, force_client_ip='true', allowed_ips='["%s";]' % IP,
+            auto_commit='true', enable_gnutella='false', enable_gnutella2='true', enable_donkey='false',
+            enable_bittorrent='false', verbosity='"mc ms mr verb"',
+            files={'gnutella2.ini': {'client_port': str(CORE_PORT), 'hostfiles': '[]',
+                                     'cache': '{\n ultrapeers = [("%s", %d);]\n}' % (HUB, PORT)}})
+mine = os.urandom(2000000)
+with open(core.path('incoming/files/shared-mine.bin'), 'wb') as f:
+    f.write(mine)
+core.start()
+if not check('it connects to the hub', until(lambda: links and named('LNI', 'hub'), 90), core.log()[-1500:]):
+    finish()
+link = links[-1]
+guid = named('LNI', 'hub')[0][2]['GU'][0][1]
+
+# we download
+core.admin('s pushed')
+if not check('the search finds the files', until(
+        lambda: core.admin('vr').count('pushed-') >= len(sources), 30, 1), (core.admin('vr'), named('Q2', 'hub'))):
+    finish()
+core.telnet('admin', 'vr', *('d ' + n for n in re.findall(r'\[ *(\d+)\][^\n]*pushed-', core.admin('vr'))))
+asked = []
+for source in sources:
+    ok = until(lambda: pushes(source.guid, 'hub') and pushes(source.guid, 'other hub'), 10)
+    check('%s: a push is asked to our hub and to the one of the source' % source.name, ok,
+          ([h for h, p in received if p[0] == 'PUSH'], core.admin('vd')[-500:]))
+    if ok:
+        check('with our address', {p[1] for p in pushes(source.guid, 'hub', 'other hub')} ==
+              {address(IP, CORE_PORT)}, pushes(source.guid, 'hub'))
+        source.connect()
+        asked.append(source)
+for source in asked:
+    def arrived():
+        try:
+            with open(core.path('incoming/files/' + source.name), 'rb') as f:
+                return f.read() == source.data
+        except OSError:
+            return False
+    check('%s is downloaded' % source.name, until(arrived, 20), core.admin('vd')[-500:])
+
+# the others download
+def hits():
+    """a new search, until the file has its hashes"""
+    query = os.urandom(16)
+    link.sendall(packet('Q2', query, packet('DN', b'shared mine')))
+    until(lambda: [p for p in named('QH2', 'hub') if p[1][1:] == query], 2, .1)
+    return [p for p in named('QH2', 'hub') if p[1][1:] == query and 'URN' in p[2]['H'][0][2]]
+found = until(hits, 30, 1)
+if check('the hub finds our file', found, core.admin('upstats')[-500:]):
+    hit = found[0][2]
+    file = hit['H'][0][2]
+    check('with our identity', hit['GU'][0][1] == guid, hit['GU'])
+    check('our address', hit['NA'][0][1] == address(IP, CORE_PORT), hit['NA'])
+    check('our hub', [c[1] for c in hit['NH']] == [address(HUB, PORT)], hit['NH'])
+    check('its name', file['DN'][0][1] == b'shared-mine.bin', file['DN'])
+    check('its size', int.from_bytes(file['SZ'][0][1], 'little') == len(mine), file['SZ'])
+    sha1 = hashlib.sha1(mine).digest()
+    check('and its hash', any(sha1 in c[1] for c in file['URN']), file['URN'])
+
+behind = socket.create_server((CLOSED, 7778))
+def push(to):
+    return packet('PUSH', address(CLOSED, 7778), packet('TO', to))
+link.sendall(push(os.urandom(16)))
+hub_udp.sendto(b'GND\2\1\0\1\1' + push(guid), (IP, CORE_PORT))
+behind.settimeout(5)
+def connection():
+    try:
+        return behind.accept()[0]
+    except socket.timeout:
+        return None
+check('a push for another client, or by UDP, is ignored', not connection())
+link.sendall(push(guid))
+s = connection()
+if check('with a push for us, it connects', s, core.log()[-1500:]):
+    s.settimeout(10)
+    f = s.makefile('rb')
+    line = f.readline()
+    check('and says who it is', line.decode().lower() == 'giv 0:%s/\n' % guid.hex() and f.readline() == b'\n', line)
+    s.sendall(b'GET /uri-res/N2R?urn:sha1:%s HTTP/1.1\r\nUser-Agent: test\r\nRange: bytes=0-%d\r\n\r\n'
+              % (base64.b32encode(sha1), len(mine) - 1))
+    status, headers = f.readline(), {}
+    while True:
+        h = f.readline().decode().strip()
+        if not h:
+            break
+        k, v = h.split(':', 1)
+        headers[k.lower()] = v.strip()
+    check('our file can be downloaded', b' 20' in status and
+          f.read(int(headers.get('content-length', 0))) == mine, (status, headers))
+core.stop()
+finish()
