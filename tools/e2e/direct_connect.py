@@ -138,7 +138,7 @@ check('both are in the hub', until(connected, 40, 2), (list(users), core.admin('
 rpc('hash.pause')
 rpc('share.refresh')
 check('EiskaltDC++ has the hashes of its files', until(
-    lambda: '"filesleft":0' in rpc('hash.status') and '4.' in rpc('share.list'), 30),
+    lambda: '"filesleft":0' in rpc('hash.status') and '38.' in rpc('share.list'), 30),
     (rpc('hash.status'), rpc('share.list')))
 check('MLDonkey has the hashes of its files', until(
     lambda: core.log().count('New shared file (') == len(SIZES), 60),
