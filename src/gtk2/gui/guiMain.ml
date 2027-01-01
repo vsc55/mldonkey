@@ -276,7 +276,7 @@ let value_reader gui t =
     | Options_info options_list ->
         GuiConfig.update_options options_list
 
-    | Add_section_option (section, o) ->
+    | Add_section_option (section, o, _) ->
         begin
           (if gui.init.settings
              then begin
@@ -287,7 +287,7 @@ let value_reader gui t =
           GuiConfig.add_option (section, o)
         end
 
-    | Add_plugin_option (section, o) ->
+    | Add_plugin_option (section, o, _) ->
         begin
           (if gui.init.settings
              then begin

@@ -502,7 +502,7 @@ let gui_initialize gui =
           let section = section_name s in
           List.iter (fun o ->
               gui_send gui (
-                P.Add_section_option (section, o))
+                P.Add_section_option (section, o, option_availability o.option_name))
           ) (strings_of_section_options "" s)
       ) (sections downloads_ini);
 
@@ -512,7 +512,7 @@ let gui_initialize gui =
           let section = section_name s in
           List.iter (fun o ->
               gui_send gui (
-                P.Add_section_option (section, o))
+                P.Add_section_option (section, o, option_availability o.option_name))
           ) (strings_of_section_options "" s)
       ) (sections users_ini);
 
@@ -526,7 +526,7 @@ let gui_initialize gui =
                   let _ = section_name s in
                   List.iter (fun o ->
                       gui_send gui (
-                        P.Add_plugin_option (r.network_name, o)
+                        P.Add_plugin_option (r.network_name, o, option_availability o.option_name)
                       )
                   ) (strings_of_section_options prefix s)
               ) (sections file)

@@ -33,8 +33,8 @@ Rules
 -----
 
 - One branch for each item, merged into `release-3.3.0`.
-- No change in the formats of the networks. The GUI protocol is at 44, that manages users and groups, and is
-  closed: a change needs another version. 42 and 43 are used by published versions of Sancho.
+- No change in the formats of the networks. The GUI protocol is at 45, that says which options are available.
+  42, 43 and 44 are used by published versions of Sancho and are closed: a change needs another version.
 - OCaml 4.03 to 4.14 (CI builds with the last 4.14), C up to C23, no new dependencies.
 - Each item has its tests, a line in `CHANGES.md`, and leaves `TODO.md`.
 
@@ -410,15 +410,12 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
   - the tigertree of Shareaza has 256 parts at most: in the files of more than 256 MB they are bigger than our
     blocks, so these files are only checked at the end.
   - IPv6.
-- The GUIs get the `enable_*` options of networks that are not built (messages 1 and 36). They are always off, and
-  can't be turned on. Don't send them, as the web interface does. The format doesn't change. `enable_overnet` and
-  `enable_kademlia` stay if eDonkey is built, and `enable_servers` always. A GUI can already know which networks
-  there are: the core sends a message 20 for each one.
-- The version 45 of the GUI protocol: the SHA-256, the notice of a pending restart, the state of the server, and the
+- The version 46 of the GUI protocol: the SHA-256, the notice of a pending restart, the state of the server, and the
   trackers of a download. See below.
 - HTTPS: in the trackers of BitTorrent, in the downloads of FileTP and in `web_infos`, and in the web
   interface. The same TLS library would be for all of them: see below.
-- SHA-256 of the shared files, computed once and saved: see below.
+- SHA-256 of the shared files, computed once and saved: see below. It goes with the version 46, that sends it (decided
+  on 2027-01-01).
 - OCaml 5, then the GTK interface with lablgtk3: see below. The GTK interfaces were not built in 3.3.0, because Ubuntu
   26.04 doesn't have lablgtk2: decided on 2027-01-01 that they wait for lablgtk3. Proposed as the first of this list, because the
   last Ubuntu can't build the core with its own packages. When the interface can be built, remove the names and
@@ -534,23 +531,24 @@ How (proposal):
   the ones already saved are still sent.
 - Torrents with several files: one SHA-256 for each file, that the message of a shared file can't carry.
   First only the shares that are one file.
-- Interfaces: version 45 of the GUI protocol, see below.
+- Interfaces: version 46 of the GUI protocol, see below.
 - Tests: known values, a file that changes, the core stopped in the middle, a download that is verified at the
   same time, and the value after a restart without reading the file again.
 
-#### Version 45 of the GUI protocol
+#### Version 46 of the GUI protocol
 
-For after 3.3.0. It has four parts. The first two were approved on 2026-12-31 and the others on 2027-01-01. All of them
+For after 3.3.0. Until 2027-01-01 it was called 45: that number is now for the availability of the options, in 3.3.0.
+It has four parts. The first two were approved on 2026-12-31 and the others on 2027-01-01. All of them
 are agreed with Sancho. Nothing of them is written yet, and it starts only when the user asks for it:
 
 | Part | What changes in the protocol |
 | --- | --- |
 | 1. SHA-256 of the shared files | one more uid in 48; 48 and 35 sent by the core by itself |
-| 2. Pending restart | one more field in 36 and 38; new message 63 |
+| 2. Pending restart | one more field in 36 and 38, after the one of 45; new message 63 |
 | 3. State of the server | new messages 64 and 65, and 79 and 80 from the GUI |
 | 4. Trackers of a download | new messages 66, and 81 from the GUI |
 
-The versions up to 44 don't change: a GUI that speaks one of them gets the same as today.
+The versions up to 45 don't change: a GUI that speaks one of them gets the same as today.
 
 ##### Part 1: SHA-256 of the shared files
 
@@ -573,7 +571,7 @@ Older interfaces can fail with a type of uid that they don't know, so they don't
 Asked by the user on 2026-12-31. Some options are only used when the core starts: ports, addresses, `run_as_user`,
 some intervals. They have a mark in the code (`option_restart`), but only the web interface shows it.
 
-- Messages 36 and 38 (an option): one more field at the end, int8, 1 if the option needs a restart and 0 if not.
+- Messages 36 and 38 (an option): one more field at the end, after the availability of 45, int8, 1 if the option needs a restart and 0 if not.
 - Message 63, new, from the core to the GUI: the options that wait for a restart. A list (int16 with the number of
   elements), and for each one three strings: the name as in 36 and 38, the value in use, and the new value.
   From the GUI to the core there is already another 63: say it in `guiProto.ml`.
@@ -666,9 +664,9 @@ For the details of a torrent, only when a GUI asks. Today only the command `vd` 
   - 0 and "it did not say it" are the same now.
 - It doesn't depend on TLS nor on the other parts.
 
-##### Tests of the version 45
+##### Tests of the version 46
 
-- Each message is written and read again (`tools/tests.ml`), and a GUI with version 44 gets the same bytes as today.
+- Each message is written and read again (`tools/tests.ml`), and a GUI with version 45 gets the same bytes as today.
 - End to end: the list of 63 after a change from a GUI, the web interface and the console, after going back, after
   connecting again, and empty after the restart. A user who is not an admin gets nothing.
 - End to end: 64 and 65 against what `/proc` and `df` say, the refusal for a user who is not an admin, and a disk that
@@ -703,7 +701,7 @@ Taken on 2027-01-01:
 
 1. Gnutella and Gnutella2 are built by default, but a new installation has them turned off. Each user turns them on
    if they want them.
-2. The trackers of a download are the part 4 of the version 45 of the GUI protocol.
+2. The trackers of a download are the part 4 of the version 46 of the GUI protocol.
 3. The complete address of a tracker is only for the owner of the download and the admins.
 4. The core only accepts certificates by their SHA-256, and has an option to accept all of them, for laboratories,
    that is off by default.
@@ -716,3 +714,7 @@ What is in "Later, without a version".
 
 Added after the first version of the plan: version 44 of the GUI protocol, to manage users and groups. Its
 messages are described in `src/daemon/common/guiProto.ml`.
+
+Version 45, asked on 2027-01-01 and agreed with Sancho: messages 36 and 38 say if an option is available. The switches of
+networks that were not built are sent as before, and now a GUI knows why they are off. Before, the plan was not to send
+them. The format is in `guiProto.ml`, and `missing_network` tests it.

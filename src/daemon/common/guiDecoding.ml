@@ -1602,12 +1602,14 @@ let to_gui (proto : int array)  opcode s =
         let message, pos = get_string s pos in 
         let option, pos = get_string s pos in
         let module M = Options in
+        let availability = ref 0 in
         let o = if proto > 16 then 
             let optype, pos = get_string s pos in
             let help, pos = get_string s pos in
             let value, pos = get_string s pos in
             let default, pos = get_string s pos in
             let advanced = get_bool s pos in
+            if proto > 44 then availability := get_uint8 s (pos + 1);
             {
               M.option_desc = message;
               M.option_name = option;
@@ -1636,7 +1638,7 @@ let to_gui (proto : int array)  opcode s =
             
             M.option_type = optype;
           } in
-        Add_section_option (section, o)
+        Add_section_option (section, o, !availability)
         
     | 37 ->
         let upload = get_int64 s 2 in
@@ -1666,12 +1668,14 @@ let to_gui (proto : int array)  opcode s =
         let message, pos = get_string s pos in 
         let option, pos = get_string s pos in
         let module M = Options in
+        let availability = ref 0 in
         let o = if proto > 16 then 
             let optype, pos = get_string s pos in
             let help, pos = get_string s pos in
             let value, pos = get_string s pos in
             let default, pos = get_string s pos in
             let advanced = get_bool s pos in
+            if proto > 44 then availability := get_uint8 s (pos + 1);
             {
               M.option_desc = message;
               M.option_name = option;
@@ -1698,7 +1702,7 @@ let to_gui (proto : int array)  opcode s =
             M.option_name = option;
             M.option_type = optype;
           } in
-        Add_plugin_option (section, o)
+        Add_plugin_option (section, o, !availability)
     
     | 39 ->
         let upload = get_int64 s 2 in

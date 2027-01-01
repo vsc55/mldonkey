@@ -981,7 +981,7 @@ let rec to_gui (proto : int array) buf t =
     | Shared_file_unshared num -> buf_opcode buf 35;
         buf_int buf num
     
-    | Add_section_option (section, o) ->
+    | Add_section_option (section, o, availability) ->
         let proto = proto.(36) in
         let module M = Options in
         buf_opcode buf 36;
@@ -1002,8 +1002,9 @@ let rec to_gui (proto : int array) buf t =
               "Bool" -> 1
             | "Filename" -> 2
             | _ -> 0);
+        if proto > 44 then buf_int8 buf availability;
     
-    | Add_plugin_option (section, o) ->
+    | Add_plugin_option (section, o, availability) ->
         let proto = proto.(38) in
         let module M = Options in
         buf_opcode buf 38;
@@ -1024,6 +1025,7 @@ let rec to_gui (proto : int array) buf t =
               "Bool" -> 1
             | "Filename" -> 2
             | _ -> 0);
+        if proto > 44 then buf_int8 buf availability;
     
     | File_remove_source (n1,n2) ->
         buf_opcode buf 50;
@@ -1438,10 +1440,14 @@ let _ =
     assert (check_to_gui (Shared_file_upload (1, Int64.zero, 32)));
     assert (check_to_gui (Shared_file_unshared 2));
 (* Shared_file_info ??? *)
-(*
-  assert (check_to_gui (Add_section_option ("section", "message", "option", StringEntry )));
-  assert (check_to_gui (Add_plugin_option ("section", "message", "option", StringEntry )));
-*)  
+    let option = { Options.option_name = "option"; option_shortname = "option";
+        option_desc = "message"; option_value = "false"; option_default = "true";
+        option_advanced = true; option_restart = false; option_public = false;
+        option_internal = false; option_help = "help"; option_type = "Bool" } in
+    List.iter (fun availability ->
+        assert (check_to_gui (Add_section_option ("section", option, availability)));
+        assert (check_to_gui (Add_plugin_option ("section", option, availability))))
+      (if best_gui_version > 44 then [0; 1] else [0]);
     let check_from_gui = 
       check (from_gui proto)  (GuiDecoding.from_gui proto) in
     assert (check_from_gui (MessageToClient (33, "Bye")));
