@@ -235,6 +235,8 @@ Since f65c32c1 it has other addresses.
 | With 32 bits and a limit of more than 14 million open files, as in some containers, the core did not start | 3c4fde9c |
 | Direct Connect: without a limit of upload speed, an upload was cut after 60 seconds, also with 64 bits | ab80ac18 |
 | eDonkey: the keys of SecureUserIdent were forgotten when the core stopped. Now they are in `client_keys.ini`, up to 10000 and for 150 days | a547a53a |
+| BitTorrent tracker: the numbers of peers and of finished downloads were wrong, and the other clients could not read the *scrape* | 98d6a1ef, 3ac05780 |
+| The end-to-end test `startup` failed once in CI: it looked at the user of the core before the change | f61d60be |
 | GUI protocol: a number like 12.05 was sent as 12.5 | c1f27d76 |
 | GUI protocol: a GUI did not get the counters of a shared file after an even number of changes | 3f05e99e |
 | eDonkey took the temp file of a download of Gnutella2 for its own: an error, or the core did not start | ccd6a130 |
