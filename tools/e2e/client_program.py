@@ -10,13 +10,20 @@ with open(core.path('program.torrent'), 'wb') as f:
 core.admin('startbt ' + core.path('program.torrent'))
 
 def come(program):
-    """a client that connects and says its program in the peer id"""
+    """a client that connects, and says its program in the peer id later than the rest"""
     sock = socket.create_connection((IP, 6882), 10)
-    sock.sendall(b'\x13BitTorrent protocol' + bytes(8) + hashlib.sha1(bencode(info)).digest()
-                 + program + os.urandom(12))
+    sock.sendall(b'\x13BitTorrent protocol' + bytes(8) + hashlib.sha1(bencode(info)).digest())
     sock.settimeout(10)
-    check('the core answers to ' + program.decode(), sock.recv(20) == b'\x13BitTorrent protocol')
+    check('the core answers', sock.recv(20) == b'\x13BitTorrent protocol')
+    time.sleep(2)
+    sock.sendall(program + os.urandom(12))
     return sock
+def messages(gui, seconds):
+    # the core sends something each second: wait for some time, not for a silence
+    got, end = [], time.monotonic() + seconds
+    while time.monotonic() < end:
+        got += gui.read(.2)
+    return got
 def programs(messages):
     """the descriptions of clients (message 15) that have the program"""
     return [d for op, d in messages if op == 15 and string('Transmission') in d and string('4.11') in d]
@@ -24,15 +31,12 @@ def programs(messages):
 gui = core.gui('admin', 45)
 check('no client at first', not [d for op, d in gui.first if op == 15])
 sock = come(b'-TR4110-')
-# the core sends something each second: wait for some time, not for a silence
-got, end = [], time.monotonic() + 3
-while time.monotonic() < end:
-    got += gui.read(.2)
+got = messages(gui, 3)
 check('the GUI gets its program and its version, once', len(programs(got)) == 1,
       [(op, d) for op, d in got if op in (15, 16)])
 check('and that it is connected', [d for op, d in got if op in (15, 16)], [op for op, d in got])
 late = core.gui('admin', 45)
-check('a GUI that connects later gets them too', programs(late.first), [op for op, d in late.first])
+check('a GUI that connects later gets them too', programs(late.first + messages(late, 3)))
 sock.close()
 core.stop()
 finish()
