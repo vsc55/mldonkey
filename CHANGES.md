@@ -38,6 +38,7 @@ Security
 Interfaces
 
 * GUIs: with `chown` and `chgrp`, a user that can see the download now sees it at once. Until now, only after another change of the download or a new connection
+* GUIs: the program of a BitTorrent client is shown when it connects. Until now, only to the GUIs that connected to the core later
 * web interface: the links to Bitzi, FileDonkey, eMugle and the file history of Toth were removed, these sites don't exist anymore
 * the names of users and groups don't depend on upper and lower case: `Ana` and `ana` are the same one, also to log in. If you already have both, they continue, and need the exact name
 * only admins can change the groups, the default group and the commit directory of a user (`usergroupdel`, `userdgroup`, `usercommit`). Until now users could change their own ones. They can still change their mail and password, and the group of each one of their downloads
