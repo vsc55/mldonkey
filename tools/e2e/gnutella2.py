@@ -1,6 +1,6 @@
 """Gnutella2 with a simulated hub: searches, and downloads in both directions with clients that
 can't receive connections (push). The core needs --enable-gnutella2."""
-import base64, hashlib, os, re, socket, struct, threading, time
+import base64, hashlib, os, re, socket, struct, threading, time, zlib
 from core import *
 
 one_host()
@@ -51,6 +51,27 @@ def udp(how, host):
                     received.append((how, parse(data[8:])[0]))
     threading.Thread(target=run, daemon=True).start()
     return s
+def words(*names):
+    """whether our core has each of these words, in the last table that it sent to the hub.
+    As Shareaza does it: a patch changes the bits that are set in it"""
+    sent = [p[1] for p in named('QHT', 'hub')]
+    while sent and sent[-1][0] != 1:
+        sent.pop()
+    if not sent:
+        return None
+    if sent[-2] != struct.pack('<BIB', 0, 1 << 20, 1) or sent[-1][:5] != b'\1\1\1\1\1':
+        return sent[-2:]
+    table = zlib.decompress(sent[-1][5:])
+    def bit(name):
+        n = 0
+        for i, c in enumerate(name.lower().encode()):
+            n ^= c << 8 * (i % 4)
+        n = (n * 0x4F1BBCDC & 0xffffffff) >> 12
+        return table[n >> 3] >> (n & 7) & 1
+    return [bit(name) for name in names]
+def urn(sha1):
+    return 'urn:sha1:' + base64.b32encode(sha1).decode()
+
 hub_udp = udp('hub udp', HUB)
 udp('other hub', OTHER_HUB)
 
@@ -69,6 +90,7 @@ def hub(listener):
                 data += s.recv(65536)
             data = data.split(b'\r\n\r\n', 1)[1]
             links.append(s)
+            s.sendall(packet('PI'))
             while True:
                 while data:
                     p, data = parse(data)
@@ -209,6 +231,10 @@ if check('the hub finds our file', found, core.admin('upstats')[-500:]):
     check('its size', int.from_bytes(file['SZ'][0][1], 'little') == len(mine), file['SZ'])
     sha1 = hashlib.sha1(mine).digest()
     check('and its hash', any(sha1 in c[1] for c in file['URN']), file['URN'])
+    # each minute, if they changed
+    check('the hub knows its words, and only ours', until(
+        lambda: words('shared', 'mine', urn(sha1), 'nothing', 'else') == [1, 1, 1, 0, 0], 65),
+        words('shared', 'mine', urn(sha1), 'nothing', 'else'))
 
 behind = socket.create_server((CLOSED, 7778))
 def push(to):
@@ -253,6 +279,9 @@ check('a busy source is tried again when it says', until(lambda: len(calls) > 1,
       30 <= calls[1] - calls[0] <= 95, [t - calls[0] for t in calls])
 check('and its file is downloaded', until(lambda: arrived(busy), 20), core.admin('vd')[-500:])
 check('without a push', not pushes(busy.guid, 'hub', 'other hub'))
+new = sources[0]
+check('the hub knows the words of a finished download', until(
+    lambda: words('firewalled', urn(new.sha1)) == [1, 1], 65), words('firewalled', urn(new.sha1)))
 core.stop()
 core.start()
 check('it has them after a restart', all(s.guid.hex() in details().lower() for s in kept), details())

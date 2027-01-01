@@ -131,12 +131,14 @@ let really_recover_file file =
 let send_pings () =
   if !verbose then lprintf_nl "send_pings";
   try
-  if !new_shared_words then update_shared_words ();
+  let words_changed = !new_shared_words in
+  if words_changed then update_shared_words ();
   List.iter (fun s ->      
       server_send_ping s.server_sock s;
 
-      (* Nothing has changed *)
-      (* GnutellaProto.send_qrt_sequence s false; *)
+(* The new ones get it after their first ping *)
+      if words_changed && not s.server_need_qrt then
+        GnutellaProto.send_qrt_sequence s false;
       
       match s.server_query_key with
       | NoUdpSupport -> 

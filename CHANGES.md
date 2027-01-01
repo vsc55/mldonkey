@@ -82,6 +82,7 @@ Core
 * Gnutella and Gnutella2: send the tigertree of a file in the DIME format to the clients that ask for it so, as gtk-gnutella. They ignored it: if a part of the file was wrong they downloaded all of it again, and now only the wrong block
 * Gnutella2: the searches have results when the UDP port is closed in the router. The other clients sent them to that port instead of by the connection with the hub
 * Gnutella2: the files that we share can be downloaded: our answers to the searches had the address of the hub in place of ours, and no size, so that the other programs took the first letters of the name for it. They say our hubs too
+* Gnutella2: the searches of the others find our files. The hubs got a wrong list of the words of our files, that had all of them but ours, and they were not told about the new files. This last is fixed in Gnutella too
 * Gnutella2: download from the clients that can not receive connections, that are most of them, and upload to them: the core asks the hubs of the client to tell it to connect to us (a *push*), also when its address does not answer, and connects to the clients that ask it for the same. It needs that our port can be reached. The IPv6 addresses of the sources are not taken for an IPv4 one
 * Gnutella and Gnutella2: keep the sources of the downloads after a restart. They were saved, but the core could not read them again
 * Gnutella and Gnutella2: when a source is busy, try again when it says, usually 30 seconds later. The core connected again at once, and then waited up to 10 minutes
