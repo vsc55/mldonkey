@@ -155,6 +155,10 @@ let set_wtimeout t time =
   t.wtimeout <- time;
   t.next_wtimeout <- time +. !current_time
 
+(* something was written without waiting for CAN_WRITE *)
+let renew_wtimeout t =
+  t.next_wtimeout <- t.wtimeout +. !current_time
+
 let set_lifetime t time =
   t.lifetime <- time +. !current_time
 

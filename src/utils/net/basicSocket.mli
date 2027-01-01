@@ -43,6 +43,7 @@ val must_write : t -> bool -> unit
 val must_read : t -> bool -> unit
 val set_rtimeout : t -> float -> unit
 val set_wtimeout : t -> float -> unit
+val renew_wtimeout : t -> unit
 val set_lifetime : t -> float -> unit
 val set_handler : t -> handler -> unit
 val handler : t -> handler
