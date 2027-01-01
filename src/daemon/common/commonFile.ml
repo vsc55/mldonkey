@@ -528,9 +528,9 @@ let file_disk_name file =
 let set_file_fd file fd =
   (as_file_impl file).impl_file_fd <- Some fd
 
-let set_file_disk_name file filename =
+let set_file_disk_name ?copy file filename =
   let orig_fd = file_fd file in
-  Unix32.rename orig_fd filename
+  Unix32.rename ?copy orig_fd filename
 
 let file_downloaded file = (as_file_impl file).impl_file_downloaded
 

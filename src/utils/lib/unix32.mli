@@ -45,7 +45,9 @@ val close_all : unit -> unit
 
 val fds_size : int
 val filename : t -> string
-val rename : t -> string -> unit 
+(* [copy source destination]: if the new name is in another file system. The
+   source is removed after it *)
+val rename : ?copy:(string -> string -> unit) -> t -> string -> unit 
 val mtime : string -> float
 val mtime64 : t -> float
 val owner : string -> (string * string)

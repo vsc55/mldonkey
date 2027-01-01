@@ -253,11 +253,102 @@ let commit_errors = Hashtbl.create 10
 let commit_error_text file user reason =
   Printf.sprintf "could not commit download %s: %s" (file_num_and_name file user) reason
 
-(* None if the file is in the incoming directory, or why it is not. With
-   auto_commit it is tried again every few seconds: only a new reason is logged *)
-let file_try_commit file =
+(* A finished download whose incoming directory is in another file system. Its files
+   are copied first to a directory there, by another thread, and then they only have
+   to be renamed. One download at a time *)
+type moving = {
+    moving_file : file;
+    moving_incoming : shared_directory; (* where there was space for it *)
+    moving_dir : string;
+    moving_copies : (string, string) Hashtbl.t; (* each file of the download, and its copy *)
+    mutable moving_result : string option option; (* None while it copies, or its error *)
+  }
+
+let moving = ref None
+
+(* the others that asked for it meanwhile *)
+let waiting_to_move = ref []
+
+(* when the last copy of a download failed: a big file isn't tried again every few seconds *)
+let copy_failures = Hashtbl.create 10
+let copy_retry_delay = 300
+
+exception Copy_first
+exception Moving_later
+
+let is_moving file =
+  match !moving with
+  | Some m -> m.moving_file == file
+  | None -> false
+
+(* only files inside. Another user can write in the incoming directory: never follow a link *)
+let remove_moving_dir dir =
+  try
+    if Unix2.is_link dir then Sys.remove dir
+    else if Sys.file_exists dir then begin
+      List.iter (fun name -> Sys.remove (Filename.concat dir name)) (Unix2.list_directory dir);
+      Unix.rmdir dir
+    end
+  with e -> lprintf_nl "cannot remove %s: %s" dir (Printexc2.to_string e)
+
+let moving_finished () =
+  match !moving with
+  | None -> ()
+  | Some m ->
+      moving := None;
+      remove_moving_dir m.moving_dir
+
+let _ =
+  do_at_exit (fun _ ->
+    CommonCopy.cancel_and_wait 2.;
+    moving_finished ())
+
+let rec files_inside name =
+  if Unix2.is_directory name then
+    List.concat (List.map (fun file -> files_inside (Filename.concat name file))
+      (Unix2.list_directory name))
+  else [name]
+
+(* [commit] when it ends, with or without errors *)
+let start_moving file incoming commit =
+  let source = file_disk_name file in
+  (* hidden: it is not shared. And always the same one, for what a core that was
+     killed left there *)
+  let dir = Filename.concat incoming.shdir_dirname (".mlnet-moving-" ^ Filename.basename source) in
+  remove_moving_dir dir;
+  Unix.mkdir dir 0o700;
+  let copies = List.mapi (fun n name -> name, Filename.concat dir (string_of_int n))
+      (files_inside source) in
+  let m = {
+    moving_file = file;
+    moving_incoming = incoming;
+    moving_dir = dir;
+    moving_copies = Hashtbl.create 10;
+    moving_result = None } in
+  List.iter (fun (name, copy) -> Hashtbl.add m.moving_copies name copy) copies;
+  moving := Some m;
+  try
+    CommonCopy.start copies (fun error ->
+      m.moving_result <- Some error;
+      (* cancelled meanwhile *)
+      if file_state file <> FileDownloaded then moving_finished ()
+      else commit file;
+      let waiting = List.rev !waiting_to_move in
+      waiting_to_move := [];
+      List.iter commit waiting);
+    lprintf_nl "copying download %d to %s, in another file system" (file_num file)
+      incoming.shdir_dirname
+  with e ->
+    moving_finished ();
+    raise e
+
+(* None without errors: the file is in the incoming directory, or still on its way, and
+   then its state is FileDownloaded. Or why it can't be there. With auto_commit it is
+   tried again every few seconds: only a new reason is logged *)
+let rec file_try_commit file =
   let impl = as_file_impl file in
   let failed = ref None in
+  let later = ref false in
   let is_new reason =
     try Hashtbl.find commit_errors (file_num file) <> reason with Not_found -> true in
   if impl.impl_file_state = FileDownloaded then begin
@@ -267,8 +358,23 @@ let file_try_commit file =
         if primary == file then
        (try
           let file_name = file_disk_name file in
+          if !moving <> None && List.memq file !waiting_to_move then raise Moving_later;
+          let moved =
+            match !moving with
+            | Some m when m.moving_file == file ->
+                (match m.moving_result with
+                 | None -> raise Moving_later
+                 | Some None -> Some m
+                 | Some (Some reason) ->
+                     moving_finished ();
+                     Hashtbl.replace copy_failures (file_num file) (last_time ());
+                     failwith reason)
+            | _ -> None in
           let incoming =
-            incoming_dir
+            match moved with
+            | Some m -> m.moving_incoming
+            | None ->
+          incoming_dir
             (Unix2.is_directory file_name)
             ~needed_space:(file_size file)
             ~user:(file_owner file)
@@ -282,8 +388,31 @@ let file_try_commit file =
               Unix2.chmod new_name !Unix32.create_dir_mode;
             end;
 
+            let copy name new_name =
+              match moved with
+              | None -> raise Copy_first
+              | Some m ->
+                  match Hashtbl.find m.moving_copies name with
+                  | copy -> Unix.rename copy new_name
+                  (* the small files that a system leaves in a directory *)
+                  | exception Not_found -> Unix2.copy name new_name in
 (*          the next line really moves the file *)
-            set_file_disk_name file new_name;
+            (try
+                if Autoconf.windows then set_file_disk_name file new_name
+                else set_file_disk_name ~copy file new_name;
+                if moved <> None then moving_finished ()
+              with
+              | Copy_first ->
+                  if !moving = None then start_moving file incoming file_commit
+                  else begin
+                    Hashtbl.remove copy_failures (file_num file);
+                    waiting_to_move := file :: !waiting_to_move
+                  end;
+                  raise Moving_later
+              | e ->
+                  if moved <> None then moving_finished ();
+                  raise e);
+            Hashtbl.remove copy_failures (file_num file);
 
             if !!file_completed_cmd <> "" then
               script_for_file file incoming.shdir_dirname new_name;
@@ -325,7 +454,8 @@ let file_try_commit file =
                     lprintf_nl "Exception %s in file_commit secondaries" (Printexc2.to_string e);
             ) secondary_files
         with
-          Incoming_full ->
+        | Moving_later -> later := true
+        | Incoming_full ->
             let reason = "all incoming directories are full" in
             failed := Some reason;
             (* all the users get it: without the name *)
@@ -343,14 +473,21 @@ let file_try_commit file =
     | _ -> assert false
   end;
   (match !failed with
+  (* if it fails again with the same error, it is not told again *)
+  | None when !later -> ()
   | None -> Hashtbl.remove commit_errors (file_num file)
   | Some reason -> Hashtbl.replace commit_errors (file_num file) reason);
   !failed
 
 (* A commit that nobody asked for, possibly tried again every few seconds: tell
    the users of the GUIs who can see the download, once for each reason *)
-let file_commit file =
+and file_commit file =
   let last = try Some (Hashtbl.find commit_errors (file_num file)) with Not_found -> None in
+  let too_early =
+    not (is_moving file) &&
+    (try Hashtbl.find copy_failures (file_num file) + copy_retry_delay > last_time ()
+      with Not_found -> false) in
+  if not too_early then
   match file_try_commit file with
   | None -> ()
   | failed when failed = last -> ()
@@ -369,6 +506,7 @@ let file_cancel file user =
       List.iter (fun file ->
           try
             update_file_state impl FileCancelled;
+            if is_moving file then CommonCopy.cancel ();
             impl.impl_file_ops.op_file_cancel impl.impl_file_val;
             files =:= List2.removeq file !!files;
             done_files =:= List2.removeq file !!done_files;

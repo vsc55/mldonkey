@@ -246,7 +246,9 @@ COMMON_SRCS = \
   $(COMMON)/commonHasher.ml \
   $(COMMON)/commonHosts.ml \
   $(COMMON)/commonIndexing.ml \
-  $(COMMON)/commonHasher_c.c
+  $(COMMON)/commonHasher_c.c \
+  $(COMMON)/commonCopy.ml \
+  $(COMMON)/commonCopy_c.c
 
 COMMON_CLIENT_SRCS= \
   $(NET)/upnpClient.ml \
