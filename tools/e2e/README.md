@@ -12,7 +12,8 @@ make e2e                               # the same as the first, without sudo
 ```
 
 - Linux only, with `unshare`, `nsenter` and `ip` (packages util-linux and iproute2).
-- Each test runs in its own network namespace, without access to any other network. This
+- Each test runs in its own network namespace, without access to any other network, and with
+  its own processes: the ones that it leaves end with it, also after the time limit. This
   needs root, or a system that lets normal users create user namespaces.
 - `--keep` keeps the directories, with the log of each core (`log.txt`).
 
