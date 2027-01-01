@@ -123,11 +123,11 @@ core = Core('core', client_ip='"%s"' % IP, force_client_ip='true',
 mine, other = Rsa(), Rsa()
 
 # these two need time: the others are done while they wait
-begin = time.monotonic()
 silent = pair('nobody proves it', None, None)
 old_md4 = os.urandom(16)
 old = Peer(old_md4)
 check('a client without identity works', works(old), old.got)
+old_since = time.monotonic()    # later than its connection: the core counts 30 s from that
 a, b = pair('the first one leaves', None, None)
 time.sleep(1)
 check('the first one leaves: the second one waits', not b.answered() and not b.closed, b.got)
@@ -176,7 +176,7 @@ check('the first one left: the second one works', until(left.answered, 30, .1), 
 a, b = silent
 check('nobody proves it: the second one is closed', until(b.is_closed, 30, .1), b.got)
 check('nobody proves it: the first one stays', works(a), a.got)
-time.sleep(max(0, begin + 33 - time.monotonic()))
+time.sleep(max(0, old_since + 33 - time.monotonic()))
 new = Peer(old_md4, mine).query()
 check('a client that proves it, and an old one that does not: the new one works',
       until(new.answered, 5, .05), new.got)
