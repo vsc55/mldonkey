@@ -76,12 +76,37 @@ for start in 'first', 'second':
         check('console: it is not turned on', text in core.admin('set enable_soulseek true'))
         page = core.web('admin', '/submit?setoption=q&option=enable_soulseek&value=true')
         check('web: it is not turned on', text in page, page)
-        for version in 42, 44:
+        for version in 42, 45:
             gui = core.gui('admin', version)
             messages = gui.send(gui_message(28, string('enable_soulseek'), string('true')))
             check('GUI %d: it is not turned on' % version, 'Failure: ' + text in console(messages)
-                  and refusals(messages) == ([(28, 3, -1, 'enable_soulseek', text)] if version == 44 else []), messages)
+                  and refusals(messages) == ([(28, 3, -1, 'enable_soulseek', text)] if version == 45 else []), messages)
             gui.sock.close()
+        # version 45: one more byte in the messages of the options
+        def options(version):
+            """{(opcode, name of the option): (all the message, what is after the fields of 44)}"""
+            gui, result = core.gui('admin', version), {}
+            for op, d in gui.first:
+                if op in (36, 38):
+                    texts, pos = [], 0
+                    for _ in range(7):
+                        n = struct.unpack('<H', d[pos:pos + 2])[0]
+                        texts.append(d[pos + 2:pos + 2 + n].decode('latin1'))
+                        pos += 2 + n
+                    result[op, texts[2]] = d, d[pos + 1:]
+            gui.sock.close()
+            return result
+        old, new = options(44), options(45)
+        check('GUI 44: the options are as before', old and not any(end for _, end in old.values()),
+              [o for o, (_, end) in old.items() if end])
+        check('GUI 45: the same options, with one more byte', old.keys() == new.keys()
+              and all(new[o][0][:-1] == old[o][0] and len(new[o][1]) == 1 for o in old),
+              [o for o in new if o not in old or new[o][0][:-1] != old[o][0]])
+        missing = {name for (_, name), (_, end) in new.items() if end != b'\0'}
+        check('GUI 45: says which ones are of networks that are not here',
+              'enable_soulseek' in missing and missing <= {'enable_soulseek', 'enable_fasttrack'}
+              and all(new[36, name][1] == b'\1' for name in missing), missing)
+        check('GUI 45: some options of each kind', {op for op, _ in new} == {36, 38} and len(new) > 200, len(new))
         check('it can be set to false', 'value changed' in core.admin('set enable_soulseek false'))
         check('a network that is built is turned on', 'value changed' in core.admin('set enable_directconnect true'))
     core.stop()

@@ -1928,6 +1928,16 @@ let switches_not_built =
 
 let not_built = "this core was built without this network"
 
+(* Overnet and Kademlia are a part of eDonkey. They are not turned off without it:
+   the value is for a later version that has it *)
+let needs_network_not_built name =
+  List.mem_assoc name switches_not_built
+  || Autoconf.donkey <> "yes" && List.mem name ["enable_overnet"; "enable_kademlia"]
+
+(* for the interfaces, see version 45 in guiProto.ml *)
+let option_availability name =
+  if needs_network_not_built name then 1 else 0
+
 (* when the core starts *)
 let turn_off_networks_not_built () =
   List.iter (fun (name, o) ->
@@ -1942,7 +1952,7 @@ let turn_off_networks_not_built () =
 let check_port_option name value =
   (match String.lowercase (String.trim value) with
    | "true" | "yes" | "y" ->
-       if List.mem_assoc name switches_not_built then refuse_port name not_built;
+       if needs_network_not_built name then refuse_port name not_built;
        check_port_switch name
    | _ -> ());
   match List.filter (fun u -> u.port_name = name) !port_users with

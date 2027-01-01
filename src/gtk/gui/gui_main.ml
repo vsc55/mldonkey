@@ -352,7 +352,7 @@ let value_reader gui t =
         in
         iter list
     
-    | Add_section_option (section, o) ->
+    | Add_section_option (section, o, _) ->
         let optype = match o.option_type with
             "Bool" -> BoolEntry
           | "Filename" -> FileEntry
@@ -366,7 +366,7 @@ let value_reader gui t =
               client_sections := !client_sections  @[section, ref [line]]
         )          
     
-    | Add_plugin_option (section, o) ->
+    | Add_plugin_option (section, o, _) ->
         let optype = match o.option_type with
             "Bool" -> BoolEntry
           | "Filename" -> FileEntry

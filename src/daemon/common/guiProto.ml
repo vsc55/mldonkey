@@ -31,7 +31,7 @@ let gui_extension_poll = 1
   
 let to_gui_last_opcode = 62
 let from_gui_last_opcode = 78
-let best_gui_version = 44
+let best_gui_version = 45
   
 (* I will try to report all changes to the protocol here: send me patches
 if I don't !
@@ -133,6 +133,15 @@ Version 44: users and groups. Integers are int32 if nothing else is said.
   as it was written when it was created or renamed.
   The session that sent the request never ends because of it. The other ones of
   the user end after a new password or name.
+
+Version 45:
+  Core -> GUI: messages 36 [ADD_SECTION_OPTION] and 38 [ADD_PLUGIN_OPTION]
+    New field at the end (int8), always sent: 0 if the option is available, 1 if
+      it is not because it needs a network that this core was built without. There
+      can be more in the future: any other number is an option that is not
+      available. It doesn't change while the core runs. An option that is in both
+      messages has the same number. These options are off, and the answer to a
+      request that turns one on is a message 60, as before.
 
   *)
   
@@ -391,10 +400,10 @@ type to_gui =
 | Shared_file_unshared of int
 
 (* New message for protocol 5 *)
-| Add_section_option of string * Options.option_info 
+| Add_section_option of string * Options.option_info * int (* see option_availability *)
   
 (* New message for protocol 6 *)
-| Add_plugin_option of string * Options.option_info
+| Add_plugin_option of string * Options.option_info * int
 
 | BadPassword of int (* seconds until logins are possible again, or 0 *)
 | CleanTables of (* clients *) int list * (* servers *) int list
