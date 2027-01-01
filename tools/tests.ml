@@ -373,7 +373,21 @@ let test_donkey () =
   takes "another one was the owner" false ~owner:"other" (500, None, None);
   takes "the old one is being checked" false (5, None, Some "other");
   takes "the old one doesn't prove it" true (500, None, None);
-  takes "the old one failed" true (5, Some false, Some "other")
+  takes "the old one failed" true (5, Some false, Some "other");
+  t "keys of the clients" "true false true false true" (fun () ->
+    Hashtbl.clear G.md4_keys;
+    let now = BasicSocket.last_time () in
+    let md4 n = Md4.Md4.string (string_of_int n) in
+    let there n = string_of_bool (G.find_md4_key (md4 n) <> None) in
+    for i = 1 to G.max_md4_keys do G.add_md4_key (md4 i) "key" (now - 20000 + i) done;
+    G.add_md4_key (md4 1) "key" now; (* seen again: it is not the oldest one now *)
+    G.add_md4_key (md4 0) "key" now;
+    let full = there 1 ^ " " ^ there 2 ^ " " ^ there 0 in
+    let few = Hashtbl.length G.md4_keys < G.max_md4_keys in
+    G.add_md4_key (md4 3) "key" (now - G.md4_key_life - 1);
+    let old = there 3 in
+    Hashtbl.clear G.md4_keys;
+    sprintf "%s %s %b" full old few)
 
 (* the signatures were calculated without Crypto++: they have to be the same ones
    in all the programs *)
