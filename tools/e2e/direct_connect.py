@@ -161,6 +161,9 @@ for name in sums:
     check('%s from %s' % (name, 'EiskaltDC++' if mine else 'MLDonkey'),
           arrived(name, core.path('incoming/files') if mine else incoming),
           (core.admin('vd')[-300:], rpc('queue.list')[-300:]))
+totals = core.totals()
+check('the totals have what was sent and received', totals.get('Direct Connect') == totals.get(None) ==
+      (sum(SIZES.values()), SIZES['big']), totals)
 core.stop()
 check('EiskaltDC++: still running', eiskalt.poll() is None)
 eiskalt.terminate()

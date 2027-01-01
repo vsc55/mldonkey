@@ -93,6 +93,8 @@ end_pos !counter_pos b.len to_read;
             c.client_total_downloaded <- c.client_total_downloaded ++ (new_downloaded -- old_downloaded);
             c.client_session_downloaded <- c.client_session_downloaded ++ (new_downloaded -- old_downloaded);
             client_must_update (as_client c);
+            CommonStats.global_count_download network c.client_country_code
+              (new_downloaded -- old_downloaded);
 
             if new_downloaded = file_size file then
               download_finished file;

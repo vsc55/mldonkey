@@ -1369,6 +1369,9 @@ let client_downloaded c sock nread = (* TODO check tth while loading, abort if e
         | Some u -> u.user_downloaded <- u.user_downloaded ++ downloaded 
         | _ -> () );
         c.client_downloaded <- c.client_downloaded ++ downloaded;
+        if downloaded > Int64.zero then
+          CommonStats.global_count_download network
+            (Geoip.get_country_code_option (peer_ip sock)) downloaded;
         buf_used b b.len;
         if c.client_pos > (file_downloaded file) then (* update downloading state *) (* TODO check tth while loading *)
           add_file_downloaded (as_file file.file_file) (c.client_pos -- (file_downloaded file));
@@ -1574,6 +1577,8 @@ let dc_upload c bytes =
           c.client_uploaded <- c.client_uploaded ++ uploaded;
           (match c.client_state with
           | DcUpload (dcsh,_,_,_) ->
+              CommonStats.global_count_upload network
+                (Geoip.get_country_code_option (peer_ip sock)) uploaded;
               (try
                 let sh = CommonUploads.find_by_name dcsh.dc_shared_codedname in
                 sh.shared_impl.impl_shared_uploaded <- c.client_pos;

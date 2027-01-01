@@ -165,6 +165,22 @@ class Core:
         gui.sock.close()
         return result
 
+    def totals(self):
+        """bytes sent and received since it started: {name of the network, or None for all: (sent, received)}"""
+        result = {}
+        gui = self.gui('admin')
+        for op, d in gui.first + gui.read(1):  # the message 49 comes each second
+            if op == 49:
+                result[None] = struct.unpack('<qq', d[:16])
+            elif op == 20:
+                pos = 4
+                n = struct.unpack('<H', d[pos:pos + 2])[0]
+                name, pos = d[pos + 2:pos + 2 + n].decode(), pos + 2 + n + 1
+                pos += 2 + struct.unpack('<H', d[pos:pos + 2])[0]
+                result[name] = struct.unpack('<qq', d[pos:pos + 16])
+        gui.sock.close()
+        return result
+
     def stop(self):
         """check that it ends well"""
         check('%s: still running' % os.path.basename(self.dir), self.process.poll() is None)

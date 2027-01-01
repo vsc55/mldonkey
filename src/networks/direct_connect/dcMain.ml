@@ -162,8 +162,8 @@ let _ =
         network_netname = network.network_name;
         network_netflags = network.network_flags;
       network_enabled = network.op_network_is_enabled ();
-        network_uploaded = Int64.zero;
-        network_downloaded = Int64.zero;
+        network_uploaded = CommonStats.network_uploaded network;
+        network_downloaded = CommonStats.network_downloaded network;
       network_connected_servers = List.length !connected_servers;
       });
   network.op_network_search <- (fun q buf -> (* DC search function *)
