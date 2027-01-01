@@ -291,6 +291,15 @@ type client = {
     mutable client_ut_metadata_msg : int64;
     (* parts of the torrent sent in this connection *)
     mutable client_metadata_sent : int;
+
+    (* the port where it accepts connections, 0 if we don't know it *)
+    mutable client_listen_port : int;
+    (* the exchange of peers: the number of the messages for this client (0: it doesn't
+       want them), when they were sent and received, and the peers that it knows from us *)
+    mutable client_ut_pex_msg : int;
+    mutable client_pex_sent_time : int;
+    mutable client_pex_received_time : int;
+    mutable client_pex_sent : (Ip.t * int) list;
   }
 
 and tracker_info = {

@@ -131,6 +131,7 @@ Phase 4: other programs and code not reviewed
 | 4.4 (done) | Review of the rest | the readers of files of others first: `commonMultimedia`, `commonPictures`, `donkeyImport`; then `giftParser`, `guiEncoding`, `gettext`, `*Pandora`, `*Supernode`, `commonBitzi` | L |
 | 4.5 (done) | Clean-up of protocols | what 4.3 proposed, with the decisions of the next section | L |
 | 4.6 (done) | Problems found and not fixed | the ones chosen for 3.3.0, below. The others are for later | M |
+| 4.7 (done) | BitTorrent: exchange of peers (PEX) | moved from the next version by the user on 2027-01-01. At most one message each minute and 50 peers, none in private torrents, and limits for false addresses. Checked with libtorrent 2.0.12 and Transmission 4.1.1 | M |
 
 4.2, on 2026-12-31, with a new installation and official images of Debian and Ubuntu:
 
@@ -403,7 +404,6 @@ only speaks the version 1, and finds only a part of the network (the text of the
 
 Assigned to this version by the user on 2027-01-01, nothing is written yet. First, the small ones:
 
-- BitTorrent: the exchange of peers (PEX).
 - BitTorrent: encrypted connections.
 - Gnutella2: check by parts the files of more than 256 MB. The tigertree of Shareaza has 256 parts at most: in these
   files they are bigger than our blocks, so they are only checked at the end.

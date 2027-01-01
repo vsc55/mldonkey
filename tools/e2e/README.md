@@ -51,6 +51,7 @@ make e2e                               # the same as the first, without sudo
 | `other_disk` | the temp and incoming directories are in different file systems: a finished download whose copy fails stays complete, also a torrent with several files, and the next time it arrives. With a slow disk the core answers during the copy; a download cancelled, and a core that ends or is killed, in the middle of it. Needs a C compiler |
 | `two_networks` | a download that is added again in another network, with the same name of temp file: it is refused with the reason, and the first one continues |
 | `http_downloads` | two downloads at the same time from the same web server, that closes the connection after each answer or not, with and without ranges, also in chunks. A connection that is cut in the middle of a file |
+| `pex` | BitTorrent: the exchange of peers, with simulated clients: the ones that the core gets and sends, the addresses that it refuses, one message each minute, private torrents, and the option `use_pex` |
 | `dc_shares` | Direct Connect shares only what is in the shared directories now: files that change, also while the core is stopped, removed ones, a directory that is not shared anymore, and new files while it hashes others. The list of files for the other clients |
 
 These ones use other programs or take some minutes, so they only run if they are named. CI runs the ones of
@@ -60,6 +61,7 @@ Gnutella2:
 | --- | --- | --- |
 | `amule` | downloads in both directions with aMule, with a simulated eDonkey server | `amule-daemon` `amule-utils` |
 | `torrent_clients` | torrents and magnet links in both directions with libtorrent (qBittorrent, Deluge) and Transmission | `python3-libtorrent` `transmission-daemon` `transmission-cli` |
+| `pex_clients` | the exchange of peers of BitTorrent with libtorrent and Transmission: each one finds the clients that the tracker does not give | `python3-libtorrent` `transmission-daemon` `transmission-cli` |
 | `direct_connect` | downloads in both directions with EiskaltDC++, with a simulated hub | `eiskaltdcpp-daemon` |
 | `ftp_ssh` | FileTP by FTP and by SSH: whole files, continued after the core dies, a user in the address, and files that are not there. It needs root | `vsftpd`, `openssh-server`, `openssh-client`, and `make utils` for `get_range` |
 | `gnutella` | finds the network with a simulated web cache, searches, and downloads in both directions with gtk-gnutella, which also has to find a damaged block with our tigertree and download only that one again. | gtk-gnutella, not packaged: build it with `--topless` and give its path in `GTK_GNUTELLA`. With GCC 15, 1.3.2 only builds as C17: a script that runs `gcc -std=gnu17 "$@"`, given with `--cc=` |

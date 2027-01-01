@@ -895,6 +895,11 @@ let new_client file peer_id kind cc =
           client_utorrent_extension = false;
           client_ut_metadata_msg = -1L;
           client_metadata_sent = 0;
+          client_listen_port = 0;
+          client_ut_pex_msg = 0;
+          client_pex_sent_time = 0;
+          client_pex_received_time = 0;
+          client_pex_sent = [];
           client_azureus_messaging_protocol = false;
         } and impl = {
           dummy_client_impl with

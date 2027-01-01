@@ -574,6 +574,53 @@ let test_valid_peer () =
   List.iter (t false "192.0.2.1") [0; -1; 65536];
   t false ~id:(Options.(!!) BTOptions.client_uid) "192.0.2.1" 6881
 
+let test_exchange_of_peers () =
+  let module P = BTPex in
+  let ip = Ip.of_string in
+  let show l = String.concat " " (List.map (fun (i, port) -> sprintf "%s:%d" (Ip.to_string i) port) l) in
+  let t name expected f =
+    test ~s:("BT exchange of peers: " ^ name) (fun () ->
+      let r = f () in
+      if r <> expected then failwith (sprintf "%S" r)) in
+  let added l = Bencode.encode (Bencode.Dictionary ["added", Bencode.String (P.compact l)]) in
+  let host n = ip (sprintf "192.0.2.%d" n) in
+  let internet = ip "198.51.100.1" and lan = ip "192.168.1.9" in
+  let parse ?(sender = internet) l = show (P.parse sender (added l)) in
+  t "one" "192.0.2.1:6881" (fun () -> parse [host 1, 6881]);
+  t "one port for each address" "192.0.2.1:6881 192.0.2.2:1"
+    (fun () -> parse [host 1, 6881; host 1, 80; host 2, 1]);
+  t "port 0, this host and multicast" ""
+    (fun () -> parse ~sender:lan [host 1, 0; ip "127.0.0.1", 4001; ip "0.0.0.0", 4001; ip "224.0.0.1", 9]);
+  t "a local network from Internet" "" (fun () -> parse [lan, 80; ip "10.0.0.1", 80]);
+  t "a local network from itself" "10.0.0.1:80" (fun () -> parse ~sender:lan [ip "10.0.0.1", 80]);
+  t "too many" "100" (fun () ->
+    let rec many n = if n = 0 then [] else (host n, 1000 + n) :: many (n-1) in
+    string_of_int (List.length (P.parse internet (added (many 200)))));
+  List.iter (fun s -> t (sprintf "%S" s) "" (fun () -> show (P.parse internet s)))
+    [""; "x"; "de"; "i1e"; "d5:addedi1ee"; "d5:added5:12345e"; "d5:addedlee"; "d5:added999:xe"];
+  let message sent current = match P.message sent current with
+    | None -> "nothing"
+    | Some (payload, sent) -> sprintf "%S %s" payload (show sent) in
+  let a = (ip "1.2.3.4", 258) and b = (ip "5.6.7.8", 772) in
+  t "the first message" "\"d5:added6:\\001\\002\\003\\004\\001\\0027:added.f1:\\0167:dropped0:e\" 1.2.3.4:258"
+    (fun () -> message [] [a, 16]);
+  t "the same peer twice" (message [] [a, 16]) (fun () -> message [] [a, 16; a, 16]);
+  t "no change" "nothing" (fun () -> message [a] [a, 16]);
+  t "nobody" "nothing" (fun () -> message [] []);
+  t "one comes and one leaves"
+    "\"d5:added6:\\005\\006\\007\\b\\003\\0047:added.f1:\\0007:dropped6:\\001\\002\\003\\004\\001\\002e\" 5.6.7.8:772"
+    (fun () -> message [a] [b, 0]);
+  t "50 in each message, and the rest in the next one" "50 50 20 nothing" (fun () ->
+    let rec many n = if n = 0 then [] else ((host n, 1000 + n), 0) :: many (n-1) in
+    let rec iter sent = match P.message sent (many 120) with
+      | None -> "nothing"
+      | Some (payload, s) ->
+          sprintf "%d %s" (List.length (P.parse internet payload)) (iter s) in
+    iter []);
+  t "an address of a local network" "false true true" (fun () ->
+    sprintf "%b %b %b" (P.can_share lan internet) (P.can_share lan (ip "10.1.1.1"))
+      (P.can_share internet lan))
+
 let test_bootstrap_nodes () =
   let module O = BTOptions in
   let show l = String.concat " " (List.map (fun (host, port) -> sprintf "%s:%d" host port) l) in
@@ -1423,6 +1470,7 @@ let () =
   test_directory_error ();
   test_mail ();
   test_valid_peer ();
+  test_exchange_of_peers ();
   test_bootstrap_nodes ();
   test_login ();
   test_password_hash ();
