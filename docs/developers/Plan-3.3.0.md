@@ -232,6 +232,8 @@ Since f65c32c1 it has other addresses.
 | BitTorrent: a torrent with two files of the same name on the disk never finished | 45314520 |
 | Direct Connect: the links in the list of a user with `/`, `\` or `:` in the nick did not work | 9239dd33 |
 | Direct Connect: with 32 bits, a download of more than 1 GB never ended. It came with the limit at the end of the file of 3.2.2 (af66875a). Checked on 2027-01-01 in Debian 12 for i386, with OCaml 4.13 and EiskaltDC++: 3.2.2 got 643 MB from the network and wrote nothing, 3.3.0 got files of 1.2 and 2.2 GB complete. All the tests pass there too | de171e53 |
+| With 32 bits and a limit of more than 14 million open files, as in some containers, the core did not start | 3c4fde9c |
+| Direct Connect: without a limit of upload speed, an upload was cut after 60 seconds, also with 64 bits | ab80ac18 |
 | GUI protocol: a number like 12.05 was sent as 12.5 | c1f27d76 |
 | GUI protocol: a GUI did not get the counters of a shared file after an even number of changes | 3f05e99e |
 | eDonkey took the temp file of a download of Gnutella2 for its own: an error, or the core did not start | ccd6a130 |
