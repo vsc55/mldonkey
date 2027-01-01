@@ -170,11 +170,9 @@ let rec find_request c sock headers =
                 let s = Printf.sprintf "GET %s HTTP/1.1" url in
                 
                 let nblocks = CommonUploads.tiger_blocks (file_size file) in
-                let tiger_pos = CommonUploads.tiger_pos nblocks in
-                let end_pos = tiger_pos + nblocks in
-(* 24 is the size of SHA1 digests *)
-                let end_pos = end_pos * 24 in
-                let range = Printf.sprintf "0-%d" (end_pos-1) in
+(* Not only the hashes that we need: they can be inside of a DIME message, that is
+   of no use without its end *)
+                let range = Printf.sprintf "0-%d" (max_ttr_size nblocks - 1) in
                 
                 if !verbose_msg_clients then
                   lprintf "[TTR] Requesting ttr with range %s\n" range;
@@ -345,7 +343,8 @@ and client_parse_header c gconn sock (first_line, headers) =
       try
         let (range,_) = List.assoc "content-range" headers in
         try
-          let npos = (String.index range 'b')+6 in
+(* Shareaza sends the range of a tigertree without unit nor size: "0-2975" *)
+          let npos = try (String.index range 'b')+6 with Not_found -> 0 in
           let dash_pos = try String.index range '-' with _ -> -10 in
           let slash_pos = try String.index range '/' with _ -> -20 in
           let star_pos = try String.index range '*' with _ -> -30 in
@@ -358,12 +357,13 @@ and client_parse_header c gconn sock (first_line, headers) =
           in
           let len = String.length range in
           let y = Int64.of_string (
-              String.sub range (dash_pos+1) (slash_pos - dash_pos - 1))
+              String.sub range (dash_pos+1)
+                ((if slash_pos < 0 then len else slash_pos) - dash_pos - 1))
           in
           if x < Int64.zero || y < x then
             failwith "Bad range"
           else
-          if slash_pos = star_pos - 1 then 
+          if slash_pos < 0 || slash_pos = star_pos - 1 then 
             x, Int64.succ y (* "bytes x-y/*" *)
           else
           let z = Int64.of_string (
