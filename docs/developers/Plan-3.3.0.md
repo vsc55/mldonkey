@@ -206,6 +206,13 @@ Since f65c32c1 it has other addresses.
 | The end-to-end test `crash` could fail with all the tests at the same time | 7d2c81b2 |
 | A torrent that was already finished and shared "started" when it was sent again, and nothing appeared. Now it is refused, with the reason | de558a61 |
 | CI used Ubuntu 24.04. Now it uses 26.04 LTS, with GCC 15 | 3bb7100d |
+| Gnutella2: Shareaza refused all our downloads, and blocked the address for 30 minutes | 2ca7027a |
+| Gnutella2: the connection was closed when Shareaza sent a tigertree, so each source gave only one part | e65e9397 |
+| Gnutella2: the searches had no results if the UDP port was closed in the router | 41d7228d |
+| Gnutella2: nobody could download from us: our answers to the searches had the address of the hub, and no size | c55da029 |
+| Gnutella2: no *push*, so no transfer with the clients that can't receive connections | 00db0cd9 |
+| Gnutella and Gnutella2: the saved sources of the downloads could not be read after a restart | 37fadff6 |
+| Gnutella and Gnutella2: a busy source got another connection at once, and then none for up to 10 minutes. Now it is tried again when it says | 690b8f1c |
 
 All the problems of this list are done.
 
@@ -331,7 +338,7 @@ Pending
 | Release | State | CI |
 | --- | --- | --- |
 | 3.2.2 | released on 2026-12-31: in `master`, with the tag `release-3-2-2` | Ubuntu and Gentoo passed |
-| 3.3.0 | ready in its branch, on top of 3.2.2. Not in `master`, and without a tag | Ubuntu 26.04, Gentoo and macOS passed with a4ea16f6; after it only this plan changed |
+| 3.3.0 | ready in its branch, on top of 3.2.2. Not in `master`, and without a tag | Ubuntu 26.04, Gentoo and macOS passed with f77760d9. After it come the changes of Gnutella2, not pushed yet: tested in Ubuntu 26.04 |
 
 OCaml 5 and Windows fail in CI, as expected.
 
@@ -346,6 +353,7 @@ only speaks the version 1, and finds only a part of the network (the text of the
 
 - Any transfer in FastTrack: no node was found.
 - Uploads to clients of the real networks: nobody asked in the tests of 4.2. The tests with other programs do them.
+- The *push* of Gnutella2 in the real network: it needs an open port. It is tested with a simulated hub.
 - The GTK interfaces: they need lablgtk2, that Ubuntu 26.04 doesn't have as a package. opam has it (2.18.14), not tried.
 - Real use in macOS: can't be tested, there is no Mac. It doesn't stop the release. CI builds the core there and
   passes the unit tests (1f106eae). The end-to-end tests are only for Linux.
@@ -368,8 +376,6 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
   it. The core has none of them.
 - Gnutella: use it for a version, then decide if it is on by default.
 - Gnutella2: the same. What it lacks, compared with Shareaza:
-  - a check of the *push* in the real network, that needs an open port. 3.3.0 has it, in both directions, for the
-    clients that can't receive connections, and it is tested with a simulated hub (test `gnutella2`).
   - the tigertree of Shareaza has 256 parts at most: in the files of more than 256 MB they are bigger than our
     blocks, so these files are only checked at the end.
   - IPv6.
