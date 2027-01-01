@@ -51,6 +51,7 @@ Build
 
 Core
 
+* Direct Connect: with a system of 32 bits, downloads with 1 GB or more left didn't write anything
 * OpenFT and OpenNap were removed: they could not be built. Their options are not used anymore
 * the unused modules `commonBitzi` and `donkeySupernode` were removed
 * start again after a crash in a container: `mlnet.pid` had the number of the new core
