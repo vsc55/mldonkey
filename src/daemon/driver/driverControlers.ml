@@ -326,7 +326,7 @@ Use '$rhelp command$n' or '$r? command$n' for help on a command.
             if not !verbose_no_login then lprintf_nl "Authenticated user: %s" user;
             let module M = CommonMessages in
             Buffer.add_string buf M.full_access;
-            (match DriverInteractive.real_startup_message () with
+            (match DriverInteractive.real_startup_message o.conn_user.ui_user with
                Some s -> Buffer.add_string buf ("\n" ^ s);
              | None -> ())
         | Login_refused ->
@@ -1282,7 +1282,7 @@ let http_handler o t r =
               (Printf.sprintf (_b "Welcome to MLDonkey")) Autoconf.current_version);
             if !!motd_html <> "" then Buffer.add_string buf !!motd_html;
             if user2_is_admin o.conn_user.ui_user then
-            (match DriverInteractive.real_startup_message () with
+            (match DriverInteractive.real_startup_message o.conn_user.ui_user with
                Some s -> Buffer.add_string buf (Printf.sprintf "<p><pre><b><h3>%s</b></h3></pre>" s);
              | None -> ())
 

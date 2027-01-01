@@ -175,7 +175,7 @@ class Core:
             self.process.kill()
             code = 'timeout'
         check('%s: exit 0' % os.path.basename(self.dir), code == 0, code)
-        lines = [l[20:].strip() for l in self.log().splitlines()
+        lines = [re.sub(r'\[\d+-\d+\]', '[...]', l[20:].strip()) for l in self.log().splitlines()
                  if re.search('xception|unexpected', l)]
         for l in sorted(set(lines)):
             print('     log: %s (%d)' % (l, lines.count(l)))
@@ -187,7 +187,7 @@ class Gui:
         self.sock.sendall(gui_message(0, int32(version)))
         if login:
             self.sock.sendall(gui_message(52, string(core.passwords[user]), string(user)))
-            self.read(1)
+            self.first = self.read(1)  # what every GUI gets after the login
 
     def read(self, silence=.5):
         """the messages that arrive until there is nothing for some time: (opcode, data)"""

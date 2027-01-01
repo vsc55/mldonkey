@@ -425,18 +425,22 @@ let block_received c md4 begin_pos bloc bloc_pos bloc_len =
               CommonSwarming.received up begin_pos bloc bloc_pos bloc_len
             with
             | e ->
+                (* only to the users who can see the download *)
+                let to_console m =
+                  CommonEvent.add_event (User_message_event (fun user ->
+                    if user2_allow_file_view (as_file file) user then Some m else None)) in
                 let m =
 (*          Printf.sprintf "File %s begin_pos=%s bloc_begin=%d bloc_len=%d:\nError %s while writing block%s\n" (file_best_name file) (Int64.to_string begin_pos) t.Q.bloc_begin t.Q.bloc_len (Printexc2.to_string e)  *)
                   (match e with 
                       Unix.Unix_error (Unix.ENOSPC, _, _) -> " (Disk full?)"
                     | _ -> "") in
 (*                    Printf2.lprint_string m; *)
-                CommonEvent.add_event (Console_message_event m);
+                if m <> "" then to_console m;
                 if e <> End_of_file then begin
                     let m = Printf.sprintf "File %s paused, exception %s.\n"
                               (file_best_name file) (Printexc2.to_string e) in
                     Printf2.lprint_string m;
-                    CommonEvent.add_event (Console_message_event m);
+                    to_console m;
                     file_pause (as_file file) (CommonUserDb.admin_user ());
                     raise e
                   end

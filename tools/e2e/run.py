@@ -6,7 +6,8 @@ here = os.path.dirname(os.path.abspath(__file__))
 TESTS = ['startup', 'permissions', 'sessions', 'accounts', 'passwords', 'web',
          'mails_and_peers', 'same_md4', 'magnet', 'slow_peer', 'natpmp', 'transfers', 'missing_network', 'hub_names',
          'merged_state', 'recheck', 'crash', 'killed', 'shared_changes',
-         'file_format', 'https', 'dc_shares', 'overnet', 'used_ports', 'network_state', 'finished_torrent']
+         'file_format', 'https', 'dc_shares', 'overnet', 'used_ports', 'network_state', 'finished_torrent',
+         'console_messages']
 
 # with programs that have to be installed: only if they are named
 OTHERS = ['ftp_ssh', 'amule', 'torrent_clients', 'direct_connect', 'gnutella', 'gnutella2']
@@ -22,7 +23,8 @@ for t in args.tests:
 if not os.access(args.mlnet, os.X_OK):
     parser.error('%s not found: run make first' % args.mlnet)
 
-namespace = ['unshare', '-n'] if os.geteuid() == 0 else ['unshare', '-r', '-n']
+# its own mounts too: a test that fails leaves nothing mounted
+namespace = ['unshare', '-n', '-m'] if os.geteuid() == 0 else ['unshare', '-r', '-n', '-m']
 if subprocess.run(namespace + ['true']).returncode != 0:
     sys.exit('No network namespaces: run it as root')
 
