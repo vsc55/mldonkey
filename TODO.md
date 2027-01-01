@@ -11,9 +11,6 @@ Web interface
 Networks
 --------
 
-* BitTorrent tracker: the counters of seeders and leechers can differ from the list
-  of peers.
-
 * eDonkey: a client without SecureUserIdent can lose its connection if another one,
   with its MD4, proves an identity.
 
