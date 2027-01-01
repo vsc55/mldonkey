@@ -191,21 +191,37 @@ let copy oldname newname =
         end in
       copy_file ()))
   
+(* The first part of a rename. True if the file had to be copied, because newname is
+   in another file system: then oldname is still there. If it fails nothing changes *)
+let rename_or_copy oldname newname =
+  try
+    Unix.rename oldname newname;
+    false
+  with Unix_error(EXDEV,_,_) ->
+      lprintf_nl "COPY %s TO %s" oldname newname;
+      (try copy oldname newname with e ->
+          exn_drop Sys.remove newname;
+          raise e);
+      true
+
+(* the second part: newname is complete, and the worst case is a file too many *)
+let remove_copied oldname =
+  try Sys.remove oldname with e ->
+    lprintf_nl "cannot remove %s after its copy: %s" oldname (Printexc2.to_string e)
+
 let rename oldname newname =
-  if oldname <> newname then
-  try Unix.rename oldname newname with
-    Unix_error(EXDEV,_,_) ->
-(* renaming is not enough, we must COPY *)
-      lprintf_nl "COPY %s TO %s" oldname newname; 
-      let copied = ref false in
-      try
-        copy oldname newname; 
-        copied := true;
-        Sys.remove oldname 
-      with 
-        _ -> 
-          if not !copied then
-            Sys.remove newname
+  if oldname <> newname && rename_or_copy oldname newname then
+    remove_copied oldname
+
+(* the directories inside this one without files, and itself if nothing is left *)
+let rec remove_empty_directories dirname =
+  (try
+      List.iter (fun file ->
+        let filename = Filename.concat dirname file in
+        if is_directory filename && not (is_link filename) then
+          remove_empty_directories filename) (list_directory dirname)
+    with _ -> ());
+  exn_drop Unix.rmdir dirname
       
 external c_seek64 : Unix.file_descr -> int64 -> Unix.seek_command -> int64 =
   "unix_lseek_64" 

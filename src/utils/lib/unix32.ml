@@ -261,6 +261,7 @@ module FDCache = struct
         (Printexc2.to_string e);
       raise e
 
+    (* true if the file had to be copied, and the original is still there *)
     let multi_rename t f file =
       try
       check_destroyed t;
@@ -270,12 +271,11 @@ module FDCache = struct
        Unix2.chmod d !create_dir_mode;
        Unix2.can_write_to_directory d);
       (try
-        Unix2.rename t.filename (Filename.concat f file);
+        Unix2.rename_or_copy t.filename (Filename.concat f file)
       with
         Unix.Unix_error (Unix.EACCES, _, _) when
           Autoconf.windows && (Unix2.list_directory t.filename = [])
-        -> remove t);
-      destroy t
+        -> remove t; false)
       with e ->
       lprintf_nl "Exception in FDCache.multi_rename %s %s: %s"
         t.filename
@@ -594,10 +594,27 @@ module MultiFile = struct
     let destroy t =
       List.iter (fun file -> FDCache.destroy file.fd) t.files
 
+    (* all the files, or none: what is left in the old directory is removed after this *)
     let rename t f =
       close t;
-      List.iter (fun file -> FDCache.multi_rename file.fd f file.filename) 
-        t.files
+      let moved = ref [] in
+      (try
+          List.iter (fun file ->
+            let copied = FDCache.multi_rename file.fd f file.filename in
+            moved := (file, copied) :: !moved) t.files
+        with e ->
+          List.iter (fun (file, copied) ->
+            let new_name = Filename.concat f file.filename in
+            try
+              if copied then Sys.remove new_name
+              else Unix2.rename new_name file.fd.FDCache.filename
+            with e -> lprintf_nl "cannot move %s back: %s" new_name (Printexc2.to_string e)
+          ) !moved;
+          Unix2.remove_empty_directories f;
+          raise e);
+      List.iter (fun (file, copied) ->
+        if copied then Unix2.remove_copied file.fd.FDCache.filename) !moved;
+      destroy t
 
     let ftruncate64 t size sparse =
       t.size <- size
@@ -917,6 +934,7 @@ module SparseFile = struct
       let nchunks = Array.length t.chunks in
       
       let file_out = FDCache.create f true in
+      let copied = ref [] in
       
       let rec iter pos index chunk_begin chunk_len =
         if chunk_len > zero then
@@ -943,15 +961,19 @@ module SparseFile = struct
           FDCache.copy_chunk chunk.fd file_out
             in_chunk_pos pos max_len;
 
-          if chunk.fd != zero_chunk_fd () then FDCache.remove chunk.fd;
+          if chunk.fd != zero_chunk_fd () then copied := chunk.fd :: !copied;
 
           iter (pos ++ max_len) (index+1) (chunk_begin ++ max_len)
             (chunk_len -- max_len)
 
       in
-        iter zero 0 chunk_begin chunk_len;
-        FDCache.close file_out;
-        ()
+        (try
+            iter zero 0 chunk_begin chunk_len;
+            FDCache.close file_out
+          with e ->
+            (try FDCache.remove file_out with _ -> ());
+            raise e);
+        List.iter FDCache.remove !copied
 (* (* why is that commented off ? Does SparseFile.rename actually work ? *)
         Sys.rename t.dirname f;
         List.iter (fun file ->
