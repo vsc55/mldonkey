@@ -171,7 +171,6 @@ let update_groups_of_files user =
         match file_group file with
         | Some g when not (List.mem g user.user_groups) ->
             set_file_group file user.user_default_group;
-            file_must_update file;
             changed := true
         | _ -> ());
   !changed
@@ -179,9 +178,7 @@ let update_groups_of_files user =
 let give_files user new_owner =
   let files = ref [] in
   with_files (fun file -> if owned_by user file then files := file :: !files);
-  List.iter (fun file ->
-      set_file_owner file new_owner;
-      file_must_update file) !files;
+  List.iter (fun file -> set_file_owner file new_owner) !files;
   ignore (update_groups_of_files new_owner)
 
 (*************************************************************************)
