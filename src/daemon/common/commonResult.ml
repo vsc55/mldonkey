@@ -143,12 +143,19 @@ let dummy_result = {
 let result_download rs names force user =
   let r = IndexedResults.get_result rs in
   let files = ref [] in
+  let refused = ref None in
   CommonNetwork.networks_iter (fun n ->
       (* Temporarily download results only from the network that returned the result *)
       if (n.network_num = r.result_source_network) then
-      files := (CommonNetwork.network_download n r user user.user_default_group) :: !files
+      try
+        files := (CommonNetwork.network_download n r user user.user_default_group) :: !files
+      with Failure reason as e ->
+        refused := Some reason;
+        raise e (* networks_iter writes it in the log *)
   );
-  !files  
+  match !files, !refused with
+  | [], Some reason -> failwith reason
+  | files, _ -> files
     
 let results_iter f =
   Hashtbl.iter (fun _ r -> 
