@@ -717,4 +717,4 @@ messages are described in `src/daemon/common/guiProto.ml`.
 
 Version 45, asked on 2027-01-01 and agreed with Sancho: messages 36 and 38 say if an option is available. The switches of
 networks that were not built are sent as before, and now a GUI knows why they are off. Before, the plan was not to send
-them. The format is in `guiProto.ml`, and `missing_network` tests it.
+them. The format is in `guiProto.ml`, and `missing_network` tests it. Done in eba0c79d.
