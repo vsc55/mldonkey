@@ -373,9 +373,7 @@ OCaml 5 and Windows fail in CI, as expected.
 
 ### To decide
 
-- The trackers of a download in the GUI protocol: there is a proposal (messages 81 and 66, in the version 45).
-- The exceptions of certificates: if the core accepts only a SHA-256, or also any certificate, and if they wait
-  for TLS.
+Nothing.
 
 Decided on 2026-12-31: the version 2 of Kademlia and Overnet are for a later version. 3.3.0 says that Kademlia
 only speaks the version 1, and finds only a part of the network (the text of the option and `CHANGES.md`).
@@ -411,15 +409,12 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
   - the tigertree of Shareaza has 256 parts at most: in the files of more than 256 MB they are bigger than our
     blocks, so these files are only checked at the end.
   - IPv6.
-- The trackers of a download in a new version of the GUI protocol: the address of each one, if it is used, and why
-  not. Today only the command `vd` shows them. The format is not decided: to agree with Sancho and to approve
-  before it is written.
 - The GUIs get the `enable_*` options of networks that are not built (messages 1 and 36). They are always off, and
   can't be turned on. Don't send them, as the web interface does. The format doesn't change. `enable_overnet` and
   `enable_kademlia` stay if eDonkey is built, and `enable_servers` always. A GUI can already know which networks
   there are: the core sends a message 20 for each one.
-- The version 45 of the GUI protocol: the SHA-256, the notice of a pending restart, and the state of the server. See
-  below.
+- The version 45 of the GUI protocol: the SHA-256, the notice of a pending restart, the state of the server, and the
+  trackers of a download. See below.
 - HTTPS: in the trackers of BitTorrent, in the downloads of FileTP and in `web_infos`, and in the web
   interface. The same TLS library would be for all of them: see below.
 - SHA-256 of the shared files, computed once and saved: see below.
@@ -463,13 +458,15 @@ changes the packages of the distribution would be enough.
 
 With TLS, the proposed order is the trackers first, then the downloads and `web_infos`, and the web interface.
 
-Certificates that are not trusted, proposed because internal services use self-signed ones. Sancho plans the
-same rules:
+Certificates that are not trusted: internal services use self-signed ones. The rules were decided by the user on
+2027-01-01, and they are written together with TLS, not before:
 
-- They are rejected by default. An option accepts all of them, and it is off by default.
-- A list of allowed sites, by host and port. A site allowed when its certificate fails is saved with the SHA-256
-  of that certificate, and it asks again if the certificate changes. For a site written by hand, any certificate
-  is good.
+- They are rejected by default.
+- A list of allowed sites, by host and port, each one with the SHA-256 of its certificate. The core only accepts
+  that certificate, and it asks again if the certificate changes. It has no "any certificate" for a site.
+- An option accepts all the certificates of all the sites, for laboratories and tests. It is off by default, and
+  its text says that the connections are not safe with it. As any other option, only an administrator can change
+  it, with the messages that already exist. While it is on, the log says it when the core starts.
 - The error says the reason: unknown authority or self-signed, expired, or for another name.
 - The core has no window to ask in: it needs a message for the GUIs, to show the certificate and to answer, and a
   command that does the same. The message is a new version of the GUI protocol, to agree with Sancho and to
@@ -480,8 +477,10 @@ core, or shared by both. The format that Sancho uses, and that the core would ta
 
 - The site is the host in lower case, a colon and the port, always with the port: `nas.local:443`. An IPv6
   address goes in brackets.
-- What is accepted is the SHA-256 of the certificate of the site (DER) in hexadecimal, or `*` for any.
-- The option that accepts all the certificates of all the sites is separate.
+- What is accepted is the SHA-256 of the certificate of the site (DER), in hexadecimal in upper case, with a colon
+  between the bytes. Sancho also has `*` for any certificate: the core refuses it, so such an exception can only
+  be in Sancho.
+- The option that accepts all the certificates of all the sites is separate, in Sancho and in the core.
 
 To agree with the protocol:
 
@@ -489,7 +488,21 @@ To agree with the protocol:
 - The core can receive another certificate than Sancho for the same site. A shared exception carries the SHA-256,
   and if the certificate that the core receives is another one, the core rejects it and asks again.
 - Messages to list, add and remove exceptions, and one that tells the GUI about a rejected certificate, with its
-  data.
+  data. The draft sent to Sancho is below. Its numbers are only fixed when it is written.
+
+| Message | From | Fields |
+| --- | --- | --- |
+| 82 | GUI | none: asks for the list |
+| 83 | GUI | site, SHA-256 (strings): adds it, or changes the one of that site |
+| 84 | GUI | site (string): removes it |
+| 67 | core | the complete list (int16 with the number of elements): site and SHA-256 of each one. The answer to 82, and to all the admins after each change |
+| 68 | core | a rejected certificate: site, SHA-256, its name, who signs it (strings), valid from and until (two int64, Unix time), reasons added (int32), text of the library (string), what for (int16), number of the download or -1 (int32) |
+
+- The reasons of 68: 1 unknown authority, 2 self-signed, 4 expired, 8 not valid yet, 16 for another name, 32 not the
+  one that is saved, 64 another one. What for: 0 tracker, 1 download, 2 web list, 3 another one.
+- 68 is sent once for each site and certificate. The core keeps the last 50, and sends them when an admin connects.
+- A user who is not an admin gets a 60 with reason 1. A site or SHA-256 that is not right, `*`, or a site that is not
+  in the list: a 60 with reason 3 and the text.
 
 #### SHA-256 of the shared files
 
@@ -525,14 +538,16 @@ How (proposal):
 
 #### Version 45 of the GUI protocol
 
-For after 3.3.0. It has three parts, agreed with Sancho. The first two were approved on 2026-12-31 and the third on
-2027-01-01. Nothing of them is written yet, and it starts only when the user asks for it:
+For after 3.3.0. It has four parts. The first two were approved on 2026-12-31 and the others on 2027-01-01. The first
+three are agreed with Sancho, and the fourth was sent to it. Nothing of them is written yet, and it starts
+only when the user asks for it:
 
 | Part | What changes in the protocol |
 | --- | --- |
 | 1. SHA-256 of the shared files | one more uid in 48; 48 and 35 sent by the core by itself |
 | 2. Pending restart | one more field in 36 and 38; new message 63 |
 | 3. State of the server | new messages 64 and 65, and 79 and 80 from the GUI |
+| 4. Trackers of a download | new messages 66, and 81 from the GUI |
 
 The versions up to 44 don't change: a GUI that speaks one of them gets the same as today.
 
@@ -610,6 +625,46 @@ can't know.
 - Sancho asks with 79 about every 10 seconds while the page is open, and with 80 when it opens, with a button, and at
   most every 5 minutes.
 
+##### Part 4: trackers of a download
+
+For the details of a torrent, only when a GUI asks. Today only the command `vd` and the web interface show them.
+
+- Message 81 from the GUI: the number of the download (int32). For the users that can see it.
+- Message 66, the answer, only for that GUI:
+  1. number of the download (int32)
+  2. result (int16): 0 right, 1 it is not a torrent, with an empty list
+  3. a list (int16 with the number of elements). For each tracker:
+     - address (string), and if it is complete (int8: 1 complete, 0 cut)
+     - state (int16), see below
+     - reason of the error (int16), and its text (string, "" if there is none)
+     - failures in a row (int32)
+     - seconds since the last answer, and until the next planned request, 0 if it is due (two int32)
+     - seeds, clients that are not complete, times completed, and addresses in the last answer (four int32)
+- A number that the core doesn't know is -1. Times are in seconds, not dates: the clocks can be different.
+
+| State | | Reason | |
+| --- | --- | --- | --- |
+| 0 | in use | 0 | none |
+| 1 | trackers are off in the core (`use_trackers`) | 1 | the host is not found |
+| 2 | https is not supported | 2 | no connection, or it was cut |
+| 3 | type not supported | 3 | HTTP error: its code is the text |
+| 4 | it failed, and will be tried again | 4 | empty answer |
+| 5 | it failed too many times (`tracker_retries`) | 5 | the answer is not understood |
+| 6 | put aside without a good answer; used again if there is no other | 6 | the tracker says it, in the text |
+| 7 | certificate rejected: not used until there is TLS | 7 | another one, in the text |
+
+- The address of a private tracker can have the personal key of the user. It is only complete for the owner of the
+  download and the admins. The other users of its group get the protocol, host and port, and no text of the tracker,
+  that could repeat the key. `vd` and the web interface do the same: today they show the complete address to
+  everybody that can see the download.
+- A user who can't see the download gets a 60: opcode 81, reason 1 and its number. It is the same if the download
+  doesn't exist, except for an admin: reason 0. So there is always an answer.
+- Before, without a change of format, the core has to know it:
+  - A HTTP or UDP tracker that doesn't answer (DNS, connection, HTTP error) is not noted: it stays as in use.
+  - The seeds and other clients that an UDP tracker says are read and not kept.
+  - 0 and "it did not say it" are the same now.
+- It doesn't depend on TLS nor on the other parts.
+
 ##### Tests of the version 45
 
 - Each message is written and read again (`tools/tests.ml`), and a GUI with version 44 gets the same bytes as today.
@@ -617,6 +672,9 @@ can't know.
   connecting again, and empty after the restart. A user who is not an admin gets nothing.
 - End to end: 64 and 65 against what `/proc` and `df` say, the refusal for a user who is not an admin, and a disk that
   does not answer while the core continues with its work.
+- End to end: 66 with simulated trackers, HTTP and UDP: one that answers, one that refuses, one that is not there and
+  an https one. What the owner, an admin, the group and another user get, also with `vd`. A download that is not a
+  torrent, and one that doesn't exist.
 - With Sancho, before it is closed.
 
 Order
@@ -644,6 +702,11 @@ Taken on 2027-01-01:
 
 1. Gnutella and Gnutella2 are built by default, but a new installation has them turned off. Each user turns them on
    if they want them.
+2. The trackers of a download are the part 4 of the version 45 of the GUI protocol.
+3. The complete address of a tracker is only for the owner of the download and the admins.
+4. The core only accepts certificates by their SHA-256, and has an option to accept all of them, for laboratories,
+   that is off by default.
+5. The exceptions of certificates wait for TLS in the core.
 
 Not in this plan
 ----------------
