@@ -86,48 +86,49 @@ let last_sent_dir_warning = Hashtbl.create 10
 let hdd_full_log_closed = ref false
 let all_temp_queued = ref false
 
+(* To the log and the GUIs, and by mail if there is a server for it. With an
+   interval of 0 there are no mails, and the GUIs get it only once *)
 let send_dirfull_warning ?(log = true) dir full line1 =
-  if !!smtp_server <> "" && !!smtp_port <> 0 then begin
   let status = if full then "is full" else "has enough space again" in
   if log then begin
     lprintf_nl "WARNING: Directory %s %s, %s" dir status line1;
     if (not (keep_console_output ())) then
       Printf.eprintf "\n%s WARNING: Directory %s %s, %s\n%!" (log_time ()) dir status line1
   end;
-  if !!hdd_send_warning_interval <> 0 then
-    let current_time = last_time () in
-    let time_threshold =
-      current_time - !!hdd_send_warning_interval * Date.hour_in_secs in
-    let send_mail_again =
+  let current_time = last_time () in
+  let time_threshold =
+    current_time - !!hdd_send_warning_interval * Date.hour_in_secs in
+  let send_mail_again =
+    try
+      let last = Hashtbl.find last_sent_dir_warning dir in
+      !!hdd_send_warning_interval <> 0 && last < time_threshold
+    with Not_found -> true
+  in
+  if send_mail_again then begin
+    if full then Hashtbl.replace last_sent_dir_warning dir current_time;
+    (* only the admins see the directory *)
+    CommonEvent.add_event (User_message_event (fun user ->
+      Some (if user2_is_admin user then
+        Printf.sprintf "\nWARNING: %s %s, %s\n" dir status line1
+      else Printf.sprintf "\nWARNING: the disk %s, %s\n" status line1)));
+    match String2.tokens !!mail with
+    | [] -> ()
+    | _ when !!smtp_server = "" || !!smtp_port = 0
+          || !!hdd_send_warning_interval = 0 -> ()
+    | mails ->
+      let module M = Mailer in
+      let subject = Printf.sprintf "[mldonkey@%s] AUTOMATED WARNING: %s %s" (Unix.gethostname ()) dir status in
+      let mail = {
+        M.mail_to = mails;
+        M.mail_from = List.hd mails;
+        M.mail_subject = subject;
+        M.mail_body = line1;
+        M.smtp_login = !!smtp_login;
+        M.smtp_password = !!smtp_password;
+      } in
       try
-        let last = Hashtbl.find last_sent_dir_warning dir in
-        last < time_threshold
-      with Not_found -> true
-    in
-    if send_mail_again then begin
-      if full then Hashtbl.replace last_sent_dir_warning dir current_time;
-      (* only the admins see the directory *)
-      CommonEvent.add_event (User_message_event (fun user ->
-        Some (if user2_is_admin user then
-          Printf.sprintf "\nWARNING: %s %s, %s\n" dir status line1
-        else Printf.sprintf "\nWARNING: the disk %s, %s\n" status line1)));
-      match String2.tokens !!mail with
-      | [] -> ()
-      | mails ->
-        let module M = Mailer in
-        let subject = Printf.sprintf "[mldonkey@%s] AUTOMATED WARNING: %s %s" (Unix.gethostname ()) dir status in
-        let mail = {
-          M.mail_to = mails;
-          M.mail_from = List.hd mails;
-          M.mail_subject = subject;
-          M.mail_body = line1;
-          M.smtp_login = !!smtp_login;
-          M.smtp_password = !!smtp_password;
-        } in
-        try
-          M.sendmail !!smtp_server !!smtp_port !!add_mail_brackets mail
-        with _ -> ()
-    end
+        M.sendmail !!smtp_server !!smtp_port !!add_mail_brackets mail
+      with _ -> ()
   end
 
 let file_committed_name incoming_dir file =
