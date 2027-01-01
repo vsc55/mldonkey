@@ -35,8 +35,10 @@ got = messages(gui, 3)
 check('the GUI gets its program and its version, once', len(programs(got)) == 1,
       [(op, d) for op, d in got if op in (15, 16)])
 check('and that it is connected', [d for op, d in got if op in (15, 16)], [op for op, d in got])
-late = core.gui('admin', 45)
-check('a GUI that connects later gets them too', programs(late.first + messages(late, 3)))
+if programs(got):
+    asks = core.gui('admin', 45)
+    asks.send(gui_message(36, programs(got)[0][:4]))
+    check('a GUI that asks for the client gets them too', programs(messages(asks, 3)))
 sock.close()
 core.stop()
 finish()
