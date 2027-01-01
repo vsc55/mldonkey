@@ -394,6 +394,20 @@ only speaks the version 1, and finds only a part of the network (the text of the
 - Remove FastTrack. Its transfers were not checked in 3.3.0, because no node was found. Decided on 2027-01-01: that waits
   for this version too, and is not needed if it is removed.
 
+Assigned to this version by the user on 2027-01-01, nothing is written yet. First, the small ones:
+
+- BitTorrent: the exchange of peers (PEX).
+- BitTorrent: encrypted connections.
+- Gnutella2: check by parts the files of more than 256 MB. The tigertree of Shareaza has 256 parts at most: in these
+  files they are bigger than our blocks, so they are only checked at the end.
+
+Then TLS, one library for all of it:
+
+- HTTPS: in the trackers of BitTorrent, in the downloads of FileTP and in `web_infos`, and in the web interface. See
+  below.
+- The exceptions of certificates, with HTTPS: see below. They need messages for the GUIs, to agree with Sancho.
+- Direct Connect: TLS for NMDC.
+
 ### Later, without a version
 
 In no order, except where it says so, and Soulseek before the eDonkey server:
@@ -403,17 +417,11 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
 - Kademlia version 2, before Soulseek (decided). It is a big change (L): new messages, keys, and packets with
   obfuscation, with tests against aMule. Overnet is evaluated with it, see its proposal: its removal still needs
   an authorisation of its own.
-- Direct Connect: TLS for NMDC, and see if ADC and ADCS are worth it.
-- BitTorrent: see if encrypted connections, the exchange of peers (PEX) and the version 2 of the torrents are worth
-  it. The core has none of them.
-- Gnutella2: what it lacks, compared with Shareaza:
-  - the tigertree of Shareaza has 256 parts at most: in the files of more than 256 MB they are bigger than our
-    blocks, so these files are only checked at the end.
-  - IPv6.
+- Direct Connect: see if ADC and ADCS are worth it.
+- BitTorrent: see if the version 2 of the torrents is worth it.
+- Gnutella2: IPv6, that Shareaza has.
 - The version 46 of the GUI protocol: the SHA-256, the notice of a pending restart, the state of the server, and the
   trackers of a download. See below.
-- HTTPS: in the trackers of BitTorrent, in the downloads of FileTP and in `web_infos`, and in the web
-  interface. The same TLS library would be for all of them: see below.
 - SHA-256 of the shared files, computed once and saved: see below. It goes with the version 46, that sends it (decided
   on 2027-01-01).
 - OCaml 5, then the GTK interface with lablgtk3: see below. The GTK interfaces were not built in 3.3.0, because Ubuntu
@@ -421,8 +429,7 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
   last Ubuntu can't build the core with its own packages. When the interface can be built, remove the names and
   icons of OpenNap from it.
 - Windows: what was phase 5.
-- What `TODO.md` says: actions of the web interface with POST, and the counters of the BitTorrent
-  tracker.
+- What `TODO.md` says: actions of the web interface with POST, and the eDonkey clients without SecureUserIdent.
 
 #### OCaml 5 and lablgtk3
 
