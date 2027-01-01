@@ -77,7 +77,7 @@ val network_is_enabled : CommonTypes.network -> bool
     first the one of the network
     @param own_switch another one, of the options of the network *)
 val network_register_port : CommonTypes.network ->
-  switches:bool Options.option_record list -> ?own_switch:bool Options.option_record ->
+  switches:bool Options.option_record list -> ?own_switch:bool Options.option_record -> ?random:bool ->
   int Options.option_record -> (CommonOptions.port_kind * int) list -> unit
 
 (** before the network is turned on: raise CommonOptions.Port_refused if one of

@@ -120,8 +120,8 @@ let network_connected_servers n = n.op_network_connected_servers ()
 let network_is_enabled n = n.op_network_is_enabled ()
 
 (* an option of the network that is a port of this host, see CommonOptions *)
-let network_register_port n ~switches ?own_switch option opens =
-  CommonOptions.register_port ~prefix:(n.network_shortname ^ "-") ~switches ?own_switch
+let network_register_port n ~switches ?own_switch ?random option opens =
+  CommonOptions.register_port ~prefix:(n.network_shortname ^ "-") ~switches ?own_switch ?random
     option opens
 
 let network_check_ports n =

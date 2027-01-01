@@ -241,6 +241,7 @@ Since f65c32c1 it has other addresses.
 | Gnutella and Gnutella2: after the last file of a source, the next one from that source waited 30 seconds, or up to 10 minutes if the source had closed the connection | fe727cfe, 8c985705 |
 | Gnutella and Gnutella2: an upload was cut after 30 seconds, so with the default `max_hard_upload_rate` nobody got a part of more than 300 kB | 0143895d |
 | Gnutella2: the other hubs that a full one names (`X-Try-Hubs`) were not read, and in Gnutella they waited behind all the known ones. Now they are the first ones of the next minute | 26761349 |
+| The random ports of a new installation (eDonkey, Overnet, Kademlia, DHT) could be the one of another option: the core did not start. CI found it, with the 4444 of Direct Connect | branch `random-ports` |
 
 All the problems of this list are done.
 
@@ -366,16 +367,12 @@ Pending
 | Release | State | CI |
 | --- | --- | --- |
 | 3.2.2 | released on 2026-12-31: in `master`, with the tag `release-3-2-2` | Ubuntu and Gentoo passed |
-| 3.3.0 | ready in its branch, on top of 3.2.2. Not in `master`, and without a tag | Gentoo passed with 6aca6f89. Ubuntu 26.04 passed in one of its two runs; the other one failed for the random port, see below. macOS passed with c7db6d3e, the last time that GitHub had a machine for it |
+| 3.3.0 | ready in its branch, on top of 3.2.2. Not in `master`, and without a tag | Gentoo passed with 6aca6f89. Ubuntu 26.04 passed in one of its two runs; the other one (53159228160, `merged_state`) failed for a random port, that is fixed now. macOS passed with c7db6d3e, the last time that GitHub had a machine for it |
 
 OCaml 5 and Windows fail in CI, as expected.
 
 ### To decide
 
-- The port of eDonkey, and the ones of Overnet and DHT, are random in a new installation (2000 to 21999), and can be
-  the port of another option: then the core does not start. It is rare, about one in some thousands. It was so
-  before 3.3.0. CI found it: the port was 4444, the one of Direct Connect (`merged_state`, run 53159228160). Not
-  fixed yet.
 - The trackers of a download in the GUI protocol: there is a proposal (messages 81 and 66, in the version 45).
 - The exceptions of certificates: if the core accepts only a SHA-256, or also any certificate, and if they wait
   for TLS.

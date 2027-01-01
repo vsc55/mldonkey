@@ -1,4 +1,6 @@
-"""The ports that are in use: when an option changes, a network is turned on, or the core starts."""
+"""The ports that are in use: when an option changes, a network is turned on, or the core starts.
+And the random ports of a new installation."""
+import resource
 from core import *
 
 one_host()
@@ -193,4 +195,33 @@ core.start()
 check('the ports after a restart', [value(n) for n in ('BT-tracker_port', 'BT-dht_port', 'http_port', 'gui_port')] ==
       ['6016', str(FREE), '4080', '4001'])
 core.stop()
+for s in others:
+    s.close()
+
+print('--- a new installation, with few ports free')
+# its random ports are from 2000 to 21999. These stay free: the TCP ports that the core has by default, 4444
+# of Direct Connect, that is off, and groups of p and p + 4
+DEFAULTS = [4000, 4001, 4080, 6881, 6882]
+FREE_BOTH = [4444, 4448]
+GOOD = [p + n for p in range(9000, 9050, 10) for n in (0, 4)]
+resource.setrlimit(resource.RLIMIT_NOFILE, (50000, max(50000, resource.getrlimit(resource.RLIMIT_NOFILE)[1])))
+taken = []
+for port in set(range(2000, 22000)) - set(FREE_BOTH + GOOD):
+    for kind in ([] if port in DEFAULTS else [socket.SOCK_STREAM]) + [socket.SOCK_DGRAM]:
+        taken.append(socket.socket(socket.AF_INET, kind))
+        taken[-1].bind(('', port))
+core = Core('new', enable_overnet='true', enable_kademlia='true').start()
+RANDOM = ['ED2K-port', 'ED2K-Overnet-port', 'ED2K-Kademlia-port', 'BT-dht_port']
+chosen = {n: int(value(n)) for n in RANDOM}
+check('it starts with other random ports', all(p in GOOD + [4448] for p in chosen.values()), chosen)
+udp = [chosen['ED2K-port'] + 4] + [chosen[n] for n in RANDOM[1:]]
+check('all of them different', len(set(udp)) == 4 and chosen['ED2K-port'] != chosen['ED2K-Overnet-port'], chosen)
+core.stop()
+core.start()
+check('the same ones after a restart', {n: int(value(n)) for n in RANDOM} == chosen)
+core.stop()
+taken.append(occupy(chosen['ED2K-port']))
+start = subprocess.run([EXE], env=dict(os.environ, MLDONKEY_DIR=core.dir), cwd=core.dir, stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT, timeout=30)
+check('a port that was saved is not changed', start.returncode == 69, (start.returncode, start.stdout[-500:]))
 finish()
