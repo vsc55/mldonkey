@@ -127,5 +127,6 @@ Settings are declared with `define_option` (`src/utils/lib/options.ml4`) and sav
 - `docs/developers/Unbuilt-modules.md`: networks that are in the sources but are not built.
 - `docs/developers/Developers.txt`: original architecture notes; some file and directory names are outdated.
 - `docs/developers/Gnutella2.md`: how Gnutella2 works, and what of it is done.
+- `docs/BitTorrent-PEX.md`: the addresses, ports and limits of the exchange of peers.
 - `docs/`: specifications of the network protocols.
 - `CHANGES.md`: changelog; `#N` refers to GitHub issues.

@@ -1,7 +1,8 @@
 (** The exchange of peers (ut_pex, BEP 11): the clients of a torrent tell the others
   which ones they are connected with. This module makes and reads the messages.
 
-  The addresses that arrive can be false: see [parse] for the ones that are taken. *)
+  The addresses that arrive can be false: see [parse] for the ones that are taken.
+  The ranges and the ports are in docs/BitTorrent-PEX.md, change them there too. *)
 
 open BigEndian
 open Md4
