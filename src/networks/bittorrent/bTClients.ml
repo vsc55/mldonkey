@@ -1335,8 +1335,12 @@ and client_to_client c sock msg =
       if not (c.client_uid = !!client_uid) then
         begin
           let brand, release = parse_software p in
-          c.client_brand <- brand;
-          c.client_release <- release;
+          if brand <> c.client_brand || release <> c.client_release then begin
+            c.client_brand <- brand;
+            c.client_release <- release;
+            (* the change of the state tells the interfaces only the state *)
+            client_must_update (as_client c)
+          end;
           send_client c Choke;
           c.client_sent_choke <- true;
         end

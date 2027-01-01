@@ -52,6 +52,7 @@ make e2e                               # the same as the first, without sudo
 | `two_networks` | a download that is added again in another network, with the same name of temp file: it is refused with the reason, and the first one continues |
 | `http_downloads` | two downloads at the same time from the same web server, that closes the connection after each answer or not, with and without ranges, also in chunks. A connection that is cut in the middle of a file |
 | `pex` | BitTorrent: the exchange of peers, with simulated clients: the ones that the core gets and sends, the addresses that it refuses, one message each minute, private torrents, and the option `use_pex` |
+| `client_program` | a BitTorrent client that connects when the GUI is already there: the GUI gets its program and its version, once |
 | `dc_shares` | Direct Connect shares only what is in the shared directories now: files that change, also while the core is stopped, removed ones, a directory that is not shared anymore, and new files while it hashes others. The list of files for the other clients |
 
 These ones use other programs or take some minutes, so they only run if they are named. CI runs the ones of
