@@ -255,6 +255,7 @@ let disconnect_server s reason =
         s.server_master <- false;
         s.server_banner <- "";
         s.server_sent_all_queries <- false;
+        forget_searches_asked s;
         remove_connecting_server s;
         remove_connected_server s
 
@@ -456,7 +457,7 @@ let client_to_server s t sock =
   | M.QueryReplyReq t ->
       let rec iter () =
         let search = try
-          Fifo.take s.server_search_queries
+          search_answered s
         with _ -> failwith "No pending query"
         in
         try
@@ -465,7 +466,7 @@ let client_to_server s t sock =
             search.search_nresults < search.search_max_hits then
               begin
                 server_send sock M.QueryMoreResultsReq;
-                Fifo.put s.server_search_queries search
+                search_asked s search
               end;
           DonkeyUdp.search_handler search t
         with Already_done -> iter ()

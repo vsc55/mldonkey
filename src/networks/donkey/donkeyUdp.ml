@@ -43,12 +43,9 @@ let udp_server_send_query_location s l =
     udp_server_send s (Udp.QueryLocationUdpReq (List.map (fun (md4,_) -> md4) l))
 
 let search_handler s t =
-  let waiting = s.search_waiting - 1 in
-  s.search_waiting <- waiting;
   List.iter (fun f ->
       search_found false s f.f_md4 f.f_tags
   ) t
-(*  search.search_handler (Waiting s.search_waiting) *)
 
 let make_xs ss =
   if !verbose_udp then lprintf "******** make_xs ********\n";
