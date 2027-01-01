@@ -37,9 +37,10 @@ if real_root:
         core = Core(name, inside=['setpriv', '--groups', '0,4,27'], run_as_useruid='54321', **options)
         os.chmod(os.path.dirname(core.dir), 0o755)
         core.start()
+        # its ports are open before it changes the user: it only answers after that
+        core.admin('save')
         with open('/proc/%d/status' % core.process.pid) as f:
             found = dict(l.rstrip().split(':', 1) for l in f)
-        core.admin('save')
         core.stop()
         check('%s: it can write its files' % name, 'xception' not in core.log(), core.log()[-1000:])
         return [found[n].split() for n in ('Uid', 'Gid', 'Groups')]
