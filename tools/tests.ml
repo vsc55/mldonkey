@@ -685,6 +685,14 @@ let test_bad_password_message () =
   test ~s:"BadPassword for old GUIs" (fun () -> assert (encode 41 30 = "\047\000"));
   test ~s:"BadPassword with seconds" (fun () -> assert (encode 42 30 = "\047\000\030\000\000\000"))
 
+let test_gui_decimals () =
+  let t f expected =
+    test ~s:("decimals for the GUIs: " ^ expected) (fun () ->
+      let r = GuiEncoding.string_of_decimal f in
+      if r <> expected then failwith r) in
+  t 0. "0.00"; t 12.05 "12.05"; t 12.5 "12.50"; t 0.29 "0.29"; t 25. "25.00";
+  t 7.999 "7.99"; t (-0.5) "-0.50"; t 1234567.01 "1234567.01"
+
 let test_permissions () =
   let open CommonTypes in
   let open CommonFile in
@@ -1345,6 +1353,7 @@ let () =
   test_http_origin ();
   test_http_token ();
   test_shell_urls ();
+  test_gui_decimals ();
   test_permissions ();
   test_log_passwords ();
   test_torrent_names ();

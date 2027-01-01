@@ -110,9 +110,14 @@ let buf_ip2 proto buf ip cc =
 let buf_uid buf uid =
   buf_string buf (Uid.to_string uid)
 
-let buf_float buf f =
-  let i = int_of_float f in
-  buf_string buf (Printf.sprintf "%d.%d" i (int_of_float ((f -. float_of_int i) *. 100.)))
+(* two decimals, and always a point: "%.2f" can depend on the locale *)
+let string_of_decimal f =
+  let n = abs_float f in
+  let i = int_of_float n in
+  let cents = min 99 (int_of_float ((n -. float_of_int i) *. 100. +. 0.5)) in
+  Printf.sprintf "%s%d.%02d" (if f < 0. then "-" else "") i cents
+
+let buf_float buf f = buf_string buf (string_of_decimal f)
 
 let buf_float_date proto buf date =
 (*  lprintf "buf_float_date(%d): %d\n" proto date; *)
