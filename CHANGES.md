@@ -21,6 +21,7 @@ Security
 * the links and forms of the web interface have a token of the user, and a request without it asks for a confirmation: another site can't do anything with the login of the browser
 * another site can't load the scripts of the web interface (`i.js`, `di.js`), that have that token
 * the passwords of the users are saved with PBKDF2-SHA256 and a salt instead of MD4
+* a download that is redirected to another host doesn't tell it the complete first address, only its site
 * `sysinfo` and `diskinfo` only show the paths of the directories to admins
 * the console of the GUIs: users who are not admins don't get the directory of a full disk, the name of a download of another user that stops after an error, the addresses of other clients, nor the warning that `admin` has no password. `message_log`, and `dcmsglog` with the name of a user, are only for admins: they show the private messages
 * the consoles of telnet and of the GUIs don't repeat the passwords of the commands

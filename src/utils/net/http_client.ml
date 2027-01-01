@@ -386,15 +386,20 @@ let rec get_page r content_handler f ferr =
               r.req_url <- (Url.of_string url);
               let new_url = Url.of_string url in
               (* credentials were meant for the first host only *)
+              let same_host =
+                String.lowercase new_url.Url.server = String.lowercase old_url.Url.server in
               let headers =
-                if String.lowercase new_url.Url.server = String.lowercase old_url.Url.server
-                then r.req_headers
+                if same_host then r.req_headers
                 else List.filter (fun (name, _) ->
                     let name = String.lowercase name in
                     name <> "cookie" && name <> "authorization") r.req_headers in
               let r = { r with
       req_url = new_url;
               req_headers = headers;
+              (* as the browsers do: another host only knows the site, not the page *)
+              req_referer = (match r.req_referer with
+                | Some u when not same_host -> Some { u with Url.short_file = "/" }
+                | referer -> referer);
               req_retry = retrynum+1 
             } in
             get_page r content_handler f ferr;
