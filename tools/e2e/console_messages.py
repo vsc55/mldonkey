@@ -10,7 +10,9 @@ def core(name, ip, inside=(), **options):
 seller = core('from', IP)
 # its temporary directory is a small disk. The core says that it is full when it starts, and again to
 # the GUIs that connect later
-buyer = core('to', OTHER_IP, inside, hdd_temp_minfree='100000000', enable_bittorrent='false')
+# these two options only turn off the mails
+buyer = core('to', OTHER_IP, inside, hdd_temp_minfree='100000000', enable_bittorrent='false',
+             smtp_server='""', hdd_send_warning_interval='0')
 temp = buyer.path('temp')
 os.makedirs(temp, exist_ok=True)
 subprocess.run(['mount', '-t', 'tmpfs', '-o', 'size=4m', 'tmpfs', temp], check=True)
@@ -32,6 +34,7 @@ def read(text, *users):
 
 check('the disk is full, for everybody', until(lambda: read('queues all downloads', *guis), 10), texts)
 check('the admin sees the directory', re.search(r'\nWARNING: \S*temp is full, MLDonkey queues', texts['admin']), texts)
+check('it is in the log', re.search(r'WARNING: Directory \S*temp is full, MLDonkey queues', buyer.log()), buyer.log()[-800:])
 for user in 'owner', 'other':
     check('%s does not' % user, '\nWARNING: the disk is full, MLDonkey queues' in texts[user] and
           'temp' not in texts[user], texts[user])
