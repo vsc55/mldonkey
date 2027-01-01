@@ -54,6 +54,7 @@ Build
 Core
 
 * OpenFT and OpenNap were removed: they could not be built. Their options are not used anymore
+* Direct Connect: the links in the list of files of a user with `/`, `\` or `:` in the nick work
 * the unused modules `commonBitzi` and `donkeySupernode` were removed
 * BitTorrent: a torrent with two files that have the same name on the disk finishes, the second one gets a number: `name (1).ext`
 * start again after a crash in a container: `mlnet.pid` had the number of the new core
