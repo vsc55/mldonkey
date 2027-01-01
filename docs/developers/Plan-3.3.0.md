@@ -131,7 +131,7 @@ Phase 4: other programs and code not reviewed
 | 4.4 (done) | Review of the rest | the readers of files of others first: `commonMultimedia`, `commonPictures`, `donkeyImport`; then `giftParser`, `guiEncoding`, `gettext`, `*Pandora`, `*Supernode`, `commonBitzi` | L |
 | 4.5 (done) | Clean-up of protocols | what 4.3 proposed, with the decisions of the next section | L |
 | 4.6 (done) | Problems found and not fixed | the ones chosen for 3.3.0, below. The others are for later | M |
-| 4.7 (done) | BitTorrent: exchange of peers (PEX) | moved from the next version by the user on 2027-01-01. At most one message each minute and 50 peers, none in private torrents, and limits for false addresses. Checked with libtorrent 2.0.12 and Transmission 4.1.1 | M |
+| 4.7 (done) | BitTorrent: exchange of peers (PEX) | moved from the next version by the user on 2027-01-01. At most one message each minute and 50 peers, none in private torrents, and limits for false addresses. Checked with libtorrent 2.0.12 and Transmission 4.1.1, and with two torrents of Internet (Debian and LibreOffice): complete, with the right SHA256 | M |
 
 4.2, on 2026-12-31, with a new installation and official images of Debian and Ubuntu:
 
@@ -241,6 +241,8 @@ Since f65c32c1 it has other addresses.
 | With the incoming directory in another file system, an error of the copy of a finished download was ignored: the core said that it was done, and a torrent of several files lost the one that failed | 94007868 |
 | The core didn't answer to anybody while it copied a finished download to another file system or mount. Seen with two NFS mounts of the same server | d722c207 |
 | FileTP: with two HTTP downloads from one server, the request of the next one could cut the current one. And a download that was cut never ended if the server does not accept ranges. With the option `chunk_size` (off by default) such a server is still refused | 7ed7678f |
+| A GUI that was connected didn't get a download that its user could see since a `chown` or a `chgrp`, until something else of it changed. A GUI whose user can't see it anymore is still not told: the protocol 45 has no message for that | f48cf797 |
+| A GUI that was connected didn't get the program nor the version of the BitTorrent clients. Seen in the real test of PEX | f87dd413 |
 | The end-to-end tests `natpmp`, `https`, `network_state` and `sessions` failed from time to time on a busy machine: they did not wait enough for the answers of the core | 67602d40 |
 | Gnutella2: the option `G2-supernode_enabled` was defined twice: it was saved and sent to the GUIs two times | 99b81def |
 | GUI protocol: a number like 12.05 was sent as 12.5 | c1f27d76 |
