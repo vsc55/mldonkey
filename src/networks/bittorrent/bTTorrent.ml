@@ -73,6 +73,51 @@ let clean_path s =
   if List.mem ".." path then failwith "Invalid torrent: \"..\" in file path";
   Filepath.path_to_string '/' (List.map clean_name path)
 
+(* Files that do nothing but align the next one: only zeros *)
+let is_padding name =
+  String2.starts_with name ".pad/" || String2.starts_with name "_____padding_file_"
+
+(* Two files can have the same path, also because of clean_name, or a file the
+   one of a directory: on the disk they would be one, and the torrent would
+   never finish. The others get a number. It only depends on the torrent: it is
+   read again in each start. *)
+let distinct_paths files =
+  let used = Hashtbl.create 97 and dirs = Hashtbl.create 97 in
+  let rec add_dirs name =
+    match String.rindex name '/' with
+    | exception Not_found -> ()
+    | i ->
+        let dir = String.sub name 0 i in
+        if not (Hashtbl.mem dirs dir) then begin
+          Hashtbl.add dirs dir ();
+          add_dirs dir
+        end in
+  List.iter (fun (name, _) -> add_dirs name) files;
+  let originals = Hashtbl.create 97 in
+  List.iter (fun (name, _) -> Hashtbl.replace originals name ()) files;
+  (* the last number of each name: many files can have the same one *)
+  let numbers = Hashtbl.create 7 in
+  let rec numbered name =
+    let n = 1 + (try Hashtbl.find numbers name with Not_found -> 0) in
+    Hashtbl.replace numbers name n;
+    let start = match String.rindex name '/' with exception Not_found -> 0 | i -> i + 1 in
+    let dot = match String.rindex name '.' with
+      | i when i > start -> i
+      | _ -> String.length name
+      | exception Not_found -> String.length name in
+    let other = Printf.sprintf "%s (%d)%s" (String.sub name 0 dot) n
+      (String.sub name dot (String.length name - dot)) in
+    if Hashtbl.mem used other || Hashtbl.mem dirs other || Hashtbl.mem originals other
+    then numbered name else other in
+  List.map (fun (name, length) ->
+    let free = not (Hashtbl.mem dirs name) &&
+      match Hashtbl.find used name with
+      | exception Not_found -> true
+      | other -> is_padding name && other = length in
+    let name = if free then name else numbered name in
+    Hashtbl.replace used name length;
+    name, length) files
+
 (* The sizes come from the torrent too *)
 let max_piece_size = Int64.shift_left 1L 30
 
@@ -343,7 +388,7 @@ let decode_torrent s =
   | 0 -> ()
   | 1 -> file_name := (fst (List.hd !file_files));
          file_files := []
-  | _ -> file_files := List.rev !file_files);
+  | _ -> file_files := distinct_paths (List.rev !file_files));
 
   file_id, {
     torrent_name = real_file_name;
