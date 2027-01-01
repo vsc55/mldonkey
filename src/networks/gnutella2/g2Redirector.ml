@@ -77,6 +77,7 @@ let connect () =
               H.req_url = Url.of_string url;
               H.req_proxy = !CommonOptions.http_proxy;
               H.req_user_agent = get_user_agent ();
+              H.req_filter_ip = valid_cache_ip;
             } in
           if !verbose then
             lprintf_nl "Connecting G2 redirector: %s" url;

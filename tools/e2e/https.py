@@ -109,5 +109,13 @@ check('nothing went to the https address', not arrived, arrived)
 asked.clear()
 core.admin('set http_proxy_server ' + IP, 'set http_proxy_port 8099', 'dllink %s/p.torrent' % HTTPS)
 check('a proxy still gets the https addresses', until(lambda: HTTPS + '/p.torrent' in asked, 10), asked)
+threading.Thread(target=http.server.ThreadingHTTPServer(('127.0.0.1', 8097), Site).serve_forever, daemon=True).start()
+asked.clear()
+core.admin('set http_proxy_server 127.0.0.1', 'set http_proxy_port 8097')
+for name, tracker in (('here.bin', 'http://127.0.0.1/here'), ('away.bin', 'http://192.0.2.1/away')):
+    answer_to(name, [tracker])
+check('a proxy of this host gets the requests to the trackers', until(
+    lambda: [a for a in asked if a.startswith('http://192.0.2.1/away?')], 15), asked)
+check('but not to a tracker of this host', not [a for a in asked if '/here' in a], asked)
 core.stop()
 finish()

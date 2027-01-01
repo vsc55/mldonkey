@@ -628,6 +628,9 @@ let valid_cache_url url known =
      (try Ip.usable (Ip.of_string server) with _ -> true)
    with _ -> false)
 
+(* and its name can have a local address *)
+let valid_cache_ip ip = Ip.usable ip && Ip.other_host ip
+
 let local_login () =
   let name = !!global_login in
   let len = String.length name in

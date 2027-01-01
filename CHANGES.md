@@ -26,6 +26,8 @@ Security
 * the consoles of telnet and of the GUIs don't repeat the passwords of the commands
 * with `gui` in the option `verbosity`, the log doesn't have the commands and options that the GUIs send, they can be passwords
 * BitTorrent tracker: a peer can't announce the address of another host. Only the peers of the local network can give an address
+* BitTorrent: the trackers work with a proxy (`http_proxy_server`) that is in the same host
+* Gnutella: a web cache whose name has an address of this host or of the local network is not asked
 * a new password ends the other telnet and GUI sessions of that user, the one that changed it continues
 
 Interfaces
