@@ -400,7 +400,9 @@ only speaks the version 1, and finds only a part of the network (the text of the
   passed the unit tests until c7db6d3e. Then GitHub had no machine for it, and since 2027-01-01 it is a comment in
   `workflow.yml`, to turn it on again later (decided by the user). The end-to-end tests are only for Linux.
 
-### Next version
+### Next version: 3.4.0
+
+Its branch is `release-3.4.0`.
 
 - Remove FastTrack. Its transfers were not checked in 3.3.0, because no node was found. Decided on 2027-01-01: that waits
   for this version too, and is not needed if it is removed.
@@ -418,6 +420,14 @@ Then TLS, one library for all of it:
 - The exceptions of certificates, with HTTPS: see below. They need messages for the GUIs, to agree with Sancho.
 - Direct Connect: TLS for NMDC.
 
+And the version 46 of the GUI protocol, moved to this version by the user on 2027-01-02. Its four parts and their
+format are approved, see below:
+
+- The SHA-256 of the shared files: computed once and saved, and then sent to the GUIs.
+- The options that wait for a restart.
+- The state of the server: processor, memory, load and disks.
+- The trackers of a download.
+
 ### Later, without a version
 
 In no order, except where it says so, and Soulseek before the eDonkey server:
@@ -430,10 +440,6 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
 - Direct Connect: see if ADC and ADCS are worth it.
 - BitTorrent: see if the version 2 of the torrents is worth it.
 - Gnutella2: IPv6, that Shareaza has.
-- The version 46 of the GUI protocol: the SHA-256, the notice of a pending restart, the state of the server, and the
-  trackers of a download. See below.
-- SHA-256 of the shared files, computed once and saved: see below. It goes with the version 46, that sends it (decided
-  on 2027-01-01).
 - OCaml 5, then the GTK interface with lablgtk3: see below. The GTK interfaces were not built in 3.3.0, because Ubuntu
   26.04 doesn't have lablgtk2: decided on 2027-01-01 that they wait for lablgtk3. Proposed as the first of this list, because the
   last Ubuntu can't build the core with its own packages. When the interface can be built, remove the names and
@@ -554,7 +560,7 @@ How (proposal):
 
 #### Version 46 of the GUI protocol
 
-For after 3.3.0. Until 2027-01-01 it was called 45: that number is now for the availability of the options, in 3.3.0.
+For 3.4.0. Until 2027-01-01 it was called 45: that number is now for the availability of the options, in 3.3.0.
 It has four parts. The first two were approved on 2026-12-31 and the others on 2027-01-01. All of them
 are agreed with Sancho. Nothing of them is written yet, and it starts only when the user asks for it:
 
