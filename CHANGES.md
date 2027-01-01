@@ -56,6 +56,7 @@ Core
 * OpenFT and OpenNap were removed: they could not be built. Their options are not used anymore
 * the unused modules `commonBitzi` and `donkeySupernode` were removed
 * start again after a crash in a container: `mlnet.pid` had the number of the new core
+* BitTorrent: with a small `client_buffer_size`, a client that asks for a big torrent of a magnet link doesn't lose the connection
 * `run_as_user`: the directories and options made before the change of user belong to that user, the backup of the options works
 * `run_as_useruid` with a number that no user of the system has: the core doesn't keep the groups of root. Its group is the one with the same number, or `run_as_groupgid`
 * start with downloads, servers or friends of a network that is not in this core: they are not loaded, and stay in files.ini, servers.ini and friends.ini for a core with that network. Before, the core refused to start, and lost those servers and all the friends
