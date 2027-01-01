@@ -93,6 +93,9 @@ let maybe_new_client file id ip port =
 
 let resume_clients_hook = ref (fun _ -> assert false)
 
+(* contents of a torrent, owner and group: start its download *)
+let load_torrent_hook = ref ((fun _ _ _ -> assert false) : string -> _ -> _ -> unit)
+
 include struct
 
 (* open modules locally *)
@@ -1108,24 +1111,30 @@ and got_metadata_piece c sock piece payload =
       reset_metadata file;
       close sock (Closed_for_error "Wrong metadata")
   | Some info ->
-      let name = Filename2.temp_file "BT-" ".torrent" in
-      let remove () = try Sys.remove name with _ -> () in
-      (try
-        (* with the trackers of the magnet link, the info doesn't have them *)
-        let trackers = List.rev_map (fun url ->
-          Printf.sprintf "l%d:%se" (String.length url) url)
-          (List.filter ((<>) "")
-            (List.map (fun t -> show_tracker_url t.tracker_url) file.file_trackers)) in
-        File.from_string name (Printf.sprintf "d%s4:info%se"
-          (if trackers = [] then ""
-           else Printf.sprintf "13:announce-listl%se" (String.concat "" trackers)) info);
-        (* replace the download of the magnet link with the one of the torrent *)
-        let owner = file.file_file.impl_file_owner in
-        let group = file.file_file.impl_file_group in
-        CommonInteractive.file_cancel (as_file file) owner;
-        if !verbose then
-          lprintf_file_nl (as_file file) "starting download from metadata torrent %s" name;
-        ignore (CommonNetwork.network_parse_url BTGlobals.network name owner group);
+      (* with the trackers of the magnet link, the info doesn't have them *)
+      let trackers = List.rev_map (fun url ->
+        Printf.sprintf "l%d:%se" (String.length url) url)
+        (List.filter ((<>) "")
+          (List.map (fun t -> show_tracker_url t.tracker_url) file.file_trackers)) in
+      let torrent = Printf.sprintf "d%s4:info%se"
+        (if trackers = [] then ""
+         else Printf.sprintf "13:announce-listl%se" (String.concat "" trackers)) info in
+      (* replace the download of the magnet link with the one of the torrent *)
+      let owner = file.file_file.impl_file_owner in
+      let group = file.file_file.impl_file_group in
+      CommonInteractive.file_cancel (as_file file) owner;
+      if !verbose then
+        lprintf_file_nl (as_file file) "starting download from metadata torrent";
+      match !load_torrent_hook torrent owner group with
+      | exception e ->
+          let text = "can't start the torrent of the magnet link: " ^ (match e with
+            | Torrent_refused text -> text
+            | Torrent_already_exists _ ->
+                "a torrent with this name is already in the download queue"
+            | e -> Printexc2.to_string e) in
+          lprintf_file_nl (as_file file) "%s" text;
+          CommonEvent.add_event (File_warning_event (as_file file, text))
+      | () ->
         (* its clients still have the connections that we have just closed: they
            refuse another one until they notice *)
         match (try Some (Hashtbl.find files_by_uid file.file_id) with Not_found -> None) with
@@ -1134,8 +1143,6 @@ and got_metadata_piece c sock piece payload =
             file.file_connect_after <- last_time () + 4;
             add_timer 5. (fun _ ->
               if file_state file = FileDownloading then !resume_clients_hook file)
-      with e -> remove (); raise e);
-      remove ()
 
 (** Can this part of the file be uploaded: is it inside a piece that we have? *)
 and valid_request file n pos len =

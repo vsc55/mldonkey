@@ -810,6 +810,10 @@ let load_torrent_string s user group =
   CommonInteractive.start_download (file_find (file_num file));
   file, warn_trackers file
 
+let () =
+  BTClients.load_torrent_hook := (fun s user group ->
+    ignore (load_torrent_string s user group))
+
 let load_torrent_file filename user group =
   if !verbose then
     lprintf_nl "load_torrent_file %s" filename;

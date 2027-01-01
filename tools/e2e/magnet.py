@@ -73,10 +73,14 @@ threading.Thread(target=http.server.ThreadingHTTPServer((IP, TRACKER), Tracker).
 
 core = Core('core', files={'bittorrent.ini': {'dht_port': '0', 'client_port': '6882',
                                               'min_tracker_reask_interval': '30'}}).start()
-core.admin('dllink magnet:?xt=urn:btih:%s&dn=wrong-name&tr=http://%s:%d/announce'
-           % (info_hash.hex(), IP, TRACKER))
+# of a user who is not an admin
+core.admin('groupadd g false', 'useradd ann pw g')
+core.passwords['ann'] = 'pw'
+LINK = 'dllink magnet:?xt=urn:btih:%s&dn=wrong-name&tr=http://%s:%d/announce' % (info_hash.hex(), IP, TRACKER)
+core.telnet('ann', LINK)
 found = until(lambda: 'magnet-ok.bin' in core.admin('vd'), 120, 2)
 check('the torrent arrives', found, (asked, core.log()[-300:]))
+check('it is of the user of the link', re.search(r' ann +g +magnet-ok\.bin', core.admin('vd')), core.admin('vd'))
 check('the false client was asked too', asked[FALSE], asked)
 check('its data is refused', 'does not match the info hash' in core.log(), core.log()[-600:])
 until(lambda: len(connections[GOOD]) > 1, 20)
@@ -148,5 +152,23 @@ peer = Peer(hashlib.sha1(bencode(private)).digest())
 check('it does not say that it has it', b'metadata' not in peer.handshake[1], peer.handshake)
 peer.send(0, bencode({'m': {'ut_metadata': 3}}))
 check('it does not give it', peer.ask(0)[:2] == (3, 2))
+core.stop()
+
+print('--- a torrent that can not start')
+core = Core('same_name', files={'bittorrent.ini': {'dht_port': '0', 'client_port': '6882'}})
+os.makedirs(core.path('torrents/downloads'))
+open(core.path('torrents/downloads/magnet-ok.bin.torrent'), 'w').close()
+core.start()
+core.admin('groupadd g false', 'useradd ann pw g')
+core.passwords['ann'] = 'pw'
+gui = core.gui('ann')
+core.telnet('ann', LINK)
+text = "can't start the torrent of the magnet link: a torrent with this name is already in the download queue"
+got = []
+def told():
+    got.extend(gui.read(.1))
+    return text in console(got)
+check('the user knows why', until(told, 120), (console(got), core.log()[-800:]))
+check('the log too', text in core.log(), core.log()[-800:])
 core.stop()
 finish()
