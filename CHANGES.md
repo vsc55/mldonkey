@@ -28,6 +28,7 @@ Security
 * the consoles of telnet and of the GUIs don't repeat the passwords of the commands
 * with `gui` in the option `verbosity`, the log doesn't have the commands and options that the GUIs send, they can be passwords
 * the log doesn't have the passwords of the addresses (`http://user:password@host/`), nor the ones and the cookies of the HTTP and FTP requests
+* Gnutella2: the option `supernode_enabled` was sent to the interfaces and saved twice
 * BitTorrent tracker: the number of peers that have a torrent, and of the ones that don't, are right. They still counted the peers that had left without saying it, and could be less than 0. The number of finished downloads was always 0. The *scrape* has the format that the other clients read
 * BitTorrent tracker: a peer can't announce the address of another host. Only the peers of the local network can give an address
 * BitTorrent: the trackers work with a proxy (`http_proxy_server`) that is in the same host
