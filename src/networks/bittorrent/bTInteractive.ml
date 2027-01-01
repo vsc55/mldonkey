@@ -963,9 +963,14 @@ let scan_new_torrents_directory () =
       (try Sys.remove file with _ -> ())
     with 
     | e ->
-        Unix2.rename file (Filename.concat old_directory file_basename);
-        lprintf_nl "Error %s in scan_new_torrents_directory for %s, moved to torrents/old ..."
-          (Printexc2.to_string e) file_basename
+        let error = Printexc2.to_string e in
+        try
+          Unix2.rename file (Filename.concat old_directory file_basename);
+          lprintf_nl "Error %s in scan_new_torrents_directory for %s, moved to torrents/old ..."
+            error file_basename
+        with e ->
+          lprintf_nl "Error %s in scan_new_torrents_directory for %s, and it can't be moved to torrents/old: %s"
+            error file_basename (Printexc2.to_string e)
   ) filenames
 
 let retry_all_ft () =
