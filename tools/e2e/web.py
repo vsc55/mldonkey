@@ -60,6 +60,10 @@ if link:
     check('that does it', value() == '77', r[:300])
 r = core.web('admin', '/')
 check('no token for other sites', 'Referrer-Policy: same-origin' in r, r[:400])
+for script in '/i.js', '/di.js':
+    r = core.web('admin', script)
+    check('another site can not load %s' % script, status(r) == '200' and
+          'Cross-Origin-Resource-Policy: same-origin' in r.split('\r\n\r\n')[0], r[:400])
 check('the page without arguments', status(page('/files')) == '200')
 
 print('-- the links of the pages')
