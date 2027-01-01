@@ -268,9 +268,17 @@ try
         server_send sock s (packet (QH2 (0,md4))
           ( 
             (packet (QH2_GU !!client_uid) []) ::
-            (packet (QH2_NA (Ip.ip_of_addr h.host_addr, h.host_port)) []) ::
+            (packet (QH2_NA (client_ip sock, !!client_port)) []) ::
             (packet (QH2_V "MLDK") []) ::
             (packet QH2_UPRO [packet  (QH2_UPRO_NICK (local_login ())) []]) ::
+(* Our hubs: the peers that can't connect to us ask them for a push *)
+            (List.map (fun s ->
+                  let h = s.server_host in
+                  packet (QH2_NH (Ip.ip_of_addr h.host_addr, h.host_port)) []
+              ) (List.filter (fun s ->
+                    match server_state s with
+                    | Connected _ -> true
+                    | _ -> false) !connected_servers)) @
             (List.map (fun sh ->
 (*
 
@@ -293,13 +301,20 @@ packet QH2_H (
 *)
                   let info = IndexedSharedFiles.get_result sh.shared_info in
                   packet QH2_H (
+(* The size has to be before the name: without it, the first 4 bytes of the name
+   are the size *)
+                    (packet (QH2_H_SZ info.shared_size) []) ::
                     (packet (QH2_H_DN (
                           Filename.basename sh.shared_codedname)) []) ::
                     (packet (QH2_H_URL "") []) ::
                     (packet (QH2_H_G 1) []) :: (* meaning ??? *)
                     (List.map (fun uid ->
                           packet (QH2_H_URN uid) []  
-                      ) info.shared_uids)
+                      ) (List.filter (fun uid ->
+(* the ones that buf_uid can write: Shareaza drops a reply with an empty one *)
+                            match Uid.to_uid uid with
+                            | Bitprint _ | Sha1 _ | TigerTree _ | Ed2k _ | Md5 _ -> true
+                            | _ -> false) info.shared_uids))
                   )
               ) files)
           ))
