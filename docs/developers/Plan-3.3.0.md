@@ -538,9 +538,8 @@ How (proposal):
 
 #### Version 45 of the GUI protocol
 
-For after 3.3.0. It has four parts. The first two were approved on 2026-12-31 and the others on 2027-01-01. The first
-three are agreed with Sancho, and the fourth was sent to it. Nothing of them is written yet, and it starts
-only when the user asks for it:
+For after 3.3.0. It has four parts. The first two were approved on 2026-12-31 and the others on 2027-01-01. All of them
+are agreed with Sancho. Nothing of them is written yet, and it starts only when the user asks for it:
 
 | Part | What changes in the protocol |
 | --- | --- |
