@@ -253,7 +253,13 @@ check('a busy source is tried again when it says', until(lambda: len(calls) > 1,
       30 <= calls[1] - calls[0] <= 95, [t - calls[0] for t in calls])
 check('and its file is downloaded', until(lambda: arrived(busy), 20), core.admin('vd')[-500:])
 check('without a push', not pushes(busy.guid, 'hub', 'other hub'))
+# it hears of other hubs, and nobody is there
+link.sendall(packet('KHL', b'', *(packet('NH', address(CLOSED, 9000 + i)) for i in range(40))))
+time.sleep(1)
 core.stop()
+with open(core.path('gnutella2.ini')) as f:
+    saved = re.findall(r'\("([\d.]+)", (\d+)\)', re.search(r' ultrapeers = \[(.*?)\]', f.read(), re.S).group(1))
+check('the hub that works is the first of the saved ones', len(saved) > 20 and saved[0] == (HUB, str(PORT)), saved)
 core.start()
 check('it has them after a restart', all(s.guid.hex() in details().lower() for s in kept), details())
 core.stop()

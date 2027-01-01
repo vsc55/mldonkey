@@ -266,14 +266,14 @@ let _ =
       in
       peers =:= List2.tail_map fst peers_list;
 
-      
+(* The ones that we are connected to are the first ones: they are tried in this
+  order after a restart, a few each minute, and we only have heard of most of
+  the others *)
       List.iter (fun s ->
           let h = s.server_host in
-          let o = ultrapeers in
           if h.host_kind <> IndexServer  then
             let key = (h.host_addr, h.host_port) in
-            if not (List.mem key !!o) then
-              o =:= key :: !!o
+            ultrapeers =:= key :: (List.filter (fun k -> k <> key) !!ultrapeers)
       ) !connected_servers
       
   );
