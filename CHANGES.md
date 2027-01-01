@@ -53,6 +53,7 @@ Build
 
 Core
 
+* Direct Connect: with a system of 32 bits, downloads with 1 GB or more left didn't write anything
 * OpenFT and OpenNap were removed: they could not be built. Their options are not used anymore
 * Direct Connect: the links in the list of files of a user with `/`, `\` or `:` in the nick work
 * the unused modules `commonBitzi` and `donkeySupernode` were removed

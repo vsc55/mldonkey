@@ -1330,9 +1330,10 @@ let client_downloaded c sock nread = (* TODO check tth while loading, abort if e
     (match c.client_state with
     | DcDownload file ->
         let b = TcpBufferedSocket.buf sock in
-        (* bytes left before the end of the file *)
-        let file_left () =
-          Int64.to_int (max Int64.zero (file_size file -- c.client_pos)) in
+        (* never write past the end of the file. The bytes that are left can be
+           more than an int of 32 bits: compare before the conversion *)
+        let until_end len =
+          Int64.to_int (min (Int64.of_int len) (max Int64.zero (file_size file -- c.client_pos))) in
         let downloaded =
           if c.client_preread_bytes_left > 0 then begin                (* if precheck not yet done *)
             let check_bytes = min nread c.client_preread_bytes_left in (* which is smaller... *) 
@@ -1343,9 +1344,7 @@ let client_downloaded c sock nread = (* TODO check tth while loading, abort if e
             if (Bytes.compare check_buffer str2) = 0 then begin      (* if downloaded is ok *) 
               c.client_preread_bytes_left <- c.client_preread_bytes_left - check_bytes;
               if c.client_preread_bytes_left = 0 then begin            (* if checked all preread bytes *)
-                let downloaded = b.len - check_bytes in
-                (* never write past the end of the file *)
-                let downloaded = min downloaded (file_left ()) in
+                let downloaded = until_end (b.len - check_bytes) in
                 if downloaded > 0 then begin                           (* check if buffer has bytes to write to file *) 
                   Unix32.write_bytes (file_fd file) c.client_pos b.buf (b.pos+check_bytes) downloaded
                 end;
@@ -1359,8 +1358,7 @@ let client_downloaded c sock nread = (* TODO check tth while loading, abort if e
               Int64.zero
             end
           end else begin (* precheck done, normal flow *)
-            (* never write past the end of the file *)
-            let len = min b.len (file_left ()) in
+            let len = until_end b.len in
             if len > 0 then
               Unix32.write_bytes (file_fd file) c.client_pos b.buf b.pos len;
             Int64.of_int (max len 0)
