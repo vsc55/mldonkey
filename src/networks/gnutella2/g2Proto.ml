@@ -1374,6 +1374,9 @@ let host_send_qkr h =
 
 
   
+(* The address for the answers by UDP goes only in the queries by UDP. In the ones
+   by TCP, all the clients with a result would send it there, and nothing arrives
+   if our port is closed in the router. Without it, they come by the connection *)
 let server_send_query quid words xml_query sock s = 
 (*  lprintf "*********8 server_ask_query *********\n"; *)
   let args = [packet (Q2_I ["URL"; "DN"; "MD";"COM"; "PFS";""]) []  ]
@@ -1385,7 +1388,7 @@ let server_send_query quid words xml_query sock s =
   in
   let args = ( packet (Q2_DN words) [] ) :: args in
   let args = match sock, s.server_query_key with
-      _, NoUdpSupport -> args
+      Connection _, _ | _, NoUdpSupport -> args
     | _  ->
         (packet (Q2_UDP ((client_ip sock, !!client_port), 
               (match s.server_query_key with
@@ -1413,7 +1416,7 @@ let server_ask_uid sock s quid fuid file_name =
     ]
   in
   let args = match sock, s.server_query_key with
-      _, NoUdpSupport -> args
+      Connection _, _ | _, NoUdpSupport -> args
     | _  ->
         (packet (Q2_UDP ((client_ip sock, !!client_port), 
               (match s.server_query_key with
