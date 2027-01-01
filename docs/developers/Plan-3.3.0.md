@@ -231,7 +231,7 @@ Since f65c32c1 it has other addresses.
 | BitTorrent: a big torrent of a magnet link closed the connection with a small `client_buffer_size` | 29aa1ab8 |
 | BitTorrent: a torrent with two files of the same name on the disk never finished | 45314520 |
 | Direct Connect: the links in the list of a user with `/`, `\` or `:` in the nick did not work | 9239dd33 |
-| Direct Connect: with 32 bits, a download of more than 1 GB never ended (since 3.2.2). Not tested yet, see "Not checked" | de171e53 |
+| Direct Connect: with 32 bits, a download of more than 1 GB never ended. It came with the limit at the end of the file of 3.2.2 (af66875a). Checked on 2027-01-01 in Debian 12 for i386, with OCaml 4.13 and EiskaltDC++: 3.2.2 got 643 MB from the network and wrote nothing, 3.3.0 got files of 1.2 and 2.2 GB complete. All the tests pass there too | de171e53 |
 | GUI protocol: a number like 12.05 was sent as 12.5 | c1f27d76 |
 | GUI protocol: a GUI did not get the counters of a shared file after an even number of changes | 3f05e99e |
 | eDonkey took the temp file of a download of Gnutella2 for its own: an error, or the core did not start | ccd6a130 |
@@ -382,10 +382,6 @@ only speaks the version 1, and finds only a part of the network (the text of the
 
 - Uploads to clients of the real networks, except Gnutella2: nobody asked in the tests of 4.2. The tests with other
   programs do them. In Gnutella2, a gtk-gnutella of Internet got 28 MB from us.
-- Direct Connect with 32 bits: fixed in de171e53, not tried. The limit at the end of the file, new in 3.2.2 (af66875a),
-  converted the bytes that are left to int, that has 31 bits there. So a file of more than 1 GB never ends: the core
-  gets the data and throws it away. 3.2.1 doesn't have it, 3.2.2 does. Systems of 64 bits never had it. It can be
-  tried in a container of Debian 12 for i386, that has OCaml 4.13: waits for the user.
 - Real use in macOS: can't be tested, there is no Mac. It doesn't stop the release. CI built the core there and
   passed the unit tests until c7db6d3e. Then GitHub had no machine for it, and since 2027-01-01 it is a comment in
   `workflow.yml`, to turn it on again later (decided by the user). The end-to-end tests are only for Linux.
