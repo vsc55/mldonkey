@@ -643,6 +643,14 @@ or getting a binary compiled with glibc %s.\n\n")
       MlUnix.initgroups pw.Unix.pw_name (Unix.getegid ())
     end in
 
+(* A uid that is not in /etc/passwd has no groups: the one of its number, or the
+   one of the options *)
+  let drop_groups_of_uid uid =
+    if Unix.geteuid () = 0 then begin
+      if !!run_as_group = "" && !!run_as_groupgid = 0 then MlUnix.setgid uid;
+      MlUnix.setgroups [| Unix.getegid () |]
+    end in
+
 (* What root made until now: the new user could not write there *)
   let give_files uid =
     if Unix.geteuid () = 0 && uid <> 0 then begin
@@ -678,7 +686,7 @@ or getting a binary compiled with glibc %s.\n\n")
       try
         (match (try Some (Unix.getpwuid !!run_as_useruid) with Not_found -> None) with
         | Some pw -> drop_groups pw
-        | None -> ());
+        | None -> drop_groups_of_uid !!run_as_useruid);
         give_files !!run_as_useruid;
         MlUnix.setuid !!run_as_useruid;
         lprintf_nl (_b "mldonkey is now running as uid %d")  !!run_as_useruid;

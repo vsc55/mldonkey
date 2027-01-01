@@ -53,6 +53,7 @@ Core
 * the unused modules `commonBitzi` and `donkeySupernode` were removed
 * start again after a crash in a container: `mlnet.pid` had the number of the new core
 * `run_as_user`: the directories and options made before the change of user belong to that user, the backup of the options works
+* `run_as_useruid` with a number that no user of the system has: the core doesn't keep the groups of root. Its group is the one with the same number, or `run_as_groupgid`
 * start with downloads, servers or friends of a network that is not in this core: they are not loaded, and stay in files.ini, servers.ini and friends.ini for a core with that network. Before, the core refused to start, and lost those servers and all the friends
 * check the state of the downloads when the core starts. With Direct Connect built, as it is by default, this was not done since 2007. If a download that shares its data with one of another network says that it has something that is not verified, it is checked again
 * `cancel` also cancels a finished download that is not in the incoming directory yet, and says why when it can't. A file that got there before the confirmation is not deleted

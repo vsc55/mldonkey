@@ -30,6 +30,23 @@ if real_root:
     # made by this test, inside of a directory that the user can write
     check('everything belongs to it', not [f for f in others if
           not f.endswith(('/log.txt', '/incoming/files'))], others)
+
+    print('--- run_as_useruid, with a number that no user has')
+    def groups(name, **options):
+        # as if root had more groups
+        core = Core(name, inside=['setpriv', '--groups', '0,4,27'], run_as_useruid='54321', **options)
+        os.chmod(os.path.dirname(core.dir), 0o755)
+        core.start()
+        with open('/proc/%d/status' % core.process.pid) as f:
+            found = dict(l.rstrip().split(':', 1) for l in f)
+        core.admin('save')
+        core.stop()
+        check('%s: it can write its files' % name, 'xception' not in core.log(), core.log()[-1000:])
+        return [found[n].split() for n in ('Uid', 'Gid', 'Groups')]
+    found = groups('number')
+    check('without the groups of root', found == [['54321'] * 4, ['54321'] * 4, ['54321']], found)
+    found = groups('number_and_group', run_as_groupgid='100')
+    check('with the group of the options', found == [['54321'] * 4, ['100'] * 4, ['100']], found)
 else:
     print('     skipped: only for root')
 
