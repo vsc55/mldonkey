@@ -662,13 +662,75 @@ let offered_metadata_size file =
     max 0L file.file_metadata_size
   end
 
+(** The users of a private torrent come only from its tracker. With a magnet link we
+  don't know yet if it is private, as with the DHT *)
+let exchanges_peers file =
+  !!use_pex && not file.file_private
+
 let send_extended_handshake c file =
   let module B = Bencode in
   let size = offered_metadata_size file in
+  let messages =
+    (if file.file_private then [] else ["ut_metadata", B.Int 1L])
+    @ (if exchanges_peers file then ["ut_pex", B.Int (Int64.of_int BTPex.message_id)] else []) in
   let msg = B.encode (B.Dictionary (
-    ("m", B.Dictionary (if file.file_private then [] else ["ut_metadata", B.Int 1L]))
+    ("m", B.Dictionary messages)
+    :: ("p", B.Int (Int64.of_int !!client_port))
     :: (if size > 0L then ["metadata_size", B.Int size] else []))) in
   send_client c (Extended (0, msg))
+
+(** Send to a client the peers that are connected, or not anymore, since the last time *)
+let send_peers_to c file =
+  match c.client_sock with
+  | Connection sock when c.client_ut_pex_msg > 0
+      && c.client_pex_sent_time + BTPex.send_interval <= last_time ()
+      && can_write_len sock 2000 ->
+      let connected = Hashtbl.fold (fun _ p peers ->
+        let ip = fst p.client_host in
+        match p.client_sock with
+        | Connection _ when p != c && p.client_listen_port > 0
+            && BTPex.can_share ip (fst c.client_host) ->
+            ((ip, p.client_listen_port),
+             if p.client_incoming then 0 else BTPex.flag_reachable) :: peers
+        | _ -> peers) file.file_clients [] in
+      (match BTPex.message c.client_pex_sent connected with
+      | None -> ()
+      | Some (payload, sent) ->
+          c.client_pex_sent <- sent;
+          c.client_pex_sent_time <- last_time ();
+          if !verbose_sources > 1 then
+            lprintf_file_nl (as_file file) "Send %d peers to %s:%d" (List.length sent)
+              (Ip.to_string (fst c.client_host)) (snd c.client_host);
+          send_client c (Extended (c.client_ut_pex_msg, payload)))
+  | _ -> ()
+
+(** Called each 10 seconds *)
+let send_peers () =
+  List.iter (fun file ->
+    if exchanges_peers file then
+      Hashtbl.iter (fun _ c -> send_peers_to c file) file.file_clients
+  ) !current_files
+
+(** The peers that a client sends. They can be false: they don't take all the places of
+  the ones of the tracker and the DHT *)
+let got_peers c file payload =
+  if exchanges_peers file && file_state file = FileDownloading
+    && file.file_clients_num < max_file_clients / 4
+    && c.client_pex_received_time + BTPex.receive_interval <= last_time () then begin
+      c.client_pex_received_time <- last_time ();
+      let connected = Hashtbl.fold (fun _ p peers ->
+        if p.client_listen_port > 0 then (fst p.client_host, p.client_listen_port) :: peers
+        else peers) file.file_clients [] in
+      match List.filter (fun p -> not (List.mem p connected))
+          (BTPex.parse (fst c.client_host) payload) with
+      | [] -> ()
+      | peers ->
+          if !verbose_sources > 1 then
+            lprintf_file_nl (as_file file) "%d peers from %s:%d" (List.length peers)
+              (Ip.to_string (fst c.client_host)) (snd c.client_host);
+          List.iter (fun (ip, port) -> maybe_new_client file Sha1.null ip port) peers;
+          !resume_clients_hook file
+    end
 
 (** Answer a request of a part of the torrent. Each client can get all of it
   twice in a connection, and has to read what was sent before. *)
@@ -832,6 +894,11 @@ let rec client_parse_header counter cc init_sent gconn sock
 
     set_client_state (c) (Connected (-1));
     c.client_metadata_sent <- 0;
+    c.client_ut_pex_msg <- 0;
+    c.client_pex_sent_time <- 0;
+    c.client_pex_received_time <- 0;
+    c.client_pex_sent <- [];
+    c.client_listen_port <- if init_sent then snd c.client_host else 0;
     if not init_sent then
       begin
         c.client_incoming <- true;
@@ -1464,7 +1531,7 @@ and client_to_client c sock msg =
     | Extended (extmsg, payload) ->
       (* extmsg: 0 handshake, N other message previously declared in handshake:
          1 is ut_metadata. With a magnet link we ask for the torrent, with a
-         torrent we answer. *)
+         torrent we answer. 2 is ut_pex, other peers. *)
       let module B = Bencode in
         (* since we got at least one extended handshake from the peer, it should be okay to
            send a handshake back now. we need to send it so the remote client knows how
@@ -1488,6 +1555,8 @@ and client_to_client c sock msg =
                             if !verbose_msg_clients then
                               lprintf_file_nl (as_file file) "Got metadata size %Ld" n;
                             set_metadata_size file n;
+                        | "p", B.Int n when c.client_incoming && n > 0L && n < 65536L ->
+                            c.client_listen_port <- Int64.to_int n
                         | "m", B.Dictionary  mdict ->
                           if !verbose_msg_clients then
                             lprintf_file_nl (as_file file) "Got meta dict";
@@ -1497,6 +1566,8 @@ and client_to_client c sock msg =
                                   if !verbose_msg_clients then
                                     lprintf_file_nl (as_file file) "ut_metadata is %Ld " n;
                                   c.client_ut_metadata_msg <- n;
+                              | "ut_pex", B.Int n when n >= 0L && n < 256L ->
+                                  c.client_ut_pex_msg <- Int64.to_int n
                               | _ -> ();
                           ) mdict;
 
@@ -1538,6 +1609,8 @@ and client_to_client c sock msg =
             | _ ->
                 if !verbose_msg_clients then
                   lprintf_file_nl (as_file file) "unmatched extended subtype")
+
+          | n when n = BTPex.message_id -> got_peers c file payload
 
           | _ ->
             if !verbose_msg_clients then

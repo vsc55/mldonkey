@@ -172,6 +172,10 @@ let use_trackers = define_option bittorrent_section ["use_trackers"]
   "Send announces to trackers"
   bool_option true
 
+let use_pex = define_option bittorrent_section ["use_pex"]
+  "Exchange the addresses of other clients with the clients of each torrent (PEX). Never for private torrents"
+  bool_option true
+
 (* All of them answered on 2026-12-31 *)
 let default_bootstrap_nodes = [
     "dht.transmissionbt.com", 6881;

@@ -123,7 +123,8 @@ let enable () =
     );
 
   add_session_timer enabler 10.0 (fun timer ->
-      BTClients.recompute_uploaders());
+      BTClients.recompute_uploaders ();
+      BTClients.send_peers ());
 
   CommonGlobals.do_at_exit ( fun _ ->
     List.iter (fun file ->
