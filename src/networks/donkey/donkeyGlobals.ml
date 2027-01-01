@@ -831,19 +831,46 @@ let add_connected_client c md4 =
   Hashtbl.replace connected_clients md4 c
 
 (* The key of the first client that proved its identity with each MD4. Anybody
-   can make a key, and use it with the MD4 of somebody else. *)
+   can make a key, and use it with the MD4 of somebody else. They are saved in
+   client_keys.ini, see donkeyComplexOptions.ml. *)
+type md4_key = {
+    md4_key : string;
+    mutable md4_key_seen : int; (* the last time that it was proved *)
+  }
+
 let max_md4_keys = 10000
+let md4_key_life = 150 * Date.day_in_secs
 let md4_keys = Hashtbl.create 100
-let md4_keys_fifo = Fifo.create ()
+
+let find_md4_key md4 =
+  try
+    let k = Hashtbl.find md4_keys md4 in
+    if last_time () - k.md4_key_seen > md4_key_life then begin
+        Hashtbl.remove md4_keys md4;
+        None
+      end else Some k
+  with Not_found -> None
+
+(* without space for more, the ones that were not seen for the longest time go *)
+let forget_old_md4_keys () =
+  let keys = Hashtbl.fold (fun md4 k l -> (k.md4_key_seen, md4) :: l) md4_keys [] in
+  let rec forget n list =
+    match list with
+    | (_, md4) :: tail when n > 0 -> Hashtbl.remove md4_keys md4; forget (n - 1) tail
+    | _ -> () in
+  forget (max_md4_keys / 10) (List.sort compare keys)
+
+let add_md4_key md4 key seen =
+  match find_md4_key md4 with
+  | Some k -> if k.md4_key = key then k.md4_key_seen <- seen
+  | None ->
+      if Hashtbl.length md4_keys >= max_md4_keys then forget_old_md4_keys ();
+      Hashtbl.add md4_keys md4 { md4_key = key; md4_key_seen = seen }
 
 let remember_md4_key c =
   match c.client_public_key with
-  | Some key when c.client_sui_verified = Some true
-      && not (Hashtbl.mem md4_keys c.client_md4) ->
-      if Fifo.length md4_keys_fifo >= max_md4_keys then
-        Hashtbl.remove md4_keys (Fifo.take md4_keys_fifo);
-      Hashtbl.add md4_keys c.client_md4 key;
-      Fifo.put md4_keys_fifo c.client_md4
+  | Some key when c.client_sui_verified = Some true ->
+      add_md4_key c.client_md4 key (last_time ())
   | _ -> ()
 
 (* time to prove its identity, for a client that has just connected *)
@@ -857,8 +884,8 @@ let takes_md4 c old =
   if proved && old.client_public_key = key then
     true (* the same client: the old connection is dead *)
   else
-    match (try Some (Hashtbl.find md4_keys c.client_md4) with Not_found -> None) with
-    | Some owner -> key = Some owner
+    match find_md4_key c.client_md4 with
+    | Some owner -> key = Some owner.md4_key
     | None ->
         not proved && (old.client_sui_verified = Some false
           || last_time () - old.client_connect_time >= identity_delay)

@@ -181,5 +181,33 @@ new = Peer(old_md4, mine).query()
 check('a client that proves it, and an old one that does not: the new one works',
       until(new.answered, 5, .05), new.got)
 check('and the old one is closed', until(old.is_closed, 5, .05), old.got)
+
+# the keys are saved: after a restart, the MD4 is still of its owner
+md4 = os.urandom(16)
+a = Peer(md4, mine)
+until(a.ready, 5, .05)
+check('before the restart: the owner works', works(a), a.got)
 core.stop()
+with open(core.path('client_keys.ini')) as f:
+    saved = f.read().lower()
+check('the key of the owner is saved', md4.hex() in saved and mine.public.hex() in saved, saved)
+check('not the one that used the MD4 of another client', other.public.hex() not in saved, saved)
+core.start()
+thief = Peer(md4, other)
+until(thief.ready, 5, .05)
+check('after the restart: another client connects first', works(thief), thief.got)
+a = Peer(md4, mine).query()
+check('after the restart: the owner gets its MD4 again', until(a.answered, 5, .05), a.got)
+check('after the restart: the other one is closed', until(thief.is_closed, 5, .05), thief.got)
+core.stop()
+
+# a file with lines that are not right. The core counts the seconds from 1000000000
+with open(core.path('client_keys.ini'), 'w') as f:
+    f.write('client_keys = [("%s", "zz", 1); ("%s", "%s", %d)]\n' % (
+        'ab' * 16, md4.hex(), mine.public.hex(), time.time() - 1000000000 - 200 * 86400))
+core.start()
+core.stop()
+with open(core.path('client_keys.ini')) as f:
+    saved = f.read().lower()
+check('wrong and old keys are forgotten', 'ab' * 16 not in saved and md4.hex() not in saved, saved)
 finish()

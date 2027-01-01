@@ -14,9 +14,8 @@ Networks
 * BitTorrent tracker: the counters of seeders and leechers can differ from the list
   of peers.
 
-* eDonkey: the keys of SecureUserIdent are remembered only until the core stops. A
-  client without it can lose its connection if another one, with its MD4, proves an
-  identity.
+* eDonkey: a client without SecureUserIdent can lose its connection if another one,
+  with its MD4, proves an identity.
 
 OCaml 5 and GTK 3
 -----------------

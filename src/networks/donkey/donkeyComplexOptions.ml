@@ -45,6 +45,8 @@ let stats_ini = create_options_file "stats.ini"
 
 let mod_stats_ini = create_options_file "stats_mod.ini"
 
+let client_keys_ini = create_options_file "client_keys.ini"
+
 let shared_section = file_section shared_files_ini [] ""
 let stats_section = file_section stats_ini [] ""
 let mod_stats_section = file_section mod_stats_ini [] ""
@@ -460,6 +462,27 @@ let safe_add_server ip port =
     with _ ->
         ignore (DonkeyGlobals.new_server ip port)
         
+(* The keys of SecureUserIdent: MD4 of the client, its key in hexadecimal, and the
+   last time that it proved it. In the option only while the file is read or written. *)
+let saved_client_keys = define_option (file_section client_keys_ini [] "") ["client_keys"] ""
+    (list_option (tuple3_option (Md4.option, string_option, int_option))) []
+
+let _ =
+  set_after_load_hook client_keys_ini (fun _ ->
+      List.iter (fun (md4, key, seen) ->
+          try
+            (* the clock could be wrong when it was saved *)
+            let seen = min seen (last_time ()) in
+            let key = PasswordHash.of_hex key in
+            if key <> "" && last_time () - seen <= md4_key_life then add_md4_key md4 key seen
+          with _ -> lprintf_nl "client_keys.ini: wrong key of %s" (Md4.to_string md4)
+      ) !!saved_client_keys;
+      saved_client_keys =:= []);
+  set_before_save_hook client_keys_ini (fun _ ->
+      saved_client_keys =:= Hashtbl.fold (fun md4 k l ->
+          (md4, PasswordHash.to_hex k.md4_key, k.md4_key_seen) :: l) md4_keys []);
+  set_after_save_hook client_keys_ini (fun _ -> saved_client_keys =:= [])
+
 let config_files_loaded = ref false  
       
 let load _ =
@@ -470,6 +493,8 @@ let load _ =
       Options.load mod_stats_ini;
     with Sys_error _ ->
         Options.save_with_help shared_files_ini);
+  (* without it, it is made with the next save *)
+  (try Options.load client_keys_ini with Sys_error _ -> ());
   config_files_loaded := true
   
 let guptime = define_option stats_section ["guptime"] "" int_option 0
@@ -525,6 +550,7 @@ let save _ =
       diff_time := (last_time () - start_time);
       Options.save_with_help stats_ini;
       Options.save_with_help mod_stats_ini;
+      Options.save_with_help client_keys_ini;
       create_online_sig ()
     end
 
