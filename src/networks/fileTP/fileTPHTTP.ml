@@ -156,7 +156,15 @@ let rec client_parse_header c gconn sock header =
       failwith "Bad HTTP code";
     end;
 
-    let start_pos, end_pos =
+    (* the server can wait for another request after this answer *)
+    let keep_alive =
+      let connection =
+        try String.lowercase (fst (List.assoc "connection" headers)) with Not_found -> "" in
+      String2.contains connection "keep-alive"
+      || (String.lowercase http = "http/1.1" && not (String2.contains connection "close")) in
+
+    (* whole: the answer has all the file, and not only the range *)
+    let start_pos, end_pos, whole =
       try
         let (range,_) = List.assoc "content-range" headers in
         try
@@ -165,7 +173,7 @@ let rec client_parse_header c gconn sock header =
           let slash_pos = try String.index range '/' with _ -> -20 in
           let star_pos = try String.index range '*' with _ -> -30 in
           if star_pos = slash_pos-1 then
-            Int64.zero, size (* "bytes */X" *)
+            Int64.zero, size, false (* "bytes */X" *)
           else
           let x = Int64.of_string (
               String.sub range npos (dash_pos - npos) )
@@ -175,13 +183,13 @@ let rec client_parse_header c gconn sock header =
               String.sub range (dash_pos+1) (slash_pos - dash_pos - 1))
           in
           if slash_pos = star_pos - 1 then
-            x, Int64.succ y (* "bytes x-y/*" *)
+            x, Int64.succ y, false (* "bytes x-y/*" *)
           else
           let z = Int64.of_string (
               String.sub range (slash_pos+1) (len - slash_pos -1) )
           in
-          if y = z then Int64.pred x, size else
-            x, Int64.succ y
+          if y = z then Int64.pred x, size, false else
+            x, Int64.succ y, false
         with
         | e ->
             lprintf_nl "Exception %s for range [%s]"
@@ -195,6 +203,14 @@ let rec client_parse_header c gconn sock header =
             if !verbose then lprintf_nl "Specified length: %Ld" len;
             match d.download_ranges with
               [] -> raise Not_found
+            | (range_begin, range_end, _) :: _
+                when code = 200 && len = size && len <> range_end -- range_begin
+                  && min_range_size file = size ->
+                (* It can't continue a file, and sends it again from the start: the
+                   swarmer dismisses what it has. Not with chunks, all the file would
+                   come again for each one *)
+                if !verbose then lprintf_nl "the server doesn't accept ranges";
+                0L, range_end, true
             | (start_pos,end_pos,r) :: _ ->
                 lprintf_nl "WARNING: Assuming client is replying to range";
                 if len <> end_pos -- start_pos then
@@ -204,7 +220,7 @@ let rec client_parse_header c gconn sock header =
                       (String.escaped header);
                     raise Not_found
                   end;
-                (start_pos, end_pos)
+                (start_pos, end_pos, false)
           with _ ->
 (* A bit dangerous, no ??? *)
               if !verbose_unknown_messages then
@@ -220,7 +236,7 @@ let rec client_parse_header c gconn sock header =
     (try
         let (len,_) = List.assoc "content-length" headers in
         let len = Int64.of_string len in
-        if len <> end_pos -- start_pos then
+        if len <> end_pos -- start_pos && not whole then
           begin
             failwith (Printf.sprintf "ERROR: bad computed range: %Ld-%Ld/%Ld \n%s\n"
               start_pos end_pos len (String.escaped header))
@@ -239,11 +255,6 @@ let rec client_parse_header c gconn sock header =
 
     set_client_state c (Connected_downloading (file_num file));
     let counter_pos = ref start_pos in
-(* Send the next request *)
-    for i = 1 to max_queued_ranges do
-      if List.length d.download_ranges <= max_queued_ranges then
-        (try get_from_client sock c with _ -> ());
-    done;
     gconn.gconn_handler <- Reader (fun gconn sock ->
         if file_state file <> FileDownloading then begin
             disconnect_client c Closed_by_user;
@@ -316,10 +327,14 @@ lprintf "READ: buf_used %d\n" to_read_int;
                 *)
 (*                CommonSwarming.free_range r; *)
                 d.download_ranges <- tail;
-(* If we have no more range to receive, disconnect *)
-                if d.download_ranges = [] then
-                  raise Exit;
-                gconn.gconn_handler <- HttpHeader (client_parse_header c);
+(* The next request, only now: a server that closes the connection after each answer
+   resets it if there is a request that it has not read, and the end of the file that
+   is still on its way is lost. It can be for another download *)
+                try
+                  if whole || not keep_alive then raise Not_found;
+                  gconn.gconn_handler <- HttpHeader (client_parse_header c);
+                  get_from_client sock c
+                with _ -> disconnect_client c Closed_by_user
           end)
 
   with e ->

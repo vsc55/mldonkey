@@ -76,7 +76,7 @@ end; *)
       | Reader h ->
           let len = b.len in
           h gconn sock;
-          if b.len < len then iter_read sock b.len
+          if not (TcpBufferedSocket.closed sock) && b.len < len then iter_read sock b.len
 
   in
   iter_read
