@@ -198,7 +198,8 @@ names changed. A change there is a change of Gnutella too.
 It is off by default: `./configure --enable-gnutella2`, then `enable_gnutella2`. The ports to open in the router are
 TCP and UDP `client_port`. To see the packets: `set verbosity "mc ms mr verb"`.
 
-The test is `tools/e2e/gnutella2.py`, with a simulated hub and simulated sources. It has a short
+The tests are in `tools/e2e`: `gnutella2.py` has a simulated hub and simulated sources. `g2_two_cores.py` and
+`g2_cut.py` have two cores that download from each other, with simulated hubs (`g2_pair.py`). `g2.py` is a short
 implementation of the packets in Python, good to read first.
 
 What is missing

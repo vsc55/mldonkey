@@ -1,37 +1,13 @@
 """Gnutella2 with a simulated hub: searches, and downloads in both directions with clients that
 can't receive connections (push). The core needs --enable-gnutella2."""
-import base64, hashlib, os, re, socket, struct, threading, time, zlib
+import base64, hashlib, os, re, socket, struct, threading, time
 from core import *
+from g2 import *
 
 one_host()
 HUB, OTHER_HUB, CLOSED, PORT, CORE_PORT = '10.99.0.9', '10.99.0.8', '10.99.0.7', 6346, 6347
 for a in HUB, OTHER_HUB, CLOSED:
     ip('addr', 'add', a + '/32', 'dev', 'lo')
-
-def address(a, port):
-    return socket.inet_aton(a) + struct.pack('<H', port)
-
-def packet(name, payload=b'', *children):
-    body = b''.join(children) + (b'\0' + payload if children and payload else payload)
-    return (struct.pack('<BH', 0x80 | (len(name) - 1) << 3 | (4 if children else 0), len(body)) +
-            name.encode() + body)
-
-def parse(data):
-    """the first packet, as (name, payload, {name of the child: [child]}), and what follows it"""
-    length = data[0] >> 6
-    start = 1 + length + (data[0] >> 3 & 7) + 1
-    if len(data) < start:
-        return None, data
-    end = start + int.from_bytes(data[1:1 + length], 'little')
-    if len(data) < end:
-        return None, data
-    name, body, children = data[1 + length:start].decode(), data[start:end], {}
-    if data[0] & 4:
-        while body and body[0]:
-            child, body = parse(body)
-            children.setdefault(child[0], []).append(child)
-        body = body[1:]
-    return (name, body, children), data[end:]
 
 received = []  # (how, packet)
 def named(name, *how):
@@ -55,25 +31,8 @@ def udp(how, host):
     threading.Thread(target=run, daemon=True).start()
     return s
 def words(*names):
-    """whether our core has each of these words, in the last table that it sent to the hub.
-    As Shareaza does it: a patch changes the bits that are set in it"""
-    sent = [p[1] for p in named('QHT', 'hub')]
-    while sent and sent[-1][0] != 1:
-        sent.pop()
-    if not sent:
-        return None
-    if sent[-2] != struct.pack('<BIB', 0, 1 << 20, 1) or sent[-1][:5] != b'\1\1\1\1\1':
-        return sent[-2:]
-    table = zlib.decompress(sent[-1][5:])
-    def bit(name):
-        n = 0
-        for i, c in enumerate(name.lower().encode()):
-            n ^= c << 8 * (i % 4)
-        n = (n * 0x4F1BBCDC & 0xffffffff) >> 12
-        return table[n >> 3] >> (n & 7) & 1
-    return [bit(name) for name in names]
-def urn(sha1):
-    return 'urn:sha1:' + base64.b32encode(sha1).decode()
+    """whether our core has each of these words, in the last table that it sent to the hub"""
+    return table_words([p[1] for p in named('QHT', 'hub')], *names)
 
 hub_udp = udp('hub udp', HUB)
 udp('other hub', OTHER_HUB)
