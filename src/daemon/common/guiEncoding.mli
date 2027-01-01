@@ -22,3 +22,6 @@ val gui_send : (Buffer.t -> 'a -> 'b) -> TcpBufferedSocket.t -> 'a -> unit
 val from_gui : int array -> Buffer.t -> GuiProto.from_gui -> unit
 val to_gui : int array -> Buffer.t -> GuiProto.to_gui -> unit
   
+
+(** a number as the GUIs get it: two decimals and a point *)
+val string_of_decimal : float -> string
