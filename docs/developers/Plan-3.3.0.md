@@ -234,6 +234,7 @@ Since f65c32c1 it has other addresses.
 | Direct Connect: with 32 bits, a download with 1 GB or more left wrote nothing. Not tested: there is no system of 32 bits here | de171e53 |
 | GUI protocol: a number like 12.05 was sent as 12.5 | c1f27d76 |
 | GUI protocol: a GUI did not get the counters of a shared file after an even number of changes | 3f05e99e |
+| eDonkey took the temp file of a download of Gnutella2 for its own: an error, or the core did not start | ccd6a130 |
 
 All the problems of this list are done.
 
