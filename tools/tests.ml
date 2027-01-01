@@ -600,7 +600,7 @@ let test_exchange_of_peers () =
       "198.19.0.1"; "198.51.100.1"; "203.0.113.1"; "100.63.0.1"; "100.128.0.1"] in
     parse (List.map (fun s -> ip s, 2000) all));
   t "a message each 45 seconds from each address" "true false true true false true true" (fun () ->
-    let a = host 1 and b = host 2 and x = Sha1.null and y = Sha1.random () in
+    let a = host 1 and b = host 2 and x = Md4.Sha1.null and y = Md4.Sha1.random () in
     (* one after the other, in this order *)
     let r = List.map (fun (torrent, ip, now) ->
       P.clean_received now;
