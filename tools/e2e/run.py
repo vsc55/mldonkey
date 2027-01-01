@@ -4,7 +4,7 @@ import argparse, os, shutil, subprocess, sys, tempfile, time
 
 here = os.path.dirname(os.path.abspath(__file__))
 TESTS = ['startup', 'permissions', 'sessions', 'accounts', 'passwords', 'web',
-         'mails_and_peers', 'same_md4', 'magnet', 'slow_peer', 'natpmp', 'transfers', 'missing_network', 'hub_names',
+         'mails_and_peers', 'tracker', 'same_md4', 'magnet', 'slow_peer', 'natpmp', 'transfers', 'missing_network', 'hub_names',
          'merged_state', 'recheck', 'crash', 'killed', 'shared_changes',
          'file_format', 'https', 'dc_shares', 'overnet', 'used_ports', 'network_state', 'finished_torrent',
          'console_messages', 'search_waiting', 'recover_temp', 'two_networks']

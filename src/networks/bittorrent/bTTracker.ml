@@ -66,6 +66,7 @@ type tracker_peer = {
     mutable peer_port : int;
     mutable peer_active : int;
     mutable peer_key : string;
+    mutable peer_complete : bool;
   }
 
 type tracker = {
@@ -74,9 +75,7 @@ type tracker = {
     mutable tracker_peers : tracker_peer Fifo.t;
     mutable tracker_message_content : string;
     mutable tracker_message_time : int;
-    mutable tracker_downloaded : int;
-    mutable tracker_complete : int;
-    mutable tracker_incomplete : int;
+    mutable tracker_downloaded : int; (* since the core started *)
     mutable tracker_last : int;
   }
 
@@ -154,8 +153,6 @@ let new_tracker info_hash =
         tracker_message_time = 0;
         tracker_message_content = "";
         tracker_downloaded = 0;
-        tracker_complete = 0;
-        tracker_incomplete = 0;
         tracker_last = (int_of_float (Unix.gettimeofday ()));
       } in
     incr ntracked_files;
@@ -194,7 +191,13 @@ let get_default_tracker () =
   | "" -> tracker_url "announce"
   | s -> s
 
-let reply_has_tracker r info_hash peer_id peer_ip peer_port peer_key peer_left peer_event numwant no_peer_id  =
+(* how many peers have the complete torrent, and how many don't *)
+let count_peers tracker =
+  Hashtbl.fold (fun _ peer (complete, incomplete) ->
+      if peer.peer_complete then complete + 1, incomplete else complete, incomplete + 1)
+    tracker.tracker_table (0, 0)
+
+let reply_has_tracker r info_hash peer_id peer_ip peer_port peer_key peer_complete peer_event numwant no_peer_id  =
 
   if !verbose_msg_servers then
     lprintf_nl "Tracker contacted for [%s]" (Sha1.to_hexa info_hash);
@@ -218,6 +221,9 @@ let reply_has_tracker r info_hash peer_id peer_ip peer_port peer_key peer_left p
       peer.peer_ip <- peer_ip;
       peer.peer_port <- peer_port;
       peer.peer_active <- last_time ();
+      if peer_event = "completed" && not peer.peer_complete then
+        tracker.tracker_downloaded <- tracker.tracker_downloaded + 1;
+      peer.peer_complete <- peer_complete;
       peer
     | None ->
         if Hashtbl.length tracker.tracker_table >= max_tracker_peers then
@@ -229,11 +235,10 @@ let reply_has_tracker r info_hash peer_id peer_ip peer_port peer_key peer_left p
             peer_port = peer_port;
             peer_key = peer_key;
             peer_active = last_time ();
+            peer_complete = peer_complete;
           } in
-        if peer_left > 0 then
-          tracker.tracker_incomplete <- tracker.tracker_incomplete + 1
-        else
-          tracker.tracker_complete <- tracker.tracker_complete + 1;
+        if peer_event = "completed" then
+          tracker.tracker_downloaded <- tracker.tracker_downloaded + 1;
         if !verbose_msg_servers then
           lprintf_nl "Tracker adding new peer [%s]" (Sha1.to_string peer_id);
         Hashtbl.add tracker.tracker_table peer_id peer;
@@ -242,18 +247,11 @@ let reply_has_tracker r info_hash peer_id peer_ip peer_port peer_key peer_left p
   in
   let message =
     match peer_event with
-      "completed" ->
-        tracker.tracker_incomplete <- tracker.tracker_incomplete - 1;
-        tracker.tracker_complete <- tracker.tracker_complete + 1;
-        void_message
+      "completed" -> void_message
     (* Reply with clients that could not connect to this tracker otherwise *)
     | "stopped" ->
         Hashtbl.remove tracker.tracker_table peer_id;
         Fifo.remove tracker.tracker_peers peer;
-        if peer_left > 0 then
-          tracker.tracker_incomplete <- tracker.tracker_incomplete - 1
-        else
-          tracker.tracker_complete <- tracker.tracker_complete - 1;
         void_message
     (* Don't return anything *)
     | _ ->
@@ -289,6 +287,7 @@ let reply_has_tracker r info_hash peer_id peer_ip peer_port peer_key peer_left p
               Fifo.put tracker.tracker_peers p
           ) !list;
 
+          let complete, incomplete = count_peers tracker in
           let message =
             Dictionary [
               "interval", Int 600L;
@@ -309,8 +308,8 @@ let reply_has_tracker r info_hash peer_id peer_ip peer_port peer_key peer_left p
                       ]
                 ) !list);
               "downloaded", Int (Int64.of_int tracker.tracker_downloaded);
-              "complete", Int (Int64.of_int tracker.tracker_complete);
-              "incomplete", Int (Int64.of_int tracker.tracker_incomplete);
+              "complete", Int (Int64.of_int complete);
+              "incomplete", Int (Int64.of_int incomplete);
               "last", Int (Int64.of_int ((int_of_float (Unix.gettimeofday ())) - tracker.tracker_last));
             ]
           in
@@ -414,25 +413,26 @@ let http_handler t r =
           else if !!tracker_use_key && !key = "" then
             failwith "[BT] Invalid client key"
           else
-              reply_has_tracker r !info_hash !peer_id ip !port !key (Int64.to_int !left) !event !numwant !no_peer_id
+              reply_has_tracker r !info_hash !peer_id ip !port !key (!left <= 0L || !event = "completed") !event !numwant !no_peer_id
 
     | "scrape" ->
         let files_tracked = ref [] in
         let log_tracked_files = ref "" in
         (* build the answer *)
         Hashtbl.iter (fun info_hash tracker ->
+            let complete, incomplete = count_peers tracker in
             files_tracked :=
                 (Dictionary [
                    (Sha1.direct_to_string info_hash),
                      Dictionary [
-                       "complete", Int (Int64.of_int tracker.tracker_complete);
+                       "complete", Int (Int64.of_int complete);
                        "downloaded", Int (Int64.of_int tracker.tracker_downloaded);
-                       "incomplete", Int (Int64.of_int tracker.tracker_incomplete);
+                       "incomplete", Int (Int64.of_int incomplete);
                      ];
                  ]) :: !files_tracked;
             if !verbose_msg_servers then begin
                 let next_file = (Printf.sprintf "[BT] f: %s d: %d c: %d i: %d\n"
-                  (Sha1.to_hexa info_hash) tracker.tracker_downloaded tracker.tracker_complete tracker.tracker_incomplete) in
+                  (Sha1.to_hexa info_hash) tracker.tracker_downloaded complete incomplete) in
                 log_tracked_files := !log_tracked_files ^ next_file
               end
         ) tracked_files;

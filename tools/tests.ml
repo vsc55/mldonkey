@@ -230,6 +230,21 @@ let test_torrent_names () =
   t "files, .. after the conversion" (if has_utf7 then "refused" else utf7 ^ " last")
     (fun () -> files ~encoding:"UTF-7" [[utf7]])
 
+let test_tracker_counters () =
+  let module T = BTTracker in
+  let id c = Md4.Sha1.direct_of_string (String.make 20 c) in
+  let peer c complete active = { T.peer_id = id c; peer_ip = Ip.of_string "192.0.2.1"; peer_port = 1;
+    peer_key = "k"; peer_complete = complete; peer_active = BasicSocket.last_time () - active } in
+  test ~s:"tracker: the peers that are forgotten are not counted" (fun () ->
+    let tracker = T.new_tracker (id 'z') in
+    List.iter (fun p ->
+        Hashtbl.add tracker.T.tracker_table p.T.peer_id p; Fifo.put tracker.T.tracker_peers p)
+      [peer 'a' true 0; peer 'b' true 4000; peer 'c' false 0; peer 'd' false 0; peer 'e' false 4000];
+    let before = T.count_peers tracker in
+    T.clean_tracker_timer ();
+    let after = T.count_peers tracker in
+    assert (before = (2, 3) && after = (1, 2)))
+
 let test_dht () =
   let module D = BT_DHT in
   let module K = Kademlia in
@@ -1372,6 +1387,7 @@ let () =
   test_log_passwords ();
   test_torrent_names ();
   test_dht ();
+  test_tracker_counters ();
   test_donkey ();
   test_media ();
   test_secure_identity ();

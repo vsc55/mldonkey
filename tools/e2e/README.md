@@ -26,6 +26,7 @@ make e2e                               # the same as the first, without sudo
 | `passwords` | the hash of the passwords in `users.ini`, with a file of 3.2.2, and the limit of failed logins, and that the messages of the GUIs in the log don't have them |
 | `web` | the token of the links and forms in all the pages, requests of other sites and of scripts |
 | `mails_and_peers` | `useradd`, mails when a download ends, peers given by a tracker, names with SMTP commands |
+| `tracker` | the tracker of the core: how many peers have a torrent complete, how many don't, and how many finished it, in its answers and in the *scrape* |
 | `same_md4` | two eDonkey clients with the same MD4: which one stays, with SecureUserIdent, also after a restart of the core |
 | `magnet` | the torrent of a magnet link, with a false client and a good one, and how the core gives it to others. The link is of a user who is not an admin |
 | `slow_peer` | The start of a BitTorrent connection: with encryption it is closed at once, and a handshake can come in parts. A client that closes our connection at once is tried again. Uploads to clients that read slowly, and to a fast one at the same time |
