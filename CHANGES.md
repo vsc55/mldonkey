@@ -66,6 +66,7 @@ Build
 
 Core
 
+* the core doesn't stop answering while a finished download is copied to an incoming directory that is in another disk or mount: another thread copies it. Two network directories that are mounted one by one are different mounts, also if they are of the same server: with only one mount for the temp and incoming directories there is nothing to copy. During the copy there is a hidden directory `.mlnet-moving-...` in the incoming one
 * an error while a finished download is copied to an incoming directory that is in another disk or mount (a full disk, a network disk that fails) doesn't lose it: the download stays in the list, the users know why, and it is tried again. Until now the core said that it was done. With a torrent of several files, the one that failed was lost
 * Direct Connect: with a system of 32 bits, downloads of more than 1 GB never ended (since 3.2.2)
 * with a system of 32 bits, the core didn't start if the limit of open files was huge (more than 14 million, as in some containers)

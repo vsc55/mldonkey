@@ -169,11 +169,11 @@ module FDCache = struct
         close_one ()
       done
 
-    let rename t f =
+    let rename ?copy t f =
       try
       check_destroyed t;
       close t;
-      Unix2.rename t.filename f;
+      Unix2.rename ?copy t.filename f;
       destroy t
       with e ->
       if !verbose then lprintf_nl "Exception in FDCache.rename %s %s: %s"
@@ -262,7 +262,7 @@ module FDCache = struct
       raise e
 
     (* true if the file had to be copied, and the original is still there *)
-    let multi_rename t f file =
+    let multi_rename ?copy t f file =
       try
       check_destroyed t;
       close t;
@@ -271,13 +271,13 @@ module FDCache = struct
        Unix2.chmod d !create_dir_mode;
        Unix2.can_write_to_directory d);
       (try
-        Unix2.rename_or_copy t.filename (Filename.concat f file)
+        Unix2.rename_or_copy ?copy t.filename (Filename.concat f file)
       with
         Unix.Unix_error (Unix.EACCES, _, _) when
           Autoconf.windows && (Unix2.list_directory t.filename = [])
         -> remove t; false)
       with e ->
-      lprintf_nl "Exception in FDCache.multi_rename %s %s: %s"
+      if !verbose then lprintf_nl "Exception in FDCache.multi_rename %s %s: %s"
         t.filename
         (Filename.concat f file)
         (Printexc2.to_string e);
@@ -357,7 +357,7 @@ module type File =   sig
     val apply_on_chunk : t -> int64 -> int64 ->
       (Unix.file_descr -> int64 -> 'a) -> 'a
     val close : t -> unit
-    val rename : t -> string -> unit
+    val rename : ?copy:(string -> string -> unit) -> t -> string -> unit
     val ftruncate64 : t -> int64 -> bool -> unit
     val getsize64 : t -> int64
     val mtime64 : t -> float
@@ -595,12 +595,12 @@ module MultiFile = struct
       List.iter (fun file -> FDCache.destroy file.fd) t.files
 
     (* all the files, or none: what is left in the old directory is removed after this *)
-    let rename t f =
+    let rename ?copy t f =
       close t;
       let moved = ref [] in
       (try
           List.iter (fun file ->
-            let copied = FDCache.multi_rename file.fd f file.filename in
+            let copied = FDCache.multi_rename ?copy file.fd f file.filename in
             moved := (file, copied) :: !moved) t.files
         with e ->
           List.iter (fun (file, copied) ->
@@ -926,7 +926,7 @@ module SparseFile = struct
     let destroy t =
       Array.iter (fun file -> FDCache.destroy file.fd) t.chunks
       
-    let rename t f =
+    let rename ?copy:_ t f =
       close t;
       
       let chunk_begin = zero in
@@ -1492,13 +1492,13 @@ let owner s =
   if not old_fd_exists then close fd;
   user, pass
 
-let rename t f =
+let rename ?copy t f =
   flush_fd t;
   close t;
   match t.file_kind with
-  | DiskFile t -> DiskFile.rename t f
-  | MultiFile t -> MultiFile.rename t f
-  | SparseFile t -> SparseFile.rename t f
+  | DiskFile t -> DiskFile.rename ?copy t f
+  | MultiFile t -> MultiFile.rename ?copy t f
+  | SparseFile t -> SparseFile.rename ?copy t f
   | Destroyed -> failwith "Unix32.rename on destroyed FD"
 
 (* module MultiFile_Test = (MultiFile : File) *)
@@ -1578,10 +1578,10 @@ The following functions have to be rewritten:
   let getsize64 t  = getsize64 t.file
   let filename t = filename t.file
     
-  let rename t file_name = 
+  let rename ?copy t file_name = 
     t.file_parts <- copy_shared_parts_in t.file t.file_parts;
     t.file_parts <- copy_shared_parts_out t.file t.file_parts;
-    rename t.file file_name
+    rename ?copy t.file file_name
     
   let mtime64 t = mtime64 t.file
   let flush_fd t = flush_fd t.file

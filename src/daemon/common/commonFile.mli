@@ -120,7 +120,7 @@ val file_size : CommonTypes.file -> int64
 val file_disk_name : CommonTypes.file -> string
 val file_fd : CommonTypes.file -> Unix32.t
 val set_file_fd : CommonTypes.file -> Unix32.t -> unit
-val set_file_disk_name : CommonTypes.file -> string -> unit
+val set_file_disk_name : ?copy:(string -> string -> unit) -> CommonTypes.file -> string -> unit
 val file_downloaded : CommonTypes.file -> int64
 val file_network : CommonTypes.file -> CommonTypes.network
 val file_priority : CommonTypes.file -> int

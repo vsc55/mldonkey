@@ -1,5 +1,6 @@
 """The temp and incoming directories are in different file systems: a finished download is copied.
-If that fails nothing is lost, and it can be tried again"""
+The core answers meanwhile, also if that disk is slow. If the copy fails nothing is lost, and it
+can be tried again"""
 import base64, http.server, threading
 from core import *
 
@@ -20,8 +21,38 @@ class Web(http.server.BaseHTTPRequestHandler):
         pass
 threading.Thread(target=http.server.ThreadingHTTPServer((IP, 8000), Web).serve_forever, daemon=True).start()
 
+# a slow disk: a megabyte in some seconds, if there is a file "slow"
+directory = os.environ['E2E_DIR']
+with open(directory + '/slow.c', 'w') as f:
+    f.write(r'''
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+ssize_t write(int fd, const void *buf, size_t len) {
+  static ssize_t (*real)(int, const void *, size_t);
+  char link[40], name[4096];
+  ssize_t n;
+  if (!real) real = dlsym(RTLD_NEXT, "write");
+  if (len >= 4096 && !access(getenv("SLOW"), F_OK)) {
+    sprintf(link, "/proc/self/fd/%d", fd);
+    n = readlink(link, name, sizeof(name) - 1);
+    if (n > 0) {
+      name[n] = 0;
+      if (strstr(name, "/incoming/")) usleep(len * 3);
+    }
+  }
+  return real(fd, buf, len);
+}
+''')
+subprocess.run(['cc', '-shared', '-fPIC', '-o', directory + '/slow.so', directory + '/slow.c', '-ldl'], check=True)
+slow = directory + '/slow'
+
 # the signal of a file that is too big would end the core: only the error
-core = Core('core', inside=['env', '--ignore-signal=XFSZ'], auto_commit='false',
+core = Core('core', inside=['env', '--ignore-signal=XFSZ', 'LD_PRELOAD=%s/slow.so' % directory, 'SLOW=' + slow],
+            auto_commit='false',
             files={'bittorrent.ini': {'dht_port': '0', 'use_trackers': 'false'}})
 incoming = core.path('incoming')
 subprocess.run(['mount', '-t', 'tmpfs', 'tmpfs', incoming], check=True)
@@ -46,19 +77,28 @@ def tree(directory):
 def finished():
     return 'Downloaded 1 files' in core.admin('vd')
 
+def left(there):
+    return [n for n in tree(incoming) if os.path.basename(there) in n or '.mlnet' in n]
+
 def moved(what, temp, there, wanted):
     """first with an error, and then without it"""
     print('--- ' + what)
     check('the download ends', until(finished, 30), core.admin('vd'))
     before = tree(temp) if os.path.isdir(temp) else open(temp, 'rb').read()
     limit(MB)
+    gui = core.gui('admin')
     answer = core.admin('commit')
-    check('the error is told', 'File too large' in answer, answer)
+    check('the command says that it goes on', '1 downloads are being copied' in answer, answer)
+    told = []
+    def error():
+        told.append(console(gui.read(.2)))
+        return 'could not commit' in ''.join(told) and 'File too large' in ''.join(told)
+    check('the error is told', until(error, 10), told)
+    gui.sock.close()
     check('the download is still there', finished(), core.admin('vd'))
     check('and all its data', os.path.exists(temp)
           and (tree(temp) if os.path.isdir(temp) else open(temp, 'rb').read()) == before, os.listdir(core.path('temp')))
-    left = [n for n in tree(incoming) if os.path.basename(there) in n or n.startswith('files/.')]
-    check('nothing is left in incoming', not left, left)
+    check('nothing is left in incoming', not left(there), left(there))
     limit('unlimited')
     answer = core.admin('commit')
     def arrived():
@@ -67,6 +107,7 @@ def moved(what, temp, there, wanted):
     got = tree(there) if os.path.isdir(there) else open(there, 'rb').read()
     check('with its data', got == wanted)
     check('the temp file is removed', not os.path.exists(temp), os.listdir(core.path('temp')))
+    check('and the copy too', not [n for n in tree(incoming) if '.mlnet' in n], list(tree(incoming)))
 
 core.admin('http http://%s:8000/single.bin' % IP)
 def temp_file():
@@ -93,5 +134,67 @@ core.stop()  # a torrent that is complete without a peer is seen when it starts
 core.start()
 moved('a torrent with several files', temp, incoming + '/directories/several',
       dict(files, sub=None))
+
+print('--- a slow disk')
+def http_file(name):
+    core.admin('http http://%s:8000/%s' % (IP, name))
+def done(n):
+    return lambda: 'Downloaded %d files' % n in core.admin('vd')
+def copies():
+    return [n for n in tree(incoming) if n.startswith('files/.mlnet') and n.count('/') == 2]
+open(slow, 'w').close()
+for n, name in enumerate(('first.bin', 'second.bin')):
+    http_file(name)
+    check('download %d ends' % (n + 1), until(done(n + 1), 30), core.admin('vd'))
+longest, answers = 0, 0
+start = time.monotonic()
+answer = core.admin('commit')
+check('both are on their way', '2 downloads are being copied' in answer, answer)
+there = [incoming + '/files/%s.bin' % n for n in ('first', 'second')]
+def both():
+    global longest, answers
+    before = time.monotonic()
+    core.admin('vd')
+    core.web('admin', '/submit?q=vd')
+    longest, answers = max(longest, time.monotonic() - before), answers + 1
+    return all(map(os.path.exists, there))
+check('they arrive', until(both, 60, .1), list(tree(incoming)))
+seconds = time.monotonic() - start
+print('     %.1f s, %d answers, the slowest one in %.2f s' % (seconds, answers, longest))
+check('the disk was slow', seconds > 12, seconds)
+check('and the core answered', longest < 3 and answers > 5, (longest, answers))
+check('with their data', all(open(n, 'rb').read() == single for n in there))
+
+print('--- cancelled while it is copied')
+http_file('cancelled.bin')
+check('the download ends', until(done(1), 30), core.admin('vd'))
+core.admin('commit')
+check('the copy starts', until(copies, 10, .1), list(tree(incoming)))
+number = re.search(r'\[\w+ *(\d+) *\][^\n]*cancelled', core.admin('vd'))
+number = number.group(1) if number else '5'
+core.admin('cancel ' + number, 'confirm yes')
+check('it is not in the list', until(done(0), 10), core.admin('vd'))
+check('nothing is left', until(lambda: not left('cancelled.bin'), 10) and not os.listdir(core.path('temp')),
+      (left('cancelled.bin'), os.listdir(core.path('temp'))))
+
+print('--- the core ends, or is killed, while it is copied')
+http_file('again.bin')
+check('the download ends', until(done(1), 30), core.admin('vd'))
+core.admin('commit')
+check('the copy starts', until(copies, 10, .1), list(tree(incoming)))
+core.stop()
+check('nothing is left', not left('again.bin'), left('again.bin'))
+core.start()
+core.admin('commit')
+check('the copy starts again', until(copies, 10, .1), list(tree(incoming)))
+core.process.kill()
+core.process.wait()
+os.remove(slow)
+core.start()
+core.admin('commit')
+check('the third time it arrives', until(lambda: os.path.exists(incoming + '/files/again.bin'), 15), list(tree(incoming)))
+check('with its data', open(incoming + '/files/again.bin', 'rb').read() == single)
+check('and nothing else', not [n for n in tree(incoming) if '.mlnet' in n] and not os.listdir(core.path('temp')),
+      (list(tree(incoming)), os.listdir(core.path('temp'))))
 core.stop()
 finish()

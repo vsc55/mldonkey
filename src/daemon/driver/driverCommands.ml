@@ -3289,12 +3289,17 @@ let () =
             match file_try_commit file with
             | None -> errors
             | Some reason -> commit_error_text file user reason :: errors) [] own_files in
+        let moving = List.length (List.filter (fun file ->
+            file_state file = FileDownloaded) own_files) - List.length errors in
         let result =
           if own_files = [] then ["No downloads to commit"]
           else
-          (match List.length own_files - List.length errors with
+          (if moving > 0 then
+            [Printf.sprintf "%d downloads are being copied to the incoming directory, in another file system" moving]
+           else []) @
+          (match List.length own_files - List.length errors - moving with
           | 0 -> []
-          | n when errors = [] -> ["Committed"]
+          | n when errors = [] && moving = 0 -> ["Committed"]
           | n -> [Printf.sprintf "Committed %d of %d downloads" n (List.length own_files)])
           @ List.rev_map (fun text -> "Failure: " ^ text) errors in
         let buf = o.conn_buf in

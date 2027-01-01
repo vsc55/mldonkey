@@ -87,7 +87,7 @@ Layers, in link order:
 
 OCaml code is single-threaded and driven by a select/poll loop in `BasicSocket`. Sockets use callbacks (`TcpBufferedSocket`, `UdpSocket`) and periodic work uses timers (`add_timer`, `add_session_timer`). Never block in a handler: it stalls every network and interface.
 
-Some C stubs (`stubs_c.c`, `commonHasher_c.c`, `upnp_stubs.c`) start pthreads. Those threads are not registered with the OCaml runtime, so they must not call `enter_blocking_section`/`leave_blocking_section` or touch OCaml values.
+Some C stubs (`stubs_c.c`, `commonHasher_c.c`, `commonCopy_c.c`, `upnp_stubs.c`) start pthreads. Those threads are not registered with the OCaml runtime, so they must not call `enter_blocking_section`/`leave_blocking_section` or touch OCaml values.
 
 ### Network plugins
 

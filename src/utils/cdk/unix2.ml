@@ -191,14 +191,18 @@ let copy oldname newname =
         end in
       copy_file ()))
   
+let log_and_copy oldname newname =
+  lprintf_nl "COPY %s TO %s" oldname newname;
+  copy oldname newname
+
 (* The first part of a rename. True if the file had to be copied, because newname is
-   in another file system: then oldname is still there. If it fails nothing changes *)
-let rename_or_copy oldname newname =
+   in another file system: then oldname is still there. If it fails nothing changes.
+   [copy]: what makes that copy *)
+let rename_or_copy ?(copy = log_and_copy) oldname newname =
   try
     Unix.rename oldname newname;
     false
   with Unix_error(EXDEV,_,_) ->
-      lprintf_nl "COPY %s TO %s" oldname newname;
       (try copy oldname newname with e ->
           exn_drop Sys.remove newname;
           raise e);
@@ -209,8 +213,8 @@ let remove_copied oldname =
   try Sys.remove oldname with e ->
     lprintf_nl "cannot remove %s after its copy: %s" oldname (Printexc2.to_string e)
 
-let rename oldname newname =
-  if oldname <> newname && rename_or_copy oldname newname then
+let rename ?copy oldname newname =
+  if oldname <> newname && rename_or_copy ?copy oldname newname then
     remove_copied oldname
 
 (* the directories inside this one without files, and itself if nothing is left *)
