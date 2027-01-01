@@ -321,8 +321,9 @@ type account_answer = {
     accr_text : string;
   }
 
-(* they have passwords: their content is never in the log *)
-let secret_from_gui_opcodes = [5; 52; 70; 72]
+(* they have passwords, or can have them (the options in 10 and 28, the commands
+   in 29): their content is never in the log *)
+let secret_from_gui_opcodes = [5; 10; 28; 29; 52; 70; 72]
 
 type refusal_reason =
 | Refused_other

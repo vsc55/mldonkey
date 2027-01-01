@@ -51,6 +51,20 @@ check('login again', works('ann'))
 check('the empty password stays', saved('admin')[:2] == (MD4_EMPTY, ''), saved('admin'))
 check('who did not log in keeps the MD4', saved('bob')[0] == MD4_ABC, saved('bob'))
 
+print('-- the messages of the GUIs in the log')
+core.admin('set verbosity gui')
+gui = core.gui('admin', 44)
+gui.send(gui_message(29, string('useradd carl secret-29 g')))
+gui.send(gui_message(28, string('http_proxy_password'), string('secret-28')))
+gui.send(gui_message(10, struct.pack('<h', 1), string('http_proxy_password'), string('secret-10')))
+gui.send(gui_message(29, struct.pack('<h', 99) + b'secret-wrong'))     # it can't be read
+gui.sock.close()
+check('the log has the messages', until(lambda: all('Opcode %d (password)' % n in core.log() for n in (10, 28, 29)), 5),
+      core.log()[-1500:])
+found = sorted(set(re.findall(r'secret-\w+', core.log())))
+check('without the passwords', found == [], found)
+core.admin('set verbosity ""', 'set http_proxy_password ""', 'userdel carl')
+
 print('-- new passwords')
 long = 'x' * 100
 core.telnet('ann', 'passwd ' + long)
