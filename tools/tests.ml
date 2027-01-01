@@ -583,18 +583,33 @@ let test_exchange_of_peers () =
       let r = f () in
       if r <> expected then failwith (sprintf "%S" r)) in
   let added l = Bencode.encode (Bencode.Dictionary ["added", Bencode.String (P.compact l)]) in
-  let host n = ip (sprintf "192.0.2.%d" n) in
-  let internet = ip "198.51.100.1" and lan = ip "192.168.1.9" in
-  let parse ?(sender = internet) l = show (P.parse sender (added l)) in
-  t "one" "192.0.2.1:6881" (fun () -> parse [host 1, 6881]);
-  t "one port for each address" "192.0.2.1:6881 192.0.2.2:1"
-    (fun () -> parse [host 1, 6881; host 1, 80; host 2, 1]);
+  let host n = ip (sprintf "1.2.3.%d" n) in
+  let internet = ip "8.7.6.5" and lan = ip "192.168.1.9" in
+  let parse ?low_ports ?(sender = internet) l = show (P.parse ?low_ports sender (added l)) in
+  t "one" "1.2.3.1:6881" (fun () -> parse [host 1, 6881]);
+  t "one port for each address" "1.2.3.1:6881 1.2.3.2:1024"
+    (fun () -> parse [host 1, 6881; host 1, 8000; host 2, 1024]);
   t "port 0, this host and multicast" ""
-    (fun () -> parse ~sender:lan [host 1, 0; ip "127.0.0.1", 4001; ip "0.0.0.0", 4001; ip "224.0.0.1", 9]);
-  t "a local network from Internet" "" (fun () -> parse [lan, 80; ip "10.0.0.1", 80]);
-  t "a local network from itself" "10.0.0.1:80" (fun () -> parse ~sender:lan [ip "10.0.0.1", 80]);
+    (fun () -> parse ~low_ports:true ~sender:lan [host 1, 0; ip "127.0.0.1", 4001; ip "0.0.0.0", 4001; ip "224.0.0.1", 9]);
+  t "a local network from Internet" "" (fun () -> parse [lan, 8000; ip "10.0.0.1", 8000]);
+  t "a local network from itself" "10.0.0.1:8000" (fun () -> parse ~sender:lan [ip "10.0.0.1", 8000]);
+  t "a port below 1024" "1.2.3.3:1024" (fun () -> parse [host 1, 80; host 2, 1023; host 3, 1024]);
+  t "a port below 1024, with the option" "1.2.3.1:80" (fun () -> parse ~low_ports:true [host 1, 80]);
+  t "special addresses" "100.63.0.1:2000 100.128.0.1:2000" (fun () ->
+    let all = ["169.254.169.254"; "100.64.0.1"; "100.127.255.1"; "192.0.0.1"; "192.0.2.1"; "198.18.0.1";
+      "198.19.0.1"; "198.51.100.1"; "203.0.113.1"; "100.63.0.1"; "100.128.0.1"] in
+    parse (List.map (fun s -> ip s, 2000) all));
+  t "a message each 45 seconds from each address" "true false true true false true true" (fun () ->
+    let a = host 1 and b = host 2 and x = Md4.Sha1.null and y = Md4.Sha1.random () in
+    (* one after the other, in this order *)
+    let r = List.map (fun (torrent, ip, now) ->
+      P.clean_received now;
+      string_of_bool (P.can_receive torrent ip now))
+      [x, a, 1000; x, a, 1044; x, b, 1044; y, a, 1044; x, b, 1088; x, a, 1045; x, a, 100] in
+    Hashtbl.clear P.received;
+    String.concat " " r);
   t "too many" "100" (fun () ->
-    let rec many n = if n = 0 then [] else (host n, 1000 + n) :: many (n-1) in
+    let rec many n = if n = 0 then [] else (host n, 2000 + n) :: many (n-1) in
     string_of_int (List.length (P.parse internet (added (many 200)))));
   List.iter (fun s -> t (sprintf "%S" s) "" (fun () -> show (P.parse internet s)))
     [""; "x"; "de"; "i1e"; "d5:addedi1ee"; "d5:added5:12345e"; "d5:addedlee"; "d5:added999:xe"];
@@ -611,7 +626,7 @@ let test_exchange_of_peers () =
     "\"d5:added6:\\005\\006\\007\\b\\003\\0047:added.f1:\\0007:dropped6:\\001\\002\\003\\004\\001\\002e\" 5.6.7.8:772"
     (fun () -> message [a] [b, 0]);
   t "50 in each message, and the rest in the next one" "50 50 20 nothing" (fun () ->
-    let rec many n = if n = 0 then [] else ((host n, 1000 + n), 0) :: many (n-1) in
+    let rec many n = if n = 0 then [] else ((host n, 2000 + n), 0) :: many (n-1) in
     let rec iter sent = match P.message sent (many 120) with
       | None -> "nothing"
       | Some (payload, s) ->

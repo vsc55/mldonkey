@@ -298,7 +298,6 @@ type client = {
        want them), when they were sent and received, and the peers that it knows from us *)
     mutable client_ut_pex_msg : int;
     mutable client_pex_sent_time : int;
-    mutable client_pex_received_time : int;
     mutable client_pex_sent : (Ip.t * int) list;
   }
 

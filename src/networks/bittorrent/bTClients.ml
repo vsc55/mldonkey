@@ -706,23 +706,23 @@ let send_peers_to c file =
 
 (** Called each 10 seconds *)
 let send_peers () =
+  BTPex.clean_received (last_time ());
   List.iter (fun file ->
     if exchanges_peers file then
       Hashtbl.iter (fun _ c -> send_peers_to c file) file.file_clients
   ) !current_files
 
 (** The peers that a client sends. They can be false: they don't take all the places of
-  the ones of the tracker and the DHT *)
+  the ones of the tracker and the DHT, and there is only one port of each address
+  at a time in the torrent *)
 let got_peers c file payload =
   if exchanges_peers file && file_state file = FileDownloading
     && file.file_clients_num < max_file_clients / 4
-    && c.client_pex_received_time + BTPex.receive_interval <= last_time () then begin
-      c.client_pex_received_time <- last_time ();
-      let connected = Hashtbl.fold (fun _ p peers ->
-        if p.client_listen_port > 0 then (fst p.client_host, p.client_listen_port) :: peers
-        else peers) file.file_clients [] in
-      match List.filter (fun p -> not (List.mem p connected))
-          (BTPex.parse (fst c.client_host) payload) with
+    && BTPex.can_receive file.file_id (fst c.client_host) (last_time ()) then begin
+      let known = Hashtbl.create 100 in
+      Hashtbl.iter (fun _ p -> Hashtbl.replace known (fst p.client_host) ()) file.file_clients;
+      match List.filter (fun (ip, _) -> not (Hashtbl.mem known ip))
+          (BTPex.parse ~low_ports:!!pex_low_ports (fst c.client_host) payload) with
       | [] -> ()
       | peers ->
           if !verbose_sources > 1 then
@@ -896,7 +896,6 @@ let rec client_parse_header counter cc init_sent gconn sock
     c.client_metadata_sent <- 0;
     c.client_ut_pex_msg <- 0;
     c.client_pex_sent_time <- 0;
-    c.client_pex_received_time <- 0;
     c.client_pex_sent <- [];
     c.client_listen_port <- if init_sent then snd c.client_host else 0;
     if not init_sent then
