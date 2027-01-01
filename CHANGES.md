@@ -45,6 +45,7 @@ Interfaces
 * a full disk is also told in the GUIs when `smtp_server` is empty, `smtp_port` is 0 or `hdd_send_warning_interval` is 0, and in the log without a mail server: these options only turn off the mails now
 * the numbers with decimals that the GUIs get, like the rate of a download, are right when the first decimal is 0: 12.05 was sent as 12.5
 * all the GUIs know at once when a network is turned on or off, by its option, a command or another GUI. Until now only the GUI that did it with its menu of networks knew it, and the others when the network had traffic
+* the GUIs get the uploads and requests of a shared file each time that they ask. After an even number of them, they had to wait for the next one
 * BitTorrent: a torrent or magnet link that is already finished and shared is refused, and the user knows why. The core said that it had started, and nothing appeared. A torrent from a web site that the core already had was tried again and again
 * the switch of a network that is not built, like `enable_gnutella`, is turned off and saved when the core starts, and it can't be turned on: the GUIs, the web interface and the console say why. If you go back to a core with that network, turn it on again
 * if a port is in use when the core starts, it doesn't start, and the log says which port and which option. It checks all of them before it opens any, also the UDP ones: with one of these in use, it started without a part of the network

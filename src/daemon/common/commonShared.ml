@@ -101,7 +101,8 @@ let shared_must_update shared =
 
 let shared_must_update_downloaded shared =
   let impl = as_shared_impl shared in
-  if impl.impl_shared_update <> 0 then
+  (* a negative number is already the mark of a change *)
+  if impl.impl_shared_update > 0 then
     begin
       impl.impl_shared_update <- - impl.impl_shared_update;
     end
