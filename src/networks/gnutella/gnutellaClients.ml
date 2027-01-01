@@ -107,6 +107,11 @@ let check_finished swarmer file =
 (*                                                                       *)
 (*************************************************************************)
   
+(* whether one of its files is not complete yet *)
+let wants_from c =
+  List.exists (fun d ->
+      file_state d.download_file = FileDownloading) c.client_downloads
+
 let init_client sock =
   TcpBufferedSocket.set_read_controler sock download_control;
   TcpBufferedSocket.set_write_controler sock upload_control;
@@ -620,8 +625,7 @@ and disconnect_client c r =
           (match client_sock, CommonClient.client_state (as_client c) with
             | Connection _, Connecting
                 when c.client_user.user_hubs <> [] && r <> Closed_by_user
-                && List.exists (fun d ->
-                    file_state d.download_file = FileDownloading) c.client_downloads ->
+                && wants_from c ->
                 GnutellaProto.ask_for_push c.client_user.user_uid
                   c.client_user.user_hubs
             | _ -> ());
@@ -660,9 +664,7 @@ and disconnect_client c r =
           
           if c.client_reconnect then begin
               c.client_reconnect <- false;
-              if List.exists (fun d ->
-                    file_state d.download_file = FileDownloading) c.client_downloads
-              then connect_client c
+              if wants_from c then connect_client c
 (* It gave us all that we wanted: the next download from it has not to wait *)
               else connection_must_try c.client_connection_control
             end
@@ -739,7 +741,10 @@ by the bandwidth manager... 2004/02/03: Normally, not true anymore, it should
 (* There is nothing to ask now: an open connection would stop the next downloads
    from this client until its timeout. And it answers, it needs no push *)
                                   set_client_state c Connected_initiating;
-                                  disconnect_client c (Closed_for_exception e))
+                                  disconnect_client c (Closed_for_exception e);
+(* The last file could be complete since we connected, see disconnect_client *)
+                                  if not (wants_from c) then
+                                    connection_must_try c.client_connection_control)
                           | _ -> ()
                       )
                     in
