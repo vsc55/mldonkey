@@ -216,6 +216,7 @@ Since f65c32c1 it has other addresses.
 | Gnutella2: the hubs had a wrong table with the words of our files, so nobody found them. In both networks, the files that finish later are in it too | b4ba83ae |
 | Gnutella2: only the first part of a message by UDP was acknowledged, and a repeated message was read again | 8e99ecf6 |
 | Gnutella and Gnutella2: after a restart, the hubs that worked were anywhere in a list of 500 | 4335c947 |
+| Console: users who are not admins got paths, names of downloads of others, addresses, and that `admin` has no password. `message_log` showed the private messages to everybody | bccca098 |
 
 All the problems of this list are done.
 
