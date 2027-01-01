@@ -217,6 +217,23 @@ Since f65c32c1 it has other addresses.
 | Gnutella2: only the first part of a message by UDP was acknowledged, and a repeated message was read again | 8e99ecf6 |
 | Gnutella and Gnutella2: after a restart, the hubs that worked were anywhere in a list of 500 | 4335c947 |
 | Console: users who are not admins got paths, names of downloads of others, addresses, and that `admin` has no password. `message_log` showed the private messages to everybody | bccca098 |
+| The console said a negative number of servers waiting in a search | 5f82d266 |
+| BitTorrent: the magnet links of users who are not admins were lost when the torrent arrived | 4e763dfd |
+| Web interface: another site could load the scripts that have the token of the user | ff7c0e45 |
+| A port that the core had closed counted as its own when an option changed | 0b1e8521 |
+| `run_as_useruid` with a number without a user kept the groups of root | 052d1b71 |
+| The log of the GUI messages had passwords, with `gui` in `verbosity` | edb6a136 |
+| The end-to-end tests left processes after a timeout | 631f5a6d |
+| A full disk was only told with the mail options set | 4296fd37 |
+| The log had the passwords of the addresses, and of the HTTP and FTP requests | a135bbee |
+| After a redirection, another host got the complete first address | 84a5ed50 |
+| Gnutella: a web cache could have a local address. BitTorrent: a proxy in the same host stopped the trackers | 253a3b3c |
+| BitTorrent: a big torrent of a magnet link closed the connection with a small `client_buffer_size` | 29aa1ab8 |
+| BitTorrent: a torrent with two files of the same name on the disk never finished | 45314520 |
+| Direct Connect: the links in the list of a user with `/`, `\` or `:` in the nick did not work | 9239dd33 |
+| Direct Connect: with 32 bits, a download with 1 GB or more left wrote nothing. Not tested: there is no system of 32 bits here | de171e53 |
+| GUI protocol: a number like 12.05 was sent as 12.5 | c1f27d76 |
+| GUI protocol: a GUI did not get the counters of a shared file after an even number of changes | 3f05e99e |
 
 All the problems of this list are done.
 
@@ -342,7 +359,7 @@ Pending
 | Release | State | CI |
 | --- | --- | --- |
 | 3.2.2 | released on 2026-12-31: in `master`, with the tag `release-3-2-2` | Ubuntu and Gentoo passed |
-| 3.3.0 | ready in its branch, on top of 3.2.2. Not in `master`, and without a tag | Ubuntu 26.04, Gentoo and macOS passed with c7db6d3e. After it come the last three fixes of Gnutella2, the messages of the console and the count of the searches, not pushed yet: tested in Ubuntu 26.04 |
+| 3.3.0 | ready in its branch, on top of 3.2.2. Not in `master`, and without a tag | Ubuntu 26.04 and Gentoo passed with 1fa87358, and macOS with c7db6d3e. Only the last two fixes of the GUI protocol come after it, not pushed yet: tested in Ubuntu 26.04 |
 
 OCaml 5 and Windows fail in CI, as expected.
 
