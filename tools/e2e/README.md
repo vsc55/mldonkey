@@ -50,6 +50,7 @@ make e2e                               # the same as the first, without sudo
 | `recover_temp` | eDonkey recovers the files of the temp directory that are not of a download, and not the ones of a download of another network |
 | `other_disk` | the temp and incoming directories are in different file systems: a finished download whose copy fails stays complete, also a torrent with several files, and the next time it arrives. With a slow disk the core answers during the copy; a download cancelled, and a core that ends or is killed, in the middle of it. Needs a C compiler |
 | `two_networks` | a download that is added again in another network, with the same name of temp file: it is refused with the reason, and the first one continues |
+| `http_downloads` | two downloads at the same time from the same web server, that closes the connection after each answer or not, with and without ranges, also in chunks. A connection that is cut in the middle of a file |
 | `dc_shares` | Direct Connect shares only what is in the shared directories now: files that change, also while the core is stopped, removed ones, a directory that is not shared anymore, and new files while it hashes others. The list of files for the other clients |
 
 These ones use other programs or take some minutes, so they only run if they are named. CI runs the ones of
