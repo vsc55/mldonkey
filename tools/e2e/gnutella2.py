@@ -296,7 +296,13 @@ check('without a push', not pushes(busy.guid, 'hub', 'other hub'))
 new = sources[0]
 check('the hub knows the words of a finished download', until(
     lambda: words('firewalled', urn(new.sha1)) == [1, 1], 65), words('firewalled', urn(new.sha1)))
+# it hears of other hubs, and nobody is there
+link.sendall(packet('KHL', b'', *(packet('NH', address(CLOSED, 9000 + i)) for i in range(40))))
+time.sleep(1)
 core.stop()
+with open(core.path('gnutella2.ini')) as f:
+    saved = re.findall(r'\("([\d.]+)", (\d+)\)', re.search(r' ultrapeers = \[(.*?)\]', f.read(), re.S).group(1))
+check('the hub that works is the first of the saved ones', len(saved) > 20 and saved[0] == (HUB, str(PORT)), saved)
 core.start()
 check('it has them after a restart', all(s.guid.hex() in details().lower() for s in kept), details())
 core.stop()

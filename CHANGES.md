@@ -87,6 +87,7 @@ Core
 * Gnutella and Gnutella2: keep the sources of the downloads after a restart. They were saved, but the core could not read them again
 * Gnutella and Gnutella2: when a source is busy, try again when it says, usually 30 seconds later. The core connected again at once, and then waited up to 10 minutes
 * Gnutella2: each part of a message received by UDP is acknowledged, and a repeated message is read only once. Only the first part was, so the others came again and again
+* Gnutella and Gnutella2: connect sooner after a restart. The hubs that worked were saved among hundreds of others that nobody had tried, and it could take half an hour to get to them
 * FileTP: the downloads by SSH work again, none of them started (since the core uses TCP keepalive), and several at the same time from one host stopped each other. `dllink ssh://host/file` is accepted too; the path starts in the home directory of the user, and the option `remote_shells` gives the command for a host that needs another user, port or key. A file that is not there pauses the download, as with FTP
 * eDonkey: the search results of more than 4 GB have the right size. With some servers and clients the core lost the high part of it, and the download started with a wrong size
 * save the users and groups as soon as a command changes them (`useradd`, `passwd`, `groupadd`...), as with GUI protocol 44. Until now they were saved every 15 minutes, and a crash brought back the old password or a removed user
