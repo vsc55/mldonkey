@@ -240,7 +240,7 @@ Since f65c32c1 it has other addresses.
 | The uploaded and downloaded of the session only had eDonkey and BitTorrent | 4dab8c47 |
 | Gnutella and Gnutella2: after the last file of a source, the next one from that source waited 30 seconds, or up to 10 minutes if the source had closed the connection | fe727cfe, 8c985705 |
 | Gnutella and Gnutella2: an upload was cut after 30 seconds, so with the default `max_hard_upload_rate` nobody got a part of more than 300 kB | 0143895d |
-| Gnutella2: the other hubs that a full one names (`X-Try-Hubs`) were not read, and in Gnutella they waited behind all the known ones. Now they are the first ones of the next minute | branch `gnutella2-try-hubs` |
+| Gnutella2: the other hubs that a full one names (`X-Try-Hubs`) were not read, and in Gnutella they waited behind all the known ones. Now they are the first ones of the next minute | 26761349 |
 
 All the problems of this list are done.
 
