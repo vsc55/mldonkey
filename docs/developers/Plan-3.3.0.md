@@ -11,7 +11,7 @@ the passwords in `users.ini`, and the requests of scripts to the web interface.
 State
 -----
 
-On 2026-12-31. 3.2.2 is released. All that is done for 3.3.0 is in the branch `release-3.3.0`, that is not in
+On 2027-01-01. 3.2.2 is released. All that is done for 3.3.0 is in the branch `release-3.3.0`, that is not in
 `master` yet.
 
 | Phase | Content | State |
@@ -366,13 +366,19 @@ Pending
 | Release | State | CI |
 | --- | --- | --- |
 | 3.2.2 | released on 2026-12-31: in `master`, with the tag `release-3-2-2` | Ubuntu and Gentoo passed |
-| 3.3.0 | ready in its branch, on top of 3.2.2. Not in `master`, and without a tag | Ubuntu 26.04 and Gentoo passed with 1fa87358, and macOS with c7db6d3e. Only the last two fixes of the GUI protocol come after it, not pushed yet: tested in Ubuntu 26.04 |
+| 3.3.0 | ready in its branch, on top of 3.2.2. Not in `master`, and without a tag | Gentoo passed with 6aca6f89. Ubuntu 26.04 passed in one of its two runs; the other one failed for the random port, see below. macOS passed with c7db6d3e, the last time that GitHub had a machine for it |
 
 OCaml 5 and Windows fail in CI, as expected.
 
 ### To decide
 
-Nothing.
+- The port of eDonkey, and the ones of Overnet and DHT, are random in a new installation (2000 to 21999), and can be
+  the port of another option: then the core does not start. It is rare, about one in some thousands. It was so
+  before 3.3.0. CI found it: the port was 4444, the one of Direct Connect (`merged_state`, run 53159228160). Not
+  fixed yet.
+- The trackers of a download in the GUI protocol: there is a proposal (messages 81 and 66, in the version 45).
+- The exceptions of certificates: if the core accepts only a SHA-256, or also any certificate, and if they wait
+  for TLS.
 
 Decided on 2026-12-31: the version 2 of Kademlia and Overnet are for a later version. 3.3.0 says that Kademlia
 only speaks the version 1, and finds only a part of the network (the text of the option and `CHANGES.md`).
@@ -380,7 +386,9 @@ only speaks the version 1, and finds only a part of the network (the text of the
 ### Not checked
 
 - Any transfer in FastTrack: no node was found.
-- Uploads to clients of the real networks: nobody asked in the tests of 4.2. The tests with other programs do them.
+- Uploads to clients of the real networks, except Gnutella2: nobody asked in the tests of 4.2. The tests with other
+  programs do them. In Gnutella2, a gtk-gnutella of Internet got 28 MB from us.
+- Direct Connect with 32 bits: fixed, but there is no system to try it.
 - The GTK interfaces: they need lablgtk2, that Ubuntu 26.04 doesn't have as a package. opam has it (2.18.14), not tried.
 - Real use in macOS: can't be tested, there is no Mac. It doesn't stop the release. CI builds the core there and
   passes the unit tests (1f106eae). The end-to-end tests are only for Linux.
