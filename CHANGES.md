@@ -74,7 +74,7 @@ Core
 * OpenFT and OpenNap were removed: they could not be built. Their options are not used anymore
 * Direct Connect: the links in the list of files of a user with `/`, `\` or `:` in the nick work
 * the unused modules `commonBitzi` and `donkeySupernode` were removed
-* BitTorrent: the exchange of peers (PEX): the clients of a torrent tell each other which ones they know, so there are more sources when the tracker gives few or doesn't answer. Never in private torrents. The option `use_pex` turns it off
+* BitTorrent: the exchange of peers (PEX): the clients of a torrent tell each other which ones they know, so there are more sources when the tracker gives few or doesn't answer. Never in private torrents. The option `use_pex` turns it off. The ports below 1024 that other clients send are not used, they are usually of other services: the option `pex_low_ports`, off by default, allows them
 * BitTorrent: a torrent with two files that have the same name on the disk finishes, the second one gets a number: `name (1).ext`
 * start again after a crash in a container: `mlnet.pid` had the number of the new core
 * BitTorrent: with a small `client_buffer_size`, a client that asks for a big torrent of a magnet link doesn't lose the connection

@@ -5,9 +5,10 @@ from core import *
 one_host()
 TRACKER, PORT = 7100, 7101
 # one address for each client: the core takes one port of each address
-KNOWN, FROM_PEX, TOO_EARLY, COMES, PRIVATE, NOT_IN_PRIVATE = ['10.99.0.%d' % n for n in range(11, 17)]
+KNOWN, FROM_PEX, TOO_EARLY, COMES, PRIVATE, NOT_IN_PRIVATE, SENDER, NEXT, AGAIN, LOW = [
+    '10.99.0.%d' % n for n in range(11, 21)]
 LATE_PORT = 7106            # where the one that comes accepts connections
-for a in KNOWN, FROM_PEX, TOO_EARLY, COMES, PRIVATE, NOT_IN_PRIVATE:
+for a in KNOWN, FROM_PEX, TOO_EARLY, COMES, PRIVATE, NOT_IN_PRIVATE, SENDER, NEXT, AGAIN, LOW:
     ip('addr', 'add', a + '/32', 'dev', 'lo')
 
 def torrent_file(name, **fields):
@@ -83,8 +84,11 @@ listen(FROM_PEX, PORT, public)
 listen(FROM_PEX, PORT + 1, public)
 listen('127.0.0.1', PORT, public)
 listen(TOO_EARLY, PORT, public)
+listen(NEXT, PORT, public)
+listen(AGAIN, PORT, public)
+listen(LOW, 80, public)
 listen(NOT_IN_PRIVATE, PORT, private)
-listen(KNOWN, PORT, public, [pex((FROM_PEX, PORT), (FROM_PEX, PORT + 1), ('127.0.0.1', PORT)), pex((TOO_EARLY, PORT))])
+listen(KNOWN, PORT, public, [pex((FROM_PEX, PORT), (FROM_PEX, PORT + 1), ('127.0.0.1', PORT), (LOW, 80)), pex((TOO_EARLY, PORT))])
 listen(PRIVATE, PORT, private, [pex((NOT_IN_PRIVATE, PORT))])
 
 class Tracker(http.server.BaseHTTPRequestHandler):
@@ -108,10 +112,10 @@ for name, data in ('public', public_torrent), ('private', private_torrent):
 def connected(address, port=PORT, seconds=30):
     return until(lambda: clients[address, port] and clients[address, port][-1]
                  and clients[address, port][-1].handshake and clients[address, port][-1], seconds, .1)
-def come(torrent, address=COMES, listen=LATE_PORT):
+def come(torrent, address=COMES, listen=LATE_PORT, send=()):
     sock = socket.create_connection((IP, 6882), 10, (address, 0))
     sock.settimeout(None)
-    c = Client(sock, torrent, listen=listen, first=True)
+    c = Client(sock, torrent, send, listen=listen, first=True)
     until(lambda: c.handshake, 10, .1)
     return c
 
@@ -154,6 +158,18 @@ if found:
     second, added, dropped = news(found, 1, 75)
     check('a minute later it knows who left', dropped == {(COMES, LATE_PORT)} and not added, (added, dropped))
     check('not before', second and second - first > 58, (first, second))
+
+sender = come(public, SENDER, send=[pex((FROM_PEX, PORT + 1), (NEXT, PORT))])
+check('another client can send its list', connected(NEXT), core.log()[-500:])
+sender.sock.shutdown(socket.SHUT_RDWR)
+come(public, SENDER, send=[pex((AGAIN, PORT))])
+time.sleep(5)
+check('but not two in a minute, also if it connects again', not clients[AGAIN, PORT])
+check('another port of an address that is there is ignored', not clients[FROM_PEX, PORT + 1])
+check('a port below 1024 is ignored', not clients[LOW, 80])
+core.admin('set BT-pex_low_ports true')
+come(public, AGAIN, send=[pex((LOW, 80))])
+check('with the option it is used', connected(LOW, 80), core.log()[-500:])
 
 core.admin('set BT-use_pex false')
 off = come(public)

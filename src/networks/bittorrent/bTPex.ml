@@ -20,9 +20,33 @@ let receive_interval = 45
 (* flag of a peer: it accepts connections, we connected to it *)
 let flag_reachable = 0x10
 
+(* link-local, shared by the clients of a provider, and for documentation and tests *)
+let special_ip ip =
+  match Ip.to_ints ip with
+  | 169, 254, _, _ | 192, 0, (0 | 2), _ | 198, (18 | 19), _, _
+  | 198, 51, 100, _ | 203, 0, 113, _ -> true
+  | 100, n, _, _ -> n >= 64 && n < 128
+  | _ -> false
+
 (** An address of a local network is only for the clients of a local network *)
 let can_share ip other =
-  Ip.other_host ip && (not (Ip.local_ip ip) || Ip.local_ip other)
+  Ip.other_host ip && not (special_ip ip) && (not (Ip.local_ip ip) || Ip.local_ip other)
+
+(* when the last message of each address in each torrent was taken *)
+let received = Hashtbl.create 100
+
+(** Can we take a message now? It is not for each connection, a client could
+  connect again to send more *)
+let can_receive torrent ip now =
+  match (try Some (Hashtbl.find received (torrent, ip)) with Not_found -> None) with
+  | Some time when time <= now && now < time + receive_interval -> false
+  | _ -> Hashtbl.replace received (torrent, ip) now; true
+
+(** Forget the ones that can send again *)
+let clean_received now =
+  let old = Hashtbl.fold (fun key time old ->
+    if time <= now && now < time + receive_interval then old else key :: old) received [] in
+  List.iter (Hashtbl.remove received) old
 
 let rec take n = function
   | x :: tail when n > 0 -> x :: take (n-1) tail
@@ -57,8 +81,10 @@ let message sent current =
 
 (** The peers of a message that we can try. Only one for each address: with many ports
   of one host, we would attack it for the one that sends them.
+  @param low_ports take also the ports below 1024, usually of other services
   @param sender the address of the client that sends it *)
-let parse sender payload =
+let parse ?(low_ports = false) sender payload =
+  let first_port = if low_ports then 1 else 1024 in
   match (try Bencode.decode payload with _ -> Bencode.List []) with
   | Bencode.Dictionary list ->
       (match (try List.assoc "added" list with Not_found -> Bencode.List []) with
@@ -71,7 +97,7 @@ let parse sender payload =
               let ip = Ip.of_ints (get 0, get 1, get 2, get 3) in
               let port = get_int16 s (i*6 + 4) in
               iter (i+1)
-                (if port > 0 && can_share ip sender && not (List.mem_assoc ip peers)
+                (if port >= first_port && can_share ip sender && not (List.mem_assoc ip peers)
                  then (ip, port) :: peers else peers) in
           iter 0 []
       | _ -> [])

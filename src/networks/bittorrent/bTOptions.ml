@@ -176,6 +176,10 @@ let use_pex = define_option bittorrent_section ["use_pex"]
   "Exchange the addresses of other clients with the clients of each torrent (PEX). Never for private torrents"
   bool_option true
 
+let pex_low_ports = define_option bittorrent_section ["pex_low_ports"]
+  "Connect also to the ports below 1024 that other clients send (PEX). They are usually of other services, as web or mail servers: with false ones we would disturb them"
+  bool_option false
+
 (* All of them answered on 2026-12-31 *)
 let default_bootstrap_nodes = [
     "dht.transmissionbt.com", 6881;

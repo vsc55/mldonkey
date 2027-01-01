@@ -898,7 +898,6 @@ let new_client file peer_id kind cc =
           client_listen_port = 0;
           client_ut_pex_msg = 0;
           client_pex_sent_time = 0;
-          client_pex_received_time = 0;
           client_pex_sent = [];
           client_azureus_messaging_protocol = false;
         } and impl = {
