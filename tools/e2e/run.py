@@ -10,7 +10,7 @@ TESTS = ['startup', 'permissions', 'sessions', 'accounts', 'passwords', 'web',
          'console_messages', 'search_waiting', 'recover_temp', 'two_networks']
 
 # with programs that have to be installed: only if they are named
-OTHERS = ['ftp_ssh', 'amule', 'torrent_clients', 'direct_connect', 'gnutella', 'gnutella2']
+OTHERS = ['ftp_ssh', 'amule', 'torrent_clients', 'direct_connect', 'gnutella', 'gnutella2', 'saved_hubs']
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('tests', nargs='*', metavar='test', help=', '.join(TESTS + OTHERS))
