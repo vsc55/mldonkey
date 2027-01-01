@@ -854,6 +854,9 @@ let http_add_text_header r ext =
 (* the scripts have the token: an old copy would not work *)
 let http_add_script_header r =
   http_add_text_header r JAVASCRIPT;
+  (* It has the token of the user. A page of another site could load it with
+     <script>, without Referer, and read the token in it. *)
+  add_reply_header r "Cross-Origin-Resource-Policy" "same-origin";
   http_file_type := SCRIPT;
   add_reply_header r "Cache-Control" "no-store"
 
