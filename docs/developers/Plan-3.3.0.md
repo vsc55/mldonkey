@@ -389,7 +389,8 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
   can't be turned on. Don't send them, as the web interface does. The format doesn't change. `enable_overnet` and
   `enable_kademlia` stay if eDonkey is built, and `enable_servers` always. A GUI can already know which networks
   there are: the core sends a message 20 for each one.
-- The version 45 of the GUI protocol: the SHA-256, and the notice of a pending restart. See below.
+- The version 45 of the GUI protocol: the SHA-256, the notice of a pending restart, and the state of the server. See
+  below.
 - HTTPS: in the trackers of BitTorrent, in the downloads of FileTP and in `web_infos`, and in the web
   interface. The same TLS library would be for all of them: see below.
 - SHA-256 of the shared files, computed once and saved: see below.
@@ -495,12 +496,14 @@ How (proposal):
 
 #### Version 45 of the GUI protocol
 
-For after 3.3.0. It has two parts, approved on 2026-12-31 and agreed with Sancho. Nothing of them is written yet:
+For after 3.3.0. It has three parts, agreed with Sancho. The first two were approved on 2026-12-31 and the third on
+2027-01-01. Nothing of them is written yet, and it starts only when the user asks for it:
 
 | Part | What changes in the protocol |
 | --- | --- |
 | 1. SHA-256 of the shared files | one more uid in 48; 48 and 35 sent by the core by itself |
 | 2. Pending restart | one more field in 36 and 38; new message 63 |
+| 3. State of the server | new messages 64 and 65, and 79 and 80 from the GUI |
 
 The versions up to 44 don't change: a GUI that speaks one of them gets the same as today.
 
@@ -543,11 +546,48 @@ some intervals. They have a mark in the code (`option_restart`), but only the we
 - With older cores Sancho uses its own list. It knows that the core was started again by its uptime in the message 59
   (`BasicSocket.start_time`): tell its developers before changing it.
 
+##### Part 3: state of the server
+
+For a page of the GUIs, only for admins. Today a part of it is only in the text of `sysinfo`, `diskinfo` and
+`bw_stats`, and the rest doesn't exist. Integers are int32 if nothing else is said, and -1 is a value that the core
+can't know.
+
+- Message 79 from the GUI, without fields. The answer is a 64, only for that GUI:
+  1. seconds since the core started
+  2. seconds since the computer started
+  3. system (string), "" if it is not known
+  4. number of processors
+  5. milliseconds of a clock that only goes forward (int64)
+  6. milliseconds of CPU that the core has used since it started (int64)
+  7. milliseconds of CPU that all the processors have used since the computer started (int64)
+  8. load of 1, 5 and 15 minutes, by 100 (three int32)
+  9. bytes of memory of the core (int64)
+  10. bytes of memory of the computer: total and available (two int64)
+  11. open connections, and their maximum (two int32)
+- The core gives totals and no percentages: the GUI subtracts two answers. So two admins with the page open don't
+  change what the other one sees, and the core keeps nothing.
+- Message 80 from the GUI, without fields. The answer is a 65: a list (int16 with the number of elements), and for each
+  directory its path (string), its use (int16: 0 downloads, 1 finished, 2 settings, 3 log), the number of its disk
+  (int32), and the total and free bytes (two int64). Two directories with the same number are on the same disk; the
+  number is only valid in that message.
+- The disks are asked in a C thread, as the hashes: a network disk that doesn't answer would stop the core. After 10
+  seconds without an answer its sizes are -1. Another 80 in the meantime gets the same answer. Without that thread, 80
+  and 65 are not added.
+- A user who is not an admin gets a 60: opcode 79 or 80, reason 1, number -1, and no option.
+- New fields can only be added at the end of 64. The elements of 65 don't change.
+- Linux: everything comes from `/proc`. In a container, the CPU, the memory and the load are normally the ones of the
+  machine. Windows and macOS: 2, 4, 7, 9 and 10 need new C code, and are -1 until it is written. Windows has no load.
+  None of this is tested.
+- Sancho asks with 79 about every 10 seconds while the page is open, and with 80 when it opens, with a button, and at
+  most every 5 minutes.
+
 ##### Tests of the version 45
 
 - Each message is written and read again (`tools/tests.ml`), and a GUI with version 44 gets the same bytes as today.
 - End to end: the list of 63 after a change from a GUI, the web interface and the console, after going back, after
   connecting again, and empty after the restart. A user who is not an admin gets nothing.
+- End to end: 64 and 65 against what `/proc` and `df` say, the refusal for a user who is not an admin, and a disk that
+  does not answer while the core continues with its work.
 - With Sancho, before it is closed.
 
 Order
