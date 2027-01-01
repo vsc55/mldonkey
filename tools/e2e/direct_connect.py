@@ -75,7 +75,7 @@ threading.Thread(target=socketserver.ThreadingTCPServer((HUB_IP, HUB_PORT), Hub)
 core = Core('core', IP, client_ip='"%s"' % IP, force_client_ip='true', allowed_ips='["%s";]' % IP,
             auto_commit='true', enable_directconnect='true', enable_donkey='false',
             enable_bittorrent='false', web_infos='[]', verbosity='"ms mc"',
-            files={'directconnect.ini': {'client_port': '4444', 'login': 'mldonkey'}})
+            files={'directconnect.ini': {'client_port': '4444', 'login': 'mldonkey', 'client_write_timeout': '2'}})
 top = os.path.dirname(core.dir)
 home, share, incoming = (os.path.join(top, d) for d in ('eiskalt', 'share', 'downloads'))
 for d in home, share, incoming:
@@ -96,7 +96,8 @@ def arrived(name, directory):
     except OSError:
         return False
 # only one from EiskaltDC++: the core searches one file in each minute
-SIZES = {'small': 1000, 'big': 5000000}
+# the big one needs more time than client_write_timeout: it must not be cut
+SIZES = {'small': 1000, 'big': 40000000}
 make('eiskalt_big.bin', share, SIZES['big'])
 for kind, size in SIZES.items():
     make('mldonkey_%s.bin' % kind, core.path('incoming/files'), size)
@@ -137,7 +138,7 @@ check('both are in the hub', until(connected, 40, 2), (list(users), core.admin('
 rpc('hash.pause')
 rpc('share.refresh')
 check('EiskaltDC++ has the hashes of its files', until(
-    lambda: '"filesleft":0' in rpc('hash.status') and '4.' in rpc('share.list'), 30),
+    lambda: '"filesleft":0' in rpc('hash.status') and '38.' in rpc('share.list'), 30),
     (rpc('hash.status'), rpc('share.list')))
 check('MLDonkey has the hashes of its files', until(
     lambda: core.log().count('New shared file (') == len(SIZES), 60),

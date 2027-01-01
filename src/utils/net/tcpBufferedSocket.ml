@@ -578,8 +578,10 @@ end; *)
             end;
 
           t.nwrite <- t.nwrite + nw;
-          if nw = 0 then (close t Closed_by_peer; pos2) else
+          if nw = 0 then (close t Closed_by_peer; pos2) else begin
+            renew_wtimeout t.sock_out;
             pos1 + nw
+          end
         with
           Unix.Unix_error ((Unix.EWOULDBLOCK | Unix.EAGAIN | Unix.ENOTCONN), _, _) -> pos1
         | e ->
