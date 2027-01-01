@@ -4,6 +4,7 @@
   The addresses that arrive can be false: see [parse] for the ones that are taken. *)
 
 open BigEndian
+open Md4
 
 (* in our handshake: the number of the messages that we get *)
 let message_id = 2
