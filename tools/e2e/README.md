@@ -47,6 +47,7 @@ make e2e                               # the same as the first, without sudo
 | `console_messages` | the messages of the console: a user who is not an admin doesn't get paths, names of downloads of others, private messages, nor that `admin` has no password |
 | `search_waiting` | the answers that a search waits for, with a simulated eDonkey server: more results, answers by UDP, and a server that leaves |
 | `recover_temp` | eDonkey recovers the files of the temp directory that are not of a download, and not the ones of a download of another network |
+| `two_networks` | a download that is added again in another network, with the same name of temp file: it is refused with the reason, and the first one continues |
 | `dc_shares` | Direct Connect shares only what is in the shared directories now: files that change, also while the core is stopped, removed ones, a directory that is not shared anymore, and new files while it hashes others. The list of files for the other clients |
 
 These ones use other programs, so they only run if they are named:

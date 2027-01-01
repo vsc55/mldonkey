@@ -77,6 +77,10 @@ let lprintf_n fmt =
 
 open CommonFile
 open CommonClient
+open Gettext
+
+let _s x = _s "CommonSwarming" x
+let _b x = _b "CommonSwarming" x
 
 module VB = VerificationBitmap
 
@@ -717,6 +721,23 @@ let create_swarmer file_name file_size =
     swarmer_recompute_priorities_bitmap s;
     HS.add swarmers_by_name s;
     s
+
+(** Why a new download of [network] can't use the temp file [file_name], if it
+    can't: two networks can give the same name to it. To swarm one file from
+    several networks, see [merge] *)
+let temp_file_in_use network file_name =
+  match
+    try (HS.find swarmers_by_name { dummy_swarmer with s_filename = file_name }).s_networks
+    with Not_found -> []
+  with
+  | [] ->
+      if List.mem file_name (CommonComplexOptions.kept_swarmers ()) then
+        Some (_s "This file is a download of a network that this core doesn't have")
+      else None
+  | t :: _ as networks ->
+      if List.exists (fun t -> (file_network t.t_file).network_num = network.network_num) networks then None
+      else Some (Printf.sprintf (_b "This file is already in the download queue, in the network %s")
+          (file_network t.t_file).network_name)
 
 (** Split swarmer existing blocks in at [chunk_size] boundaries *)
 let split_blocks s chunk_size =

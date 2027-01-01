@@ -117,10 +117,11 @@ class Source:
         self.name, self.where, self.guid = name, where, os.urandom(16)
         self.data = os.urandom(3000000)
         self.sha1 = hashlib.sha1(self.data).digest()
+        self.hash = None
     def hit(self, query):
         return packet('QH2', b'\0' + query, packet('GU', self.guid), packet('NH', address(OTHER_HUB, PORT)),
                       packet('V', b'TEST'), *self.where,
-                      packet('H', b'', packet('URN', b'sha1\0' + self.sha1), packet('URL'),
+                      packet('H', b'', packet('URN', self.hash or b'sha1\0' + self.sha1), packet('URL'),
                              packet('DN', struct.pack('<I', len(self.data)) + self.name.encode())))
     def connect(self):
         """what a client does when it gets the push"""
@@ -166,15 +167,21 @@ def busy_client(listener):
         else:
             threading.Thread(target=busy.serve, args=(s,), daemon=True).start()
 threading.Thread(target=busy_client, args=(socket.create_server((CLOSED, 7779)),), daemon=True).start()
+# eDonkey already downloads it, and gives the same name to its temp file
+twice = Source('twice.bin')
+twice.hash = b'ed2k\0' + b'\x77' * 16
 def answer(s, p):
-    for source in sources + kept + [busy]:
+    for source in sources + kept + [busy, twice]:
         if source.name[:4].encode() in b' '.join(c[1] for c in p[2].get('DN', [])):
             s.sendall(source.hit(p[1]))
 
 core = Core('core', IP, client_ip='"%s"' % IP, force_client_ip='true', allowed_ips='["%s";]' % IP,
             auto_commit='true', enable_gnutella='false', enable_gnutella2='true', enable_donkey='false',
             enable_bittorrent='false', verbosity='"mc ms mr verb"',
-            files={'gnutella2.ini': {'client_port': str(CORE_PORT), 'hostfiles': '[]',
+            files={'files.ini': {'files': '[{ file_network = Donkey file_size = 9 file_state = Paused '
+                                 'file_filename = "of-donkey.bin" file_md4 = "%s" '
+                                 'file_diskname = "temp/urn_ed2k_%s" }]' % ('77' * 16, '77' * 16)},
+                   'gnutella2.ini': {'client_port': str(CORE_PORT), 'hostfiles': '[]',
                                      'cache': '{\n ultrapeers = [("%s", %d);]\n}' % (HUB, PORT)}})
 mine = os.urandom(2000000)
 with open(core.path('incoming/files/shared-mine.bin'), 'wb') as f:
@@ -190,6 +197,14 @@ def download(name):
     until(lambda: name + '.bin' in core.admin('vr'), 10)
     core.telnet('admin', 'vr', *('d ' + n for n in re.findall(r'\[ *(\d+)\][^\n]*' + name, core.admin('vr'))))
 download('busy')
+core.admin('s twice')
+number = until(lambda: re.search(r'\[ *(\d+)\][^\n]*twice', core.admin('vr')), 15, 1) and re.search(
+    r'\[ *(\d+)\][^\n]*twice', core.admin('vr')).group(1)
+if check('the file that eDonkey downloads is found', number, core.admin('vr')):
+    text = core.telnet('admin', 'vr', 'd ' + number)
+    check('it is refused with the reason', 'This file is already in the download queue, in the network Donkey' in text, text[-400:])
+    text = core.admin('vd')
+    check('and eDonkey keeps it', 'of-donkey.bin' in text and 'twice.bin' not in text, text)
 
 # we download
 core.admin('s pushed')

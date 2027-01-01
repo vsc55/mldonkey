@@ -211,6 +211,13 @@ let no_download_to_force = Failure (Printf.sprintf (_b "No forceable download fo
 exception Already_downloading of string
 exception Already_shared of string
 
+let temp_file_name md4 =
+  Filename.concat !!temp_directory (file_string_of_uid (Ed2k md4))
+
+(* before it changes the file, that can be of a download of another network *)
+let temp_file_in_use md4 =
+  CommonSwarming.temp_file_in_use network (temp_file_name md4)
+
 let really_query_download filename size md4 location old_file absents user group =
 
   begin
@@ -225,8 +232,11 @@ let really_query_download filename size md4 location old_file absents user group
       if file.file_md4 = md4 then raise already_done)
   !current_files;
 
-  let file_diskname = Filename.concat !!temp_directory
-    (file_string_of_uid (Ed2k md4)) in
+  (match temp_file_in_use md4 with
+      Some reason -> failwith reason
+    | None -> ());
+
+  let file_diskname = temp_file_name md4 in
   begin
     match old_file with
     | Some filename when file_diskname <> filename ->
@@ -537,6 +547,12 @@ let recover_md4s md4 =
 
 
 
+(* the GUIs are told about a Torrent_refused *)
+let query_download_of_link name size md4 user group =
+  match temp_file_in_use md4 with
+    Some reason -> raise (Torrent_refused reason)
+  | None -> query_download name size md4 None None None false user group
+
 let parse_donkey_url url user group =
   let url = Str.global_replace (Str.regexp "|sources,") "|sources|" url in
   match String2.split url '|' with
@@ -565,8 +581,8 @@ let parse_donkey_url url user group =
           end) s;
           begin
             try
-              let file = query_download name (Int64.of_string size)
-                (Md4.of_string md4) None None None false user group in
+              let file = query_download_of_link name (Int64.of_string size)
+                (Md4.of_string md4) user group in
               let new_file = find_file (Md4.of_string md4) in
               CommonInteractive.start_download file;
               if !new_sources <> [] then
@@ -580,6 +596,7 @@ let parse_donkey_url url user group =
             with
               Already_downloading (s)
             | Already_shared (s) -> s, false
+            | Torrent_refused _ as e -> raise e
             | e -> (Printexc2.to_string e), false
           end
         end
@@ -599,14 +616,14 @@ let parse_donkey_url url user group =
               name2
         in
           begin try
-            let file = query_download name (Int64.of_string size)
-              (Md4.of_string md4) None None None false user group;
-            in
+            let file = query_download_of_link name (Int64.of_string size)
+              (Md4.of_string md4) user group in
             CommonInteractive.start_download file;
             "", true
           with
             Already_downloading (s)
           | Already_shared (s) -> s, false
+          | Torrent_refused _ as e -> raise e
           | e -> (Printexc2.to_string e), false
           end
   | "ed2k://" :: "server" :: ip :: port :: _

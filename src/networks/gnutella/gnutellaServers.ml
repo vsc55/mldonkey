@@ -684,6 +684,11 @@ let really_download_file (r : result_info) user group =
   let file_temp = match r.result_uids with
       [] -> assert false
     | uid :: _ -> Uid.to_file_string uid in
+(* eDonkey can have a download with that name *)
+  (match CommonSwarming.temp_file_in_use network
+      (Filename.concat !!temp_directory file_temp) with
+      Some reason -> failwith reason
+    | None -> ());
   let file = new_file file_temp
     (List.hd r.result_names) r.result_size r.result_uids user group in
   if !verbose then

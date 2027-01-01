@@ -115,6 +115,8 @@ Core
 * save the progress of the downloads every minute (`save_progress_delay`): after a crash or a power cut, the core downloads again only the last one or two minutes. Until now it was saved every 15 minutes
 * the core starts when a download of Gnutella2 (or of a network that it doesn't have) has a temp file with the kind of name of eDonkey, `urn_ed2k_...`. eDonkey took it for a lost download of its own (`recover_temp_on_startup`, and the command `recover_temp`), and the core ended if the file was not complete
 * `verify_chunks` doesn't count as speed the data that it finds in the disk
+* a file that another network already downloads is refused with the reason, when both give the same name to its temp file: an eDonkey link of a download of Gnutella2, or a result of Gnutella2 of a download of eDonkey. The core gave an internal error, or ended if the size was not the same
+* when a network refuses to download a result, the console, the web interface and the GUIs get the reason, for example that the file was already downloaded. It was only in the log
 * `verify_chunks`, and the recovery of the files of the temp directory that are not in the list of downloads, count the bytes well: the progress stayed at 100%, or more, with most of the file missing
 * Kademlia (`enable_kademlia`, off by default) works only in part: the core speaks the version 1 of the protocol, and most of the network uses the version 2. It finds some results and sources, not all of them. The description of the option says it now
 * Kademlia: use the sources of the files of more than 4 GB. The answers have the size in an integer of 64 bits, that the core didn't know, and the complete answer was ignored. The same with the values that are a list of bytes
