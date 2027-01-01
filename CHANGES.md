@@ -24,6 +24,7 @@ Security
 * `sysinfo` and `diskinfo` only show the paths of the directories to admins
 * the console of the GUIs: users who are not admins don't get the directory of a full disk, the name of a download of another user that stops after an error, the addresses of other clients, nor the warning that `admin` has no password. `message_log`, and `dcmsglog` with the name of a user, are only for admins: they show the private messages
 * the consoles of telnet and of the GUIs don't repeat the passwords of the commands
+* with `gui` in the option `verbosity`, the log doesn't have the commands and options that the GUIs send, they can be passwords
 * BitTorrent tracker: a peer can't announce the address of another host. Only the peers of the local network can give an address
 * a new password ends the other telnet and GUI sessions of that user, the one that changed it continues
 
