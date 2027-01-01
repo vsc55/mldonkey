@@ -34,6 +34,10 @@ val lprint_string : string -> unit
 val lprint_int : int -> unit
 val lprintf_max_size : int ref
 
+(** without the passwords of the addresses ([http://user:password@host/]): what
+  is written in the log goes through it *)
+val hide_passwords : string -> string
+
 val detach : unit -> unit
 val log_to_file : out_channel -> unit
 val log_to_buffer : Buffer.t -> unit

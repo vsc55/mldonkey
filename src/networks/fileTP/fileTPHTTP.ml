@@ -72,7 +72,7 @@ let http_send_range_request c range sock d =
   if !verbose_msg_clients then
     lprintf_nl "SENDING REQUEST to %s: %s"
       c.client_hostname
-      (String.escaped s);
+      (Http_client.request_for_log s);
   write_string sock s;
   c.client_requests <- c.client_requests @ [d]
 
@@ -114,8 +114,7 @@ let rec client_parse_header c gconn sock header =
     connection_ok c.client_connection_control;
     set_client_state c Connected_initiating;
     if !verbose_msg_clients then begin
-        lprintf_nl "HEADER FROM CLIENT:";
-        AnyEndian.dump_ascii header;
+        lprintf_nl "HEADER FROM CLIENT: %s" (Http_client.request_for_log header);
       end;
     let file = d.download_file in
     let size = file_size file in
@@ -145,7 +144,8 @@ let rec client_parse_header c gconn sock header =
             lprintf_n "Download Header contains unknown fields";
             lprintf_nl "    %s" first_line;
             List.iter (fun (header, (value,header2)) ->
-                lprintf_nl "    [%s] = [%s](%s)" header value header2;
+                lprintf_nl "    [%s] = [%s](%s)" header
+                  (if Http_client.is_secret_header header then "(hidden)" else value) header2;
             ) headers;
             lprintf_nl "end of header";
           end;
@@ -323,8 +323,8 @@ lprintf "READ: buf_used %d\n" to_read_int;
   with e ->
       if !verbose_unknown_messages then
         begin
-          lprintf_nl "Exception %s in client_parse_header" (Printexc2.to_string e);
-          AnyEndian.dump header
+          lprintf_nl "Exception %s in client_parse_header: %s" (Printexc2.to_string e)
+            (Http_client.request_for_log header)
         end;
       disconnect_client c (Closed_for_exception e);
       raise e

@@ -87,6 +87,12 @@ val cut_headers : string list -> (string * (string * string)) list
     [clean_header] replaces the ends of line *)
 val escape_path : string -> string
 val check_host : string -> string
+(** its value is not for the log *)
+val is_secret_header : string -> bool
+
+(** a request for the log: without its cookies and passwords *)
+val request_for_log : string -> string
+
 val clean_header : string -> string
 
 val make_full_request : request -> string

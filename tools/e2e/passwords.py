@@ -1,5 +1,5 @@
 """The hash of the passwords in users.ini, with a file of 3.2.2, and the limit of failed logins"""
-import hashlib, re, time
+import base64, hashlib, http.server, re, threading, time
 from core import *
 
 one_host()
@@ -64,6 +64,48 @@ check('the log has the messages', until(lambda: all('Opcode %d (password)' % n i
 found = sorted(set(re.findall(r'secret-\w+', core.log())))
 check('without the passwords', found == [], found)
 core.admin('set verbosity ""', 'set http_proxy_password ""', 'userdel carl')
+
+print('-- the addresses with a password in the log')
+class Site(http.server.BaseHTTPRequestHandler):
+    """a file of 1000 bytes, that needs a login"""
+    logins = []
+    def do_GET(self):
+        self.logins.append(self.headers.get('Authorization'))
+        self.send_response(200)
+        self.send_header('Content-Length', '1000')
+        self.send_header('Set-Cookie', 'k=secret-cookie')
+        self.end_headers()
+        if self.command == 'GET':
+            self.wfile.write(b'x' * 1000)
+    do_HEAD = do_GET
+    def log_message(self, *args):
+        pass
+threading.Thread(target=http.server.HTTPServer((IP, 8099), Site).serve_forever, daemon=True).start()
+ftp_got = []
+def ftp(listener):
+    while True:
+        s, _ = listener.accept()
+        s.sendall(b'220 ready\r\n')
+        for line in s.makefile('rb'):
+            ftp_got.append(line.strip().decode())
+            s.sendall(b'331 password\r\n' if line.startswith(b'USER') else
+                      b'230 in\r\n' if line.startswith(b'PASS') else b'550 no\r\n')
+threading.Thread(target=ftp, args=(socket.create_server((IP, 2121)),), daemon=True).start()
+core.admin('set enable_fileTP true', 'set verbosity "verb mc ms mr unk unexp gui"')
+site = '://ann:secret-url@%s:' % IP
+for command in ('http http%s8099/a.bin', 'dllink http%s8099/b.torrent', 'startbt http%s8099/c.torrent',
+                'urladd rss http%s8099/d.xml', 'http ftp%s2121/e.bin', 'mirror 999 http%s8099/f.bin'):
+    core.admin(command % site)
+login = 'Basic ' + base64.b64encode(b'ann:secret-url').decode()
+check('the web site gets the login', until(lambda: Site.logins.count(login) >= 5, 10), Site.logins)
+check('the FTP server too', until(lambda: 'PASS secret-url' in ftp_got, 10), ftp_got)
+time.sleep(1)
+log = core.log()
+check('the log has the addresses', log.count('://ann:***@%s:' % IP) > 5 and 'PASS (hidden)' in log
+      and 'Authorization: (hidden)' in log, log[-1500:])
+found = sorted({line for line in log.splitlines() if 'secret-' in line.replace('s e c r e t - ', 'secret-') or login[6:] in line})
+check('without the passwords', found == [], found)
+core.admin('set verbosity ""', 'urlremove http%s8099/d.xml' % site)
 
 print('-- new passwords')
 long = 'x' * 100

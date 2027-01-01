@@ -154,7 +154,8 @@ let write_reqs sock reqs =
 
   let buf = Buffer.create 100 in
   List.iter (fun s -> 
-    if !verbose then lprintf_nl "write_reqs: [%s]" s;
+    if !verbose then
+      lprintf_nl "write_reqs: [%s]" (if String2.starts_with s "PASS " then "PASS (hidden)" else s);
     Printf.bprintf buf "%s\r\n" s
   ) reqs;
   let request = Buffer.contents buf in
