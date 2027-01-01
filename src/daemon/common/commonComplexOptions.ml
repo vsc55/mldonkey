@@ -1511,8 +1511,10 @@ let _ =
 
     let unused_fds = max_conns - !!max_opened_connections in
 
+(* 75%. The limit can be 1073741816, in a container: [unused_fds * 75] does not
+   fit in an int of 32 bits *)
     Unix32.set_max_cache_size
-      (Unix32.max_cache_size_default + unused_fds * 75 / 100);
+      (Unix32.max_cache_size_default + unused_fds - (unused_fds + 3) / 4);
 
     calc_real_max_indirect_connections ();
 
