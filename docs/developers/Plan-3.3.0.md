@@ -370,8 +370,6 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
 - Gnutella2: the same. What it lacks, compared with Shareaza:
   - a check of the *push* in the real network, that needs an open port. 3.3.0 has it, in both directions, for the
     clients that can't receive connections, and it is tested with a simulated hub (test `gnutella2`).
-  - a client that is busy answers when to try again (`Retry-After`, usually 30 seconds), and the core waits 10
-    minutes or more.
   - the tigertree of Shareaza has 256 parts at most: in the files of more than 256 MB they are bigger than our
     blocks, so these files are only checked at the end.
   - IPv6.

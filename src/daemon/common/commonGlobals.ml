@@ -203,6 +203,11 @@ let connection_set_last_conn cc lc =
 let connection_last_conn cc =
   cc.control_last_ok
 
+(* after a failed connection: try again in that number of seconds, and not in
+   control_min_reask *)
+let connection_retry_after cc delay =
+  cc.control_last_try <- last_time () + delay - cc.control_min_reask
+
 let connection_delay cc =
   cc.control_last_try <- last_time ();
   cc.control_state <- 0
