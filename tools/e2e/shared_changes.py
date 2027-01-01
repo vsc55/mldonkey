@@ -56,6 +56,31 @@ look_again('a file removed, and a copy of another one', 7, ('a.bin', a), ('c.bin
 b, d = write('b.bin', 6000, 2), write('d.bin', 7000, 2)
 look_again('the removed name is used again, and the copy changes', 9,
            ('a.bin', a), ('b.bin', b), ('c.bin', c), ('d.bin', d))
+
+# the requests of a client for a.bin, and what a GUI knows of them
+peer = socket.create_connection((IP, int(re.search(r'port = (\d+)', open(core.path('donkey.ini')).read()).group(1))), 5)
+def send(opcode, data):
+    peer.sendall(struct.pack('<BIB', 0xe3, len(data) + 1, opcode) + data)
+send(0x01, b'\x10' + os.urandom(16) + socket.inet_aton(IP) + struct.pack('<H', 4662) + int32(1) +
+     b'\2' + string('\1') + string('peer') + bytes(6))
+check('the core answers the client', peer.recv(100)[5:6] == b'\x4c')
+gui = core.gui('admin')
+gui.send(gui_message(49))
+requests, got = 0, []
+def told():
+    # a 49 arrives each second: without a long silence
+    got.extend(struct.unpack('<iqi', d[:16])[2] for op, d in gui.read(.2) if op == 34)
+    return got
+for n in 1, 2, 3, 4:
+    for _ in range(n):
+        send(0x58, bytes.fromhex(a))
+        time.sleep(.2)
+    requests += n
+    time.sleep(.5)
+    got.clear()
+    gui.sock.sendall(gui_message(49))
+    until(told, 4, 0)
+    check('%d requests, the GUI knows it' % n, got == [requests], (got, requests))
 core.stop()
 
 # with the hashes saved by the other start
