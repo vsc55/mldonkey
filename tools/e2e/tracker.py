@@ -39,6 +39,9 @@ step('one that the tracker did not know finishes', (3, 1, 2), 'd', 0, 'completed
 step('one leaves', (2, 1, 2), 'd', 0, 'stopped')
 step('one leaves with another number of bytes', (2, 0, 2), 'c', 0, 'stopped')
 step('one that the tracker did not know leaves', (2, 0, 2), 'e', 1000, 'stopped')
+announce('a', 1000, 'started', b'g' * 20)
+files = ask('scrape')[b'files']
+check('the scrape is a dictionary of torrents, in order', isinstance(files, dict) and list(files) == [b'g' * 20, HASH], files)
 answer = announce('a', 0)
 check('the answer has the same counters', (answer[b'complete'], answer[b'incomplete'], answer[b'downloaded']) == (2, 0, 2)
       and len(answer[b'peers']) == 2, answer)

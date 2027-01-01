@@ -422,14 +422,12 @@ let http_handler t r =
         Hashtbl.iter (fun info_hash tracker ->
             let complete, incomplete = count_peers tracker in
             files_tracked :=
-                (Dictionary [
-                   (Sha1.direct_to_string info_hash),
-                     Dictionary [
-                       "complete", Int (Int64.of_int complete);
-                       "downloaded", Int (Int64.of_int tracker.tracker_downloaded);
-                       "incomplete", Int (Int64.of_int incomplete);
-                     ];
-                 ]) :: !files_tracked;
+                (Sha1.direct_to_string info_hash,
+                   Dictionary [
+                     "complete", Int (Int64.of_int complete);
+                     "downloaded", Int (Int64.of_int tracker.tracker_downloaded);
+                     "incomplete", Int (Int64.of_int incomplete);
+                   ]) :: !files_tracked;
             if !verbose_msg_servers then begin
                 let next_file = (Printf.sprintf "[BT] f: %s d: %d c: %d i: %d\n"
                   (Sha1.to_hexa info_hash) tracker.tracker_downloaded complete incomplete) in
@@ -443,7 +441,8 @@ let http_handler t r =
             lprintf_nl "f: (file hash) d: (downloaded) c: (complete) i: (incomplete)";
             lprint_string !log_tracked_files;
           end;
-        let message = Dictionary [ "files", List !files_tracked ] in
+        (* the keys of a dictionary have an order *)
+        let message = Dictionary [ "files", Dictionary (List.sort compare !files_tracked) ] in
         let m = Bencode.encode message in
         r.reply_content <- m
 
