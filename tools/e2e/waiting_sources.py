@@ -3,9 +3,10 @@ import hashlib, http.server, socket, threading
 from core import *
 
 one_host()
-TRACKER, PORT, LIMIT = 7100, 7101, 4
+TRACKER, PORT = 7100, 7101
+LIMIT = 50                  # the core does not accept less
 # one address for each client: the core takes one port of each address
-SOURCES = ['10.99.0.%d' % n for n in range(11, 23)]
+SOURCES = ['10.99.0.%d' % n for n in range(11, 81)]
 info = {'name': 'waiting.bin', 'piece length': 1 << 18, 'length': 40 << 18, 'pieces': os.urandom(20 * 40)}
 info_hash = hashlib.sha1(bencode(info)).digest()
 
@@ -38,13 +39,13 @@ threading.Thread(target=http.server.ThreadingHTTPServer((IP, TRACKER), Tracker).
 core = Core('core', files={'bittorrent.ini': {'dht_port': '0', 'client_port': '6882'}}).start()
 with open(core.path('waiting.torrent'), 'wb') as f:
     f.write(bencode({'announce': 'http://%s:%d/announce' % (IP, TRACKER), 'info': info}))
-core.admin('set max_opened_connections %d' % LIMIT, 'set max_connections_per_second 20',
+core.admin('set max_opened_connections %d' % LIMIT, 'set max_connections_per_second 40',
            'startbt ' + core.path('waiting.torrent'))
 check('the core connects with some sources', until(lambda: connected, 20), core.log()[-500:])
 time.sleep(5)
 first = len(connected)
 check('not with more than the limit', 0 < first <= LIMIT, first)
-core.admin('set max_opened_connections 50')
+core.admin('set max_opened_connections 100')
 check('with room, it connects with the others', until(lambda: len(connected) == len(SOURCES), 75), len(connected))
 check('the tracker was asked only once', len(asked) == 1, asked)
 core.stop()
