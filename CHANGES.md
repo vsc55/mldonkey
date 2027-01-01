@@ -4,6 +4,11 @@ at https://github.com/ygrek/mldonkey/issues
 Changelog
 =========
 
+3.4.0 - unreleased
+------------------
+
+What is planned is in "Next version" of docs/developers/Plan-3.3.0.md.
+
 3.3.0 - 2027/01/02
 ------------------
 

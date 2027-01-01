@@ -3008,7 +3008,7 @@ cd config
 # **********                                                                                  **********
 
 MAJOR_VERSION=3
-MINOR_VERSION=3
+MINOR_VERSION=4
 SUB_VERSION=0   # range 0-7 due to eMule limitations
 
 # **********                                                                                  **********
