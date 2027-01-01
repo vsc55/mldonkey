@@ -970,7 +970,7 @@ let parse_url url =
   (name, zero, uids)
   
     
-let ask_for_push uid =
+let ask_for_push uid _ =
   let module P = Push in
   let p = {
       P.guid = uid;
@@ -982,4 +982,7 @@ let ask_for_push uid =
   List.iter (fun s ->
       server_send s pkt
   ) !connected_servers
+
+let ask_for_push_of uid _ uri =
+  List.iter (fun s -> server_send_push s uid uri) !connected_servers
   

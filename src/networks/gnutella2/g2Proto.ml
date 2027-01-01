@@ -125,6 +125,7 @@ type g2_packet =
 | QH2_GU of Md4.t
 | QH2_NA of addr
 | QH2_NH of addr
+| QH2_FW (* firewalled: it can't receive connections *)
 | QH2_V of string (* [4] *)
 | QH2_BUP
 (*  | QH2_SS ??? *)
@@ -334,6 +335,7 @@ module Print = struct
         | QH2_V s -> Buffer.add_string buf s; "V"
         | QH2_NA addr -> M.buf_addr buf addr; "NA"
         | QH2_NH addr -> M.buf_addr buf addr; "NH"
+        | QH2_FW -> "FW"
         | QH2_BUP -> "BUP"
         | QH2_PCH -> "PCH"
         | QH2_BH -> "BH"
@@ -487,6 +489,7 @@ let g2_encode_payload msg =
     | QH2_V s -> Buffer.add_string buf s; "V"
     | QH2_NA addr -> M.buf_addr buf addr; "NA"
     | QH2_NH addr ->  M.buf_addr buf addr; "NH"
+    | QH2_FW -> "FW"
     | QH2_BUP -> "BUP"
     | QH2_PCH -> "PCH"
     | QH2_BH -> "BH"
@@ -652,7 +655,10 @@ let g2_decode_payload names be s =
     | [ "LS"; "CH" ;"KHL" ] -> KHL_CH_LS (M.get_uint64_32 s 0, M.get_uint64_32 s 4)
     | [ "HS"; "CH" ;"KHL" ] -> KHL_CH_HS (M.get_int16 s 0, M.get_int16 s 2)
     
-    | [ "PUSH" ] -> PUSH (M.get_addr s 0 (String.length s))
+(* There can be an IPv6 address after the IPv4 one, or only the IPv6 one (18
+   bytes), that we don't support *)
+    | [ "PUSH" ] when String.length s <> 18 ->
+        PUSH (M.get_addr s 0 (String.length s))
     
     | [ "QKR" ] -> QKR
     | [ "RNA" ; "QKR" ] -> QKR_RNA  (M.get_addr s 0 (String.length s))
@@ -694,8 +700,11 @@ let g2_decode_payload names be s =
     | [ "QH2" ] -> QH2 (get_uint8 s 0, get_md4 s 1)
     | [ "GU"; "QH2" ] -> QH2_GU (get_md4 s 0)
     | [ "V" ; "QH2" ] -> QH2_V (String.sub s 0 4)
-    | [ "NA"; "QH2" ] -> QH2_NA (M.get_addr s 0 (String.length s))
-    | [ "NH"; "QH2" ] -> QH2_NH (M.get_addr s 0 (String.length s))
+    | [ "NA"; "QH2" ] when String.length s <> 18 ->
+        QH2_NA (M.get_addr s 0 (String.length s))
+    | [ "NH"; "QH2" ] when String.length s <> 18 ->
+        QH2_NH (M.get_addr s 0 (String.length s))
+    | [ "FW"; "QH2" ] -> QH2_FW
     | [ "BUP"; "QH2" ] -> QH2_BUP
     | [ "BH"; "QH2" ] -> QH2_BH
     | [ "PCH"; "QH2" ] -> QH2_PCH
@@ -1485,8 +1494,6 @@ let on_send_pings () =
     server_send_lni s.server_sock s 0L 0L;
    ) !connected_servers
 
-let server_send_push s uid uri = ()
-
 let bitv_to_string bitv =
   let s = Bytes.make ((Bitv.length bitv) / 8) '\000' in
   Bitv.iteri_true (fun i ->
@@ -1741,5 +1748,26 @@ let parse_url url =
   let (name, uids) = parse_magnet url in
   (name, zero, uids)
 
-let ask_for_push _ = ()
+(* of a source, where the packet is sent again 3 times if they don't answer *)
+let max_push_hubs = 4
+
+(* Ask a client to connect to us, with its own hubs and with ours. They are of no
+   use if the address that we know of us is a private one *)
+let ask_for_push uid hubs =
+  let ip = client_ip NoConnection in
+  if Ip.usable ip && uid <> Md4.null then begin
+      if !verbose_msg_clients then
+        lprintf_nl "asking for a push of %s, %d hubs" (Md4.to_string uid)
+          (List.length hubs);
+      let pkt = packet (PUSH (ip, !!client_port)) [ packet (TO uid) [] ] in
+      let ours = List.map (fun s ->
+            server_send s.server_sock s pkt;
+            Ip.ip_of_addr s.server_host.host_addr, s.server_host.host_port
+        ) !connected_servers in
+      let hubs = List.filter (fun hub -> not (List.mem hub ours)) hubs in
+      let (hubs, _) = List2.cut max_push_hubs hubs in
+      List.iter (fun (ip, port) -> udp_send ip port pkt) hubs
+    end
+
+let ask_for_push_of uid hubs _ = ask_for_push uid hubs
   

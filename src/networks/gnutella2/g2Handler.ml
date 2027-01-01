@@ -441,6 +441,8 @@ XML ("audios",
       let user_nick = ref "" in
       let user_uid = ref Md4.null in
       let user_addr = ref None in
+      let user_hubs = ref [] in
+      let firewalled = ref false in
       let user_vendor = ref None in
       let user_files = ref [] in
       let xml_info = ref None in
@@ -448,6 +450,10 @@ XML ("audios",
           match c.g2_payload with
             QH2_GU uid -> user_uid := uid
           | QH2_NA addr -> user_addr := Some addr
+          | QH2_NH (ip, port) ->
+              if Ip.usable ip && port > 0 then
+                user_hubs := (ip, port) :: !user_hubs
+          | QH2_FW -> firewalled := true
           | QH2_V vendor -> user_vendor := Some vendor
           | QH2_UPRO -> 
               List.iter (fun c ->
@@ -525,10 +531,13 @@ XML ("audios",
         end;      
       
       let user = 
+(* It has to connect to us if it says so, or if its address is a private one *)
         let user = new_user (match !user_addr with
-              None -> Indirect_location (!user_nick, !user_uid, Ip.null, 0)
-            | Some (ip,port) -> Known_location (ip,port))
+            | Some (ip, port) when not !firewalled && Ip.usable ip && port > 0 ->
+                Known_location (ip,port)
+            | _ -> Indirect_location (!user_nick, !user_uid, Ip.null, 0))
         in
+        user.user_hubs <- List.rev !user_hubs;
         (match !user_vendor with Some v -> user.user_vendor <- v | _ -> ());
         user.user_uid <- !user_uid;
         user.user_nick <- !user_nick; 
@@ -604,6 +613,16 @@ file_must_update file;
           | _ -> ()
       ) user_files;
       
+(* A client that can't connect to us asks us to do it. Only from our hubs: over
+   UDP anyone could make us connect to any address *)
+  | PUSH (ip, port) when (match sock with Connection _ -> true | _ -> false) ->
+      let for_us = List.exists (fun c ->
+            match c.g2_payload with
+            | TO uid -> Md4.equal uid !!client_uid
+            | _ -> false) p.g2_children in
+      if for_us && Ip.usable ip && port > 0 then
+        G2Clients.push_connection !!client_uid 0 ip port
+
   | _ -> 
       if !verbose_unknown_messages then
         lprintf_nl "g2_packet_handler: unexpected packet %s"

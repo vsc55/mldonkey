@@ -75,6 +75,8 @@ and user = {
     mutable user_vendor : string;
     mutable user_software : string;
     mutable user_nick : string;
+(* the hubs of this user, that can give it a push (only known in Gnutella2) *)
+    mutable user_hubs : (Ip.t * int) list;
   }
 
 (* In a client structure, we only have on socket, whereas in gnutella,
