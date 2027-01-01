@@ -231,7 +231,7 @@ Since f65c32c1 it has other addresses.
 | BitTorrent: a big torrent of a magnet link closed the connection with a small `client_buffer_size` | 29aa1ab8 |
 | BitTorrent: a torrent with two files of the same name on the disk never finished | 45314520 |
 | Direct Connect: the links in the list of a user with `/`, `\` or `:` in the nick did not work | 9239dd33 |
-| Direct Connect: with 32 bits, a download with 1 GB or more left wrote nothing. Not tested: there is no system of 32 bits here | de171e53 |
+| Direct Connect: with 32 bits, a download of more than 1 GB never ended (since 3.2.2). Not tested yet, see "Not checked" | de171e53 |
 | GUI protocol: a number like 12.05 was sent as 12.5 | c1f27d76 |
 | GUI protocol: a GUI did not get the counters of a shared file after an even number of changes | 3f05e99e |
 | eDonkey took the temp file of a download of Gnutella2 for its own: an error, or the core did not start | ccd6a130 |
@@ -380,18 +380,20 @@ only speaks the version 1, and finds only a part of the network (the text of the
 
 ### Not checked
 
-- Any transfer in FastTrack: no node was found.
 - Uploads to clients of the real networks, except Gnutella2: nobody asked in the tests of 4.2. The tests with other
   programs do them. In Gnutella2, a gtk-gnutella of Internet got 28 MB from us.
-- Direct Connect with 32 bits: fixed, but there is no system to try it.
-- The GTK interfaces: they need lablgtk2, that Ubuntu 26.04 doesn't have as a package. opam has it (2.18.14), not tried.
+- Direct Connect with 32 bits: fixed in de171e53, not tried. The limit at the end of the file, new in 3.2.2 (af66875a),
+  converted the bytes that are left to int, that has 31 bits there. So a file of more than 1 GB never ends: the core
+  gets the data and throws it away. 3.2.1 doesn't have it, 3.2.2 does. Systems of 64 bits never had it. It can be
+  tried in a container of Debian 12 for i386, that has OCaml 4.13: waits for the user.
 - Real use in macOS: can't be tested, there is no Mac. It doesn't stop the release. CI built the core there and
   passed the unit tests until c7db6d3e. Then GitHub had no machine for it, and since 2027-01-01 it is a comment in
   `workflow.yml`, to turn it on again later (decided by the user). The end-to-end tests are only for Linux.
 
 ### Next version
 
-- Remove FastTrack.
+- Remove FastTrack. Its transfers were not checked in 3.3.0, because no node was found. Decided on 2027-01-01: that waits
+  for this version too, and is not needed if it is removed.
 
 ### Later, without a version
 
@@ -418,7 +420,8 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
 - HTTPS: in the trackers of BitTorrent, in the downloads of FileTP and in `web_infos`, and in the web
   interface. The same TLS library would be for all of them: see below.
 - SHA-256 of the shared files, computed once and saved: see below.
-- OCaml 5, then the GTK interface with lablgtk3: see below. Proposed as the first of this list, because the
+- OCaml 5, then the GTK interface with lablgtk3: see below. The GTK interfaces were not built in 3.3.0, because Ubuntu
+  26.04 doesn't have lablgtk2: decided on 2027-01-01 that they wait for lablgtk3. Proposed as the first of this list, because the
   last Ubuntu can't build the core with its own packages. When the interface can be built, remove the names and
   icons of OpenNap from it.
 - Windows: what was phase 5.
