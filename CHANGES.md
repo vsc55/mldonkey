@@ -63,7 +63,8 @@ Build
 
 Core
 
-* Direct Connect: with a system of 32 bits, downloads with 1 GB or more left didn't write anything
+* Direct Connect: with a system of 32 bits, downloads of more than 1 GB never ended (since 3.2.2)
+* with a system of 32 bits, the core didn't start if the limit of open files was huge (more than 14 million, as in some containers)
 * OpenFT and OpenNap were removed: they could not be built. Their options are not used anymore
 * Direct Connect: the links in the list of files of a user with `/`, `\` or `:` in the nick work
 * the unused modules `commonBitzi` and `donkeySupernode` were removed
