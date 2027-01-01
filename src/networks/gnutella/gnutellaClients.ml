@@ -660,7 +660,11 @@ and disconnect_client c r =
           
           if c.client_reconnect then begin
               c.client_reconnect <- false;
-              connect_client c
+              if List.exists (fun d ->
+                    file_state d.download_file = FileDownloading) c.client_downloads
+              then connect_client c
+(* It gave us all that we wanted: the next download from it has not to wait *)
+              else connection_must_try c.client_connection_control
             end
         with e -> 
             lprintf "Exception %s in disconnect_client\n"
@@ -731,7 +735,11 @@ by the bandwidth manager... 2004/02/03: Normally, not true anymore, it should
                           
                           | CONNECTED ->
                               init_client sock;                
-                              get_from_client sock c
+                              (try get_from_client sock c with e ->
+(* There is nothing to ask now: an open connection would stop the next downloads
+   from this client until its timeout. And it answers, it needs no push *)
+                                  set_client_state c Connected_initiating;
+                                  disconnect_client c (Closed_for_exception e))
                           | _ -> ()
                       )
                     in
