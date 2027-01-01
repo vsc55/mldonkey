@@ -675,7 +675,9 @@ let send_extended_handshake c file =
 let send_metadata_piece c sock file piece =
   let module B = Bencode in
   let waiting = TcpBufferedSocket.remaining_to_write sock in
-  if c.client_ut_metadata_msg > 0L && c.client_ut_metadata_msg < 256L && waiting < 262144 then
+  (* the headers of a message are less than 200 bytes *)
+  if c.client_ut_metadata_msg > 0L && c.client_ut_metadata_msg < 256L && waiting < 262144
+    && can_write_len sock 200 then
     let send msg data =
       send_client c (Extended (Int64.to_int c.client_ut_metadata_msg,
         B.encode (B.Dictionary msg) ^ data)) in
@@ -683,6 +685,7 @@ let send_metadata_piece c sock file piece =
     let size = Int64.of_int (String.length info) in
     let start = metadata_piece_size ** piece in
     if piece >= 0L && piece <= max_metadata_size && start < size && waiting < 131072
+      && can_write_len sock (Int64.to_int metadata_piece_size + 400)
       && c.client_metadata_sent < 2 * Int64.to_int ((size -- 1L) // metadata_piece_size ++ 1L)
     then begin
       c.client_metadata_sent <- c.client_metadata_sent + 1;

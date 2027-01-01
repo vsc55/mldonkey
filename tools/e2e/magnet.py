@@ -154,6 +154,36 @@ peer.send(0, bencode({'m': {'ut_metadata': 3}}))
 check('it does not give it', peer.ask(0)[:2] == (3, 2))
 core.stop()
 
+print('--- a small buffer, and a client that asks for everything and reads later')
+core = Core('small_buffer', client_buffer_size='50000',
+            files={'bittorrent.ini': {'dht_port': '0', 'client_port': '6882'}}).start()
+big = {'name': 'big.bin', 'piece length': PIECE, 'length': PIECE * 400000, 'pieces': os.urandom(20 * 400000)}
+with open(core.path('big.torrent'), 'wb') as f:
+    f.write(bencode({'announce': 'http://192.0.2.1/a', 'info': big}))
+core.admin('startbt ' + core.path('big.torrent'))
+check('the torrent is there', until(lambda: 'big.bin' in core.admin('vd'), 20), core.admin('vd'))
+peer = Peer(hashlib.sha1(bencode(big)).digest())
+peer.send(0, bencode({'m': {'ut_metadata': 3}}))
+pieces = (len(bencode(big)) - 1) // PIECE + 1
+for n in range(pieces):
+    peer.send(1, bencode({'msg_type': 0, 'piece': n}))
+time.sleep(3)
+sent, closed = [], False
+peer.sock.settimeout(3)
+try:
+    while True:
+        sent.append(int(re.search(rb'8:msg_typei(\d)e', peer.extended()[1]).group(1)))
+except socket.timeout:
+    pass
+except (EOFError, OSError) as e:
+    closed = repr(e)
+check('the connection stays', not closed, (closed, len(sent)))
+check('it gets some pieces', 1 in sent, sent)
+check('and the log has no overflow', 'OVERFLOW' not in core.log(), core.log()[-600:])
+peer.sock.settimeout(20)
+check('later it gets another one', peer.ask(pieces - 1)[:2] == (3, 1))
+core.stop()
+
 print('--- a torrent that can not start')
 core = Core('same_name', files={'bittorrent.ini': {'dht_port': '0', 'client_port': '6882'}})
 os.makedirs(core.path('torrents/downloads'))
