@@ -367,7 +367,7 @@ Pending
 | Release | State | CI |
 | --- | --- | --- |
 | 3.2.2 | released on 2026-12-31: in `master`, with the tag `release-3-2-2` | Ubuntu and Gentoo passed |
-| 3.3.0 | ready in its branch, on top of 3.2.2. Not in `master`, and without a tag | Gentoo passed with 6aca6f89. Ubuntu 26.04 passed in one of its two runs; the other one (53159228160, `merged_state`) failed for a random port, that is fixed now. macOS passed with c7db6d3e, and CI doesn't use it since then, see below |
+| 3.3.0 | ready in its branch, on top of 3.2.2. Not in `master`, and without a tag | Ubuntu 26.04 and Gentoo passed with 90c3ee28, in the push and in the pull request, with the tests of Gnutella2 too. macOS passed with c7db6d3e, and CI doesn't use it since then, see below |
 
 OCaml 5 and Windows fail in CI, as expected.
 
