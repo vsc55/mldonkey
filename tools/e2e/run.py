@@ -23,10 +23,12 @@ for t in args.tests:
 if not os.access(args.mlnet, os.X_OK):
     parser.error('%s not found: run make first' % args.mlnet)
 
-# its own mounts too: a test that fails leaves nothing mounted
-namespace = ['unshare', '-n', '-m'] if os.geteuid() == 0 else ['unshare', '-r', '-n', '-m']
+# its own mounts too: a test that fails leaves nothing mounted. And its own processes:
+# the ones that a test leaves end with it, also if it is killed
+namespace = ['unshare', *([] if os.geteuid() == 0 else ['-r']), '-n', '-m', '-p', '--fork', '--kill-child',
+             '--mount-proc']
 if subprocess.run(namespace + ['true']).returncode != 0:
-    sys.exit('No network namespaces: run it as root')
+    sys.exit('No namespaces: run it as root')
 
 top = tempfile.mkdtemp(prefix='mldonkey-e2e-')
 os.chmod(top, 0o711)  # gtk-gnutella runs as another user
@@ -45,6 +47,7 @@ for t, d, start, p in running:
         status = p.wait(max(1, 240 - (time.monotonic() - start)))
     except subprocess.TimeoutExpired:
         p.kill()
+        p.wait()
         status = 'timeout'
     # the time of its last line: the tests run at the same time
     seconds = os.stat(os.path.join(d, 'output.txt')).st_mtime - began
