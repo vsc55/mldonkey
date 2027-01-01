@@ -60,6 +60,7 @@ Core
 * NAT-PMP: open the UDP ports too, as soon as the core starts instead of after some minutes, and renew them in the time that the router says
 * UPnP and NAT-PMP: close the ports of the router when the core ends (`clear_upnp_port_at_exit`), it only did it if some network needed more time to stop
 * BitTorrent: give the torrent to the clients that have a magnet link (not the private ones), and keep the trackers of the link when the torrent arrives
+* BitTorrent: the magnet links of users who are not admins work. Since 3.2.2, the download disappeared when its torrent arrived. And if the torrent of a link can't start, the user of the link knows why
 * eDonkey: SecureUserIdent works again with eMule. The cores built since the copy of Crypto++ was removed (August 2024) signed the bytes in another order, so they only understood each other
 * eDonkey: when a shared file changes, its old contents are not shared anymore. They stayed in the list next to the new ones until the core was started again, and other clients could get wrong data. The change is seen in the next look at the shared directories (`share_scan_interval`, or `reshare`)
 * eDonkey: don't hash the shared files again each time that the core starts. Their dates were saved without all the decimals, so all the files seemed to have changed. And don't change the date of the files: libmagic did it when it looked for their format
