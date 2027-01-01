@@ -167,6 +167,21 @@ let send_pings () =
 (*                                                                       *)
 (*************************************************************************)
 
+(* the delay of H.requests *)
+let tried_recently h =
+  match List.filter (fun (request, _) -> request = Tcp_Connect) h.host_requests with
+  | (_, last) :: _ -> last + 600 >= last_time ()
+  | [] -> false
+
+(* Before the hosts that are already waiting: another one has just said that it is
+  there. If it was waiting too, it is twice in the queue: see find_ultrapeer. *)
+let try_first h =
+  if h.host_kind = Ultrapeer && not (tried_recently h) then begin
+      let queue = ultrapeers_waiting_queue in
+      if List.memq queue h.host_queues then Queue.put queue (0, h)
+      else H.host_queue_add queue h 0
+    end
+
 let rec find_ultrapeer queue =
   let (next,h) = Queue.head queue in
   if next > last_time () then begin
@@ -174,10 +189,8 @@ let rec find_ultrapeer queue =
       raise Not_found;
     end;
   ignore (H.host_queue_take queue);    
-  try
-    h, true  
-  with _ -> 
-    find_ultrapeer queue
+  if tried_recently h then find_ultrapeer queue
+  else h, true
       
   
 (*************************************************************************)
@@ -281,7 +294,9 @@ let server_parse_headers first_line headers =
 
 (* Be careful with x-try when we will limit the number of ultra_peers *)
 (*          | "x-try" *)
-        | "x-try-ultrapeers" ->
+        | "x-try-ultrapeers"
+(* Gnutella2: the name that Shareaza uses, also in the answer of a full hub *)
+        | "x-try-hubs" ->
             List.iter (fun s ->
                 try
                   let len = String.length s in
@@ -403,7 +418,7 @@ let server_parse_headers first_line headers =
   List.iter (fun (ip,port,ultrapeer) ->
       try
         if !verbose then lprintf_nl "x_ultrapeers new Ultrapeer %s %d" (Ip.string_of_addr ip) port;
-        ignore (H.new_host ip port ultrapeer)
+        try_first (H.new_host ip port ultrapeer)
       with e ->
           if !verbose_msg_servers then begin
               lprintf "Exception %s while in H.new_host x_ultrapeers\n"

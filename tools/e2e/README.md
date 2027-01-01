@@ -62,4 +62,4 @@ These ones use other programs, so they only run if they are named:
 | `gnutella2` | with a simulated hub: searches, and downloads in both directions with clients that can not receive connections (*push*). The core needs `--enable-gnutella2` | none |
 | `g2_two_cores` | Gnutella2 between two cores, each one with its own simulated hub: what one shares, the other finds and downloads, files of several sizes in both directions, also with a *push*. The core needs `--enable-gnutella2` | none |
 | `g2_cut` | the same two cores, and each one dies in the middle of the downloads: what was downloaded is kept and completed. The core needs `--enable-gnutella2` | none |
-| `saved_hubs` | Gnutella2 tries its saved hubs in their order, the ones that worked first. The core needs `--enable-gnutella2` | none |
+| `saved_hubs` | Gnutella2 tries its saved hubs in their order, the ones that worked first, and then the ones that a full hub names. The core needs `--enable-gnutella2` | none |
