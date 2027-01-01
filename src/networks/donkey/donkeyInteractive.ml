@@ -1585,6 +1585,16 @@ parent.fstatus.location.href='submit?q=rename+%d+\\\"'+encodeURIComponent(formID
       | Some swarmer ->
           CommonSwarming.subfiles swarmer)
 
+(* The names of the temp files of the downloads, of any network: one of Gnutella2
+  can have the name that eDonkey gives to its own. Also the ones of the downloads
+  that are not loaded, because this core doesn't have their network *)
+let used_temp_files () =
+  List.fold_left (fun list file ->
+      try Filename.basename (CommonFile.file_disk_name file) :: list
+      with _ -> list)
+    (List.map Filename.basename (CommonComplexOptions.kept_swarmers ()))
+    (List.rev_append !!CommonComplexOptions.done_files !!CommonComplexOptions.files)
+
 let try_recover_temp_file filename md4 =
   try
     ignore (Hashtbl.find files_by_md4 md4)
@@ -1615,7 +1625,9 @@ let _ =
 
 (* TODO RESULT *)
   network.op_network_recover_temp <- (fun _ ->
-      let files = Unix2.list_directory !!temp_directory in
+      let used = used_temp_files () in
+      let files = List.filter (fun filename -> not (List.mem filename used))
+        (Unix2.list_directory !!temp_directory) in
       List.iter (fun filename ->
           let uid =
             try Uid.of_string filename
