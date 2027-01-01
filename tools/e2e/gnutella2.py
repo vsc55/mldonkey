@@ -126,12 +126,47 @@ def busy_client(listener):
         else:
             threading.Thread(target=busy.serve, args=(s,), daemon=True).start()
 threading.Thread(target=busy_client, args=(socket.create_server((CLOSED, 7779)),), daemon=True).start()
+# a client with two files, that closes the connection after the last part of each one, and so never
+# answers our request of the tigertree
+closing = [Source('closes%d.bin' % i, packet('NA', address(CLOSED, 7780))) for i in (1, 2)]
+closing[1].guid = closing[0].guid
+for c in closing:
+    c.data = c.data[:120000]
+    c.sha1 = hashlib.sha1(c.data).digest()
+def closing_client(listener):
+    while True:
+        s, _ = listener.accept()
+        threading.Thread(target=close_after, args=(s,), daemon=True).start()
+def close_after(s):
+    data = b''
+    while True:
+        while b'\r\n\r\n' not in data:
+            d = s.recv(65536)
+            if not d:
+                return
+            data += d
+        head, data = data.split(b'\r\n\r\n', 1)
+        if b'/uri-res/N2T?' in head:
+            continue
+        source = [c for c in closing if base64.b32encode(c.sha1) in head.split(b'\r\n')[0]][0]
+        m = re.search(rb'(?i)\r\nRange: *bytes=(\d+)-(\d+)', head)
+        first, last = int(m.group(1)), int(m.group(2))
+        source.sent = getattr(source, 'sent', 0) + last + 1 - first
+        s.sendall(b'HTTP/1.1 206 Partial Content\r\nServer: test\r\nContent-Type: application/binary\r\n'
+                  b'X-Thex-URI: /uri-res/N2T?urn:sha1:test;ROOT\r\n'
+                  b'Content-Range: bytes %d-%d/%d\r\nContent-Length: %d\r\n\r\n'
+                  % (first, last, len(source.data), last + 1 - first) + source.data[first:last + 1])
+        if source.sent >= len(source.data):
+            s.shutdown(socket.SHUT_RDWR)
+            s.close()
+            return
+threading.Thread(target=closing_client, args=(socket.create_server((CLOSED, 7780)),), daemon=True).start()
 # eDonkey already downloads it, and gives the same name to its temp file
 twice = Source('twice.bin')
 twice.hash = b'ed2k\0' + b'\x77' * 16
 def answer(s, p):
-    for source in sources + kept + [busy, twice]:
-        if source.name[:4].encode() in b' '.join(c[1] for c in p[2].get('DN', [])):
+    for source in sources + kept + closing + [busy, twice]:
+        if source.name[:7 if source in closing else 4].encode() in b' '.join(c[1] for c in p[2].get('DN', [])):
             s.sendall(source.hit(p[1]))
 
 core = Core('core', IP, client_ip='"%s"' % IP, force_client_ip='true', allowed_ips='["%s";]' % IP,
@@ -188,6 +223,11 @@ def arrived(source):
     except OSError:
         return False
 for source in asked:
+    check('%s is downloaded' % source.name, until(lambda: arrived(source), 20), core.admin('vd')[-500:])
+
+# a source that gave all that we wanted is asked again at once, and not after min_reask_delay
+for source in closing:
+    download(source.name[:-4])
     check('%s is downloaded' % source.name, until(lambda: arrived(source), 20), core.admin('vd')[-500:])
 
 # the others download
@@ -285,7 +325,7 @@ check('a slow upload is not cut', slow and slow[0][1] == mine and slow[0][0] > 3
       [(t, len(d)) for t, d in slow])
 totals = core.totals()
 check('the totals have what was sent and received', totals.get('G2') == totals.get(None) ==
-      (2 * len(mine), sum(len(s.data) for s in sources + [busy])), totals)
+      (2 * len(mine), sum(len(s.data) for s in sources + closing + [busy])), totals)
 check('without a push', not pushes(busy.guid, 'hub', 'other hub'))
 new = sources[0]
 check('the hub knows the words of a finished download', until(
