@@ -230,6 +230,24 @@ let test_torrent_names () =
   t "files, .. after the conversion" (if has_utf7 then "refused" else utf7 ^ " last")
     (fun () -> files ~encoding:"UTF-7" [[utf7]])
 
+(* one that is defined twice is sent and saved twice *)
+let test_options_twice () =
+  let twice file =
+    let names = List.sort compare (List.map (fun o -> o.Options.option_name)
+      (Options.simple_options "" file true)) in
+    let rec iter = function
+      | a :: (b :: _ as tail) -> if a = b then a :: iter tail else iter tail
+      | _ -> [] in
+    iter names in
+  let t name files =
+    test ~s:("options defined twice: " ^ name) (fun () ->
+      match List.concat (List.map twice files) with
+      | [] -> ()
+      | l -> failwith (String.concat " " l)) in
+  t "core" [CommonOptions.downloads_ini];
+  CommonNetwork.networks_iter_all (fun n ->
+    t n.CommonTypes.network_name n.CommonTypes.network_config_file)
+
 let test_tracker_counters () =
   let module T = BTTracker in
   let id c = Md4.Sha1.direct_of_string (String.make 20 c) in
@@ -1387,6 +1405,7 @@ let () =
   test_log_passwords ();
   test_torrent_names ();
   test_dht ();
+  test_options_twice ();
   test_tracker_counters ();
   test_donkey ();
   test_media ();

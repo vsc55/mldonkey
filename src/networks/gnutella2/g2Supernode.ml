@@ -93,11 +93,8 @@ let node_guids = Hashtbl.create 1111
 (*                                                                       *)
 (*************************************************************************)
   
-let supernode_enabled = define_option gnutella_section 
-  ["supernode_enabled"]
-  "(only for development tests)"  
-    bool_option false
-  
+(* supernode_enabled is in G2Options, with the ones of Gnutella *)
+
 let supernode_port = define_option gnutella_section 
   ["supernode_port"]
   "(only for development tests)"  
