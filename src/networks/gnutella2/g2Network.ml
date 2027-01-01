@@ -62,6 +62,9 @@ let redirectors = [
 let options_prefix = "G2-"
 let has_accept = true
 let accept_header = "application/x-gnutella2"
+(* Shareaza refuses the downloads that don't say that they come from its network:
+   "503 This client has disabled connection to the network you are operating" *)
+let download_headers = ["X-Features", "g2/1.0"]
 let max_known_peers_default = 20
 
 (* All false, so that there is only one network per uri type

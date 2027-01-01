@@ -435,7 +435,7 @@ let make_download_request c s headers =
           ("Host", Printf.sprintf "%s:%d" (Ip.to_string ip) port) :: headers
     )
   in
-  make_http_header s headers
+  make_http_header s (headers @ download_headers)
   
 (*
   
