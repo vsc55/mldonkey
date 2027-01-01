@@ -275,11 +275,14 @@ let file_release (file: file) =
   let impl = as_file_impl file in
   impl.impl_file_release
 
+(* The interfaces of the users that can see it now don't know it yet *)
 let set_file_owner file owner =
-  (as_file_impl file).impl_file_owner <- owner
+  (as_file_impl file).impl_file_owner <- owner;
+  file_must_update file
 
 let set_file_group file group =
-  (as_file_impl file).impl_file_group <- group
+  (as_file_impl file).impl_file_group <- group;
+  file_must_update file
 
 let user2_filter_files files gui_user =
   let newlist = List.filter
