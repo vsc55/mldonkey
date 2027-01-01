@@ -1,6 +1,6 @@
 """Gnutella2 with a simulated hub: searches, and downloads in both directions with clients that
 can't receive connections (push). The core needs --enable-gnutella2."""
-import base64, hashlib, os, re, socket, struct, threading
+import base64, hashlib, os, re, socket, struct, threading, time
 from core import *
 
 one_host()
@@ -128,8 +128,21 @@ sources = [Source('pushed-firewalled.bin', packet('NA', address(CLOSED, 7777)), 
 # two sources of a file, that never connect
 kept = [Source('kept.bin'), Source('kept.bin', packet('NA', address(CLOSED, 7777)))]
 kept[1].sha1 = kept[0].sha1
+# it can be reached, but the first time it is busy
+busy = Source('busy.bin', packet('NA', address(CLOSED, 7779)))
+calls = []
+def busy_client(listener):
+    while True:
+        s, _ = listener.accept()
+        calls.append(time.monotonic())
+        if len(calls) == 1:
+            s.recv(65536)
+            s.sendall(b'HTTP/1.1 503 Busy\r\nRetry-After: 30\r\nContent-Length: 0\r\n\r\n')
+        else:
+            threading.Thread(target=busy.serve, args=(s,), daemon=True).start()
+threading.Thread(target=busy_client, args=(socket.create_server((CLOSED, 7779)),), daemon=True).start()
 def answer(s, p):
-    for source in sources + kept:
+    for source in sources + kept + [busy]:
         if source.name[:4].encode() in b' '.join(c[1] for c in p[2].get('DN', [])):
             s.sendall(source.hit(p[1]))
 
@@ -147,6 +160,12 @@ if not check('it connects to the hub', until(lambda: links and named('LNI', 'hub
 link = links[-1]
 guid = named('LNI', 'hub')[0][2]['GU'][0][1]
 
+def download(name):
+    core.admin('s ' + name)
+    until(lambda: name + '.bin' in core.admin('vr'), 10)
+    core.telnet('admin', 'vr', *('d ' + n for n in re.findall(r'\[ *(\d+)\][^\n]*' + name, core.admin('vr'))))
+download('busy')
+
 # we download
 core.admin('s pushed')
 if not check('the search finds the files', until(
@@ -163,14 +182,14 @@ for source in sources:
               {address(IP, CORE_PORT)}, pushes(source.guid, 'hub'))
         source.connect()
         asked.append(source)
+def arrived(source):
+    try:
+        with open(core.path('incoming/files/' + source.name), 'rb') as f:
+            return f.read() == source.data
+    except OSError:
+        return False
 for source in asked:
-    def arrived():
-        try:
-            with open(core.path('incoming/files/' + source.name), 'rb') as f:
-                return f.read() == source.data
-        except OSError:
-            return False
-    check('%s is downloaded' % source.name, until(arrived, 20), core.admin('vd')[-500:])
+    check('%s is downloaded' % source.name, until(lambda: arrived(source), 20), core.admin('vd')[-500:])
 
 # the others download
 def hits():
@@ -223,13 +242,17 @@ if check('with a push for us, it connects', s, core.log()[-1500:]):
           f.read(int(headers.get('content-length', 0))) == mine, (status, headers))
 
 # the sources are saved
-core.admin('s kept')
-until(lambda: 'kept.bin' in core.admin('vr'), 10)
-core.telnet('admin', 'vr', *('d ' + n for n in re.findall(r'\[ *(\d+)\][^\n]*kept', core.admin('vr'))))
+download('kept')
 def details():
     number = re.search(r'\[G *(\d+)\][^\n]*kept', core.admin('vd'))
     return core.admin('vd ' + number.group(1)) if number else ''
 check('a file with two sources', until(lambda: '2 sources' in details(), 10), details())
+
+# at most one minute more: the core looks for the sources to try each minute
+check('a busy source is tried again when it says', until(lambda: len(calls) > 1, 100) and
+      30 <= calls[1] - calls[0] <= 95, [t - calls[0] for t in calls])
+check('and its file is downloaded', until(lambda: arrived(busy), 20), core.admin('vd')[-500:])
+check('without a push', not pushes(busy.guid, 'hub', 'other hub'))
 core.stop()
 core.start()
 check('it has them after a restart', all(s.guid.hex() in details().lower() for s in kept), details())

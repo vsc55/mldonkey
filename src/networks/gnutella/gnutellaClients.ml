@@ -118,6 +118,9 @@ let init_client sock =
 (*                                                                       *)
 (*************************************************************************)
 
+(* The longest time that a busy client can make us wait, in seconds *)
+let max_retry_after = 3600
+
 (* The most that we read of a tigertree: there can be more levels than the ones
    that we need, and a description before *)
 let max_ttr_size nblocks =
@@ -331,12 +334,28 @@ and client_parse_header c gconn sock (first_line, headers) =
     
     GnutellaProtocol.parse_headers c first_line headers;
 
+(* Before looking at the code: it answers, then it doesn't need a push *)
+    set_client_state c Connected_initiating;    
+
 (* TODO in case of bad code, just jump to the next reply header... *)
-    if  code < 200 || code > 299 then
-      failwith "Bad HTTP code";    
+    if  code < 200 || code > 299 then begin
+(* A busy client says when to try again, usually in 30 or 60 seconds. Not before:
+   Shareaza blocks for some time the clients that insist *)
+        (try
+            if code = 503 then begin
+                let delay = int_of_string
+                    (String.trim (fst (List.assoc "retry-after" headers))) in
+                if delay >= 0 then begin
+                    connection_retry_after c.client_connection_control
+                      (min delay max_retry_after);
+                    c.client_reconnect <- false
+                  end
+              end
+          with _ -> ());
+        failwith "Bad HTTP code"
+      end;
     
     connection_ok c.client_connection_control;
-    set_client_state c Connected_initiating;    
     set_rtimeout sock 120.;
     
     let start_pos, end_pos = 
