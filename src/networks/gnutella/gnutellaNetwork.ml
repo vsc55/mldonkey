@@ -64,6 +64,7 @@ let redirectors =   [
 let options_prefix = "GNUT-"
 let has_accept = false
 let accept_header = "application/x-gnutella-packets"
+let download_headers = []
 let max_known_peers_default = 20
   
 let accept_ed2kuid = false
