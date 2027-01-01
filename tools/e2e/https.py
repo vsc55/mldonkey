@@ -48,7 +48,7 @@ check('no downloads are left', not downloads(), core.admin('vd'))
 check('nor lists', 'https' not in core.admin('vwi'), core.admin('vwi'))
 
 gui = core.gui('admin')
-answers = gui.send(gui_message(8, string(HTTPS + '/a.torrent')))
+answers = gui.send(gui_message(8, string(HTTPS + '/a.torrent')), expect=60)
 check('GUI: a refusal', [r[4] for r in refusals(answers) if REASON in r[4]], answers[-3:])
 texts = [console(gui.send(gui_message(8, string(HTTP + '/a.torrent'))))]
 def redirected():

@@ -15,9 +15,20 @@ class Telnet:
         if user:
             self.send('auth %s %s' % (user, core.passwords[user]))
 
-    def read(self, silence=.5):
-        self.sock.settimeout(silence)
-        return read_all(self.sock).decode('latin1')
+    def read(self):
+        """until the next prompt, or the end of the session"""
+        self.sock.settimeout(PATIENCE)
+        data = b''
+        try:
+            while b'command-line:' not in data:
+                d = self.sock.recv(65536)
+                if not d:
+                    return data.decode('latin1')
+                data += d
+        except OSError:
+            return data.decode('latin1')
+        self.sock.settimeout(.2)  # what comes with it
+        return (data + read_all(self.sock)).decode('latin1')
 
     def send(self, line):
         self.sock.sendall((line + '\n').encode())

@@ -8,6 +8,8 @@ MLD_HASH = os.path.join(os.path.dirname(EXE), 'mld_hash')
 IP = '10.99.0.1'
 OTHER_IP = '10.99.0.2'
 TELNET, GUI, WEB = 4000, 4001, 4080
+# seconds without an answer of a core: on a busy machine it can need several
+PATIENCE = 30
 
 failed = 0
 
@@ -66,6 +68,7 @@ def gui_message(opcode, *fields):
     return int32(len(body)) + body
 
 def read_all(sock):
+    """until the other side closes, or sends nothing for the timeout of the socket"""
     data = b''
     try:
         while True:
@@ -108,8 +111,9 @@ class Core:
             stdout=open(self.path('log.txt'), 'w'), stderr=subprocess.STDOUT, cwd=self.dir)
         def ready():
             try:
-                socket.create_connection((self.ip, TELNET), 1).close()
-                return True
+                # the port is open some time before the core answers
+                with socket.create_connection((self.ip, TELNET), PATIENCE) as s:
+                    return bool(s.recv(1000))
             except OSError:
                 return False
         if not until(ready, 20, .1):
@@ -122,7 +126,7 @@ class Core:
             return f.read()
 
     def telnet(self, user, *commands):
-        s = socket.create_connection((self.ip, TELNET), 6)
+        s = socket.create_connection((self.ip, TELNET), PATIENCE)
         lines = ['auth %s %s' % (user, self.passwords[user] or '""'), *commands, 'q']
         s.sendall(('\n'.join(lines) + '\n').encode())
         return re.sub(rb'\x1b\[[0-9;]*m', b'', read_all(s)).decode('latin1')
@@ -132,7 +136,7 @@ class Core:
 
     def web(self, user, path, *headers):
         """as a script; with [headers], only with those ones"""
-        s = socket.create_connection((self.ip, WEB), 5)
+        s = socket.create_connection((self.ip, WEB), PATIENCE)
         login = base64.b64encode(('%s:%s' % (user, self.passwords[user])).encode()).decode()
         headers = headers or ['X-MLDonkey-Request: 1']
         s.sendall(('GET %s HTTP/1.0\r\nHost: %s:%d\r\nAuthorization: Basic %s\r\n%s\r\n\r\n'
