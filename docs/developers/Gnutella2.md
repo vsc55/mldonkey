@@ -198,7 +198,7 @@ In the code
 The shared ones are in `src/networks/gnutella`, and the `.mlt` files of `src/networks/gnutella2` include them with the
 names changed. A change there is a change of Gnutella too.
 
-It is off by default: `./configure --enable-gnutella2`, then `enable_gnutella2`. The ports to open in the router are
+It is built by default since 3.3.0, but turned off: the option `enable_gnutella2` turns it on. The ports to open in the router are
 TCP and UDP `client_port`. To see the packets: `set verbosity "mc ms mr verb"`.
 
 The tests are in `tools/e2e`: `gnutella2.py` has a simulated hub and simulated sources. `g2_two_cores.py` and

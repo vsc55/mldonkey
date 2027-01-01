@@ -264,8 +264,8 @@ nothing, not that nobody uses it.
 | Direct Connect | active: about 250 public hubs, 226 of the 259 in dchublist.org are NMDC | NMDC without TLS, no ADC | on by default | downloads in both directions with EiskaltDC++ | keep | 3.3.0 | medium | works with most of the hubs, see its limits below | none |
 | FileTP: HTTP, FTP, SSH | does not apply | maintained | on by default | HTTP, FTP (vsftpd) and SSH (OpenSSH) checked | keep | 3.3.0 | medium | used by itself and as mirrors of other downloads | `ssh` program for SSH |
 | FileTP: HTTPS | does not apply | **never existed**: the core has no TLS | does not apply | an `https://` address is refused with the reason | nothing to keep; roadmap | none | medium | most of the sites need it today | a TLS library |
-| Gnutella | active, smaller than before | downloads in both directions since 3.3.0 | off by default, `--enable-gnutella` | checked with gtk-gnutella | keep, off | 3.3.0 | low | works, but only from this version | shares its sources with Gnutella2 and FastTrack |
-| Gnutella2 | active (Shareaza) | downloads from the real network, and uploads, since 3.3.0 | off by default, `--enable-gnutella2` | 4 files from Shareaza clients, the biggest of 348 MB, with the right hashes; an upload of 28 MB in 29 parts to a gtk-gnutella client (2027-01-01). Whole files in both directions between two cores (`g2_two_cores`, `g2_cut`), also with real hubs: searches, and a file of 40 MB with a *push* | keep, off | 3.3.0 | low | evaluate it apart from Gnutella | sources of Gnutella (`.mlt`) |
+| Gnutella | active, smaller than before | downloads in both directions since 3.3.0 | built by default, and turned off (`enable_gnutella`) | checked with gtk-gnutella | keep | 3.3.0 | low | works, but only from this version | shares its sources with Gnutella2 and FastTrack |
+| Gnutella2 | active (Shareaza) | downloads from the real network, and uploads, since 3.3.0 | built by default, and turned off (`enable_gnutella2`) | 4 files from Shareaza clients, the biggest of 348 MB, with the right hashes; an upload of 28 MB in 29 parts to a gtk-gnutella client (2027-01-01). Whole files in both directions between two cores (`g2_two_cores`, `g2_cut`), also with real hubs: searches, and a file of 40 MB with a *push* | keep | 3.3.0 | low | evaluate it apart from Gnutella | sources of Gnutella (`.mlt`) |
 | FastTrack | defunct, no node found | obsolete | **off by default since 3.3.0**, `--enable-fasttrack` | only its unit tests can be run | off now, remove later | removed in the next version | low | nothing to connect to | sources of Gnutella (`.mlt`) |
 | OpenNap | **not clear**: no public server found, but there are servers and clients with releases of this month | abandoned | not built, didn't build | none | **removed** | 3.3.0 | none | the code was of no use: to talk with those programs it had to be written again, see below | none |
 | OpenFT | not found; last release of its plugin in 2005 | abandoned | never could be built from a clean tree | none | **removed** | 3.3.0 | none | no network and no possible build | none |
@@ -407,8 +407,7 @@ In no order, except where it says so, and Soulseek before the eDonkey server:
 - Direct Connect: TLS for NMDC, and see if ADC and ADCS are worth it.
 - BitTorrent: see if encrypted connections, the exchange of peers (PEX) and the version 2 of the torrents are worth
   it. The core has none of them.
-- Gnutella: use it for a version, then decide if it is on by default.
-- Gnutella2: the same. What it lacks, compared with Shareaza:
+- Gnutella2: what it lacks, compared with Shareaza:
   - the tigertree of Shareaza has 256 parts at most: in the files of more than 256 MB they are bigger than our
     blocks, so these files are only checked at the end.
   - IPv6.
@@ -640,6 +639,11 @@ Taken on 2026-12-31:
 1. The table of "Protocols": FastTrack off by default, OpenNap and OpenFT removed, the others are kept.
 2. 3.2.2 stays as it is: the fixes found while working in 3.3.0 are not taken to it.
 3. Windows is not in 3.3.0, and has no version yet.
+
+Taken on 2027-01-01:
+
+1. Gnutella and Gnutella2 are built by default, but a new installation has them turned off. Each user turns them on
+   if they want them.
 
 Not in this plan
 ----------------

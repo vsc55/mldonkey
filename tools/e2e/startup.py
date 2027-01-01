@@ -50,6 +50,20 @@ if real_root:
 else:
     print('     skipped: only for root')
 
+print('--- Gnutella and Gnutella2 in a new installation')
+core = Core('networks').start()
+networks = dict(re.findall(r'\d+ +(Gnutella|G2) +(\w+)', core.admin('networks')))
+if networks:
+    check('they are off', set(networks.values()) == {'Disabled'}, networks)
+    check('without open ports', not [p for p in (6346, 6347) if socket.socket().connect_ex(('127.0.0.1', p)) == 0])
+    core.admin('set enable_gnutella true', 'set enable_gnutella2 true')
+    def on():
+        return [n for n, state in re.findall(r'\d+ +(Gnutella|G2) +(\w+)', core.admin('networks')) if state == 'Enabled']
+    check('the user can turn them on', until(lambda: len(on()) == len(networks), 10), on())
+else:
+    print('     skipped: this core was built without them')
+core.stop()
+
 print('--- mlnet.pid of another start')
 # as in a container, where the core always has the same number
 core = Core('pid', inside=['sh', '-c', 'echo $$ > mlnet.pid; exec "$@"', 'sh']).start()

@@ -50,7 +50,8 @@ make e2e                               # the same as the first, without sudo
 | `two_networks` | a download that is added again in another network, with the same name of temp file: it is refused with the reason, and the first one continues |
 | `dc_shares` | Direct Connect shares only what is in the shared directories now: files that change, also while the core is stopped, removed ones, a directory that is not shared anymore, and new files while it hashes others. The list of files for the other clients |
 
-These ones use other programs, so they only run if they are named:
+These ones use other programs or take some minutes, so they only run if they are named. CI runs the ones of
+Gnutella2:
 
 | Test | What it checks | Packages (Debian, Ubuntu) |
 | --- | --- | --- |
@@ -58,8 +59,8 @@ These ones use other programs, so they only run if they are named:
 | `torrent_clients` | torrents and magnet links in both directions with libtorrent (qBittorrent, Deluge) and Transmission | `python3-libtorrent` `transmission-daemon` `transmission-cli` |
 | `direct_connect` | downloads in both directions with EiskaltDC++, with a simulated hub | `eiskaltdcpp-daemon` |
 | `ftp_ssh` | FileTP by FTP and by SSH: whole files, continued after the core dies, a user in the address, and files that are not there. It needs root | `vsftpd`, `openssh-server`, `openssh-client`, and `make utils` for `get_range` |
-| `gnutella` | finds the network with a simulated web cache, searches, and downloads in both directions with gtk-gnutella, which also has to find a damaged block with our tigertree and download only that one again. The core needs `--enable-gnutella` | gtk-gnutella, not packaged: build it with `--topless` and give its path in `GTK_GNUTELLA`. With GCC 15, 1.3.2 only builds as C17: a script that runs `gcc -std=gnu17 "$@"`, given with `--cc=` |
-| `gnutella2` | with a simulated hub: searches, and downloads in both directions with clients that can not receive connections (*push*). The core needs `--enable-gnutella2` | none |
-| `g2_two_cores` | Gnutella2 between two cores, each one with its own simulated hub: what one shares, the other finds and downloads, files of several sizes in both directions, also with a *push*. The core needs `--enable-gnutella2` | none |
-| `g2_cut` | the same two cores, and each one dies in the middle of the downloads: what was downloaded is kept and completed. The core needs `--enable-gnutella2` | none |
-| `saved_hubs` | Gnutella2 tries its saved hubs in their order, the ones that worked first, and then the ones that a full hub names. The core needs `--enable-gnutella2` | none |
+| `gnutella` | finds the network with a simulated web cache, searches, and downloads in both directions with gtk-gnutella, which also has to find a damaged block with our tigertree and download only that one again. | gtk-gnutella, not packaged: build it with `--topless` and give its path in `GTK_GNUTELLA`. With GCC 15, 1.3.2 only builds as C17: a script that runs `gcc -std=gnu17 "$@"`, given with `--cc=` |
+| `gnutella2` | with a simulated hub: searches, and downloads in both directions with clients that can not receive connections (*push*). | none |
+| `g2_two_cores` | Gnutella2 between two cores, each one with its own simulated hub: what one shares, the other finds and downloads, files of several sizes in both directions, also with a *push*. | none |
+| `g2_cut` | the same two cores, and each one dies in the middle of the downloads: what was downloaded is kept and completed. | none |
+| `saved_hubs` | Gnutella2 tries its saved hubs in their order, the ones that worked first, and then the ones that a full hub names. | none |

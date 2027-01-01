@@ -6,6 +6,7 @@ Supported networks include:
  * eDonkey (with Overnet and Kad)
  * BitTorrent (with DHT)
  * Direct Connect
+ * Gnutella and Gnutella2 (off until you turn them on)
  * HTTP/FTP
 MLdonkey core runs as a background daemon and provides several control
 interfaces : telnet, web, and binary protocol for third party GUIs."""

@@ -1,6 +1,5 @@
 """Gnutella2 tries the hubs that it saved in their order: the ones that worked are saved first. And then
-the hubs that a full one names, before the other saved ones.
-The core needs --enable-gnutella2."""
+the hubs that a full one names, before the other saved ones."""
 import threading
 import time
 from core import *

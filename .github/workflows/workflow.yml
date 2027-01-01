@@ -99,6 +99,10 @@ jobs:
       - run: sudo python3 tools/e2e/run.py
         if: matrix.os == 'ubuntu-26.04'
 
+      # apart: with all the others at the same time they would be too slow
+      - run: sudo python3 tools/e2e/run.py gnutella2 g2_two_cores g2_cut saved_hubs
+        if: matrix.os == 'ubuntu-26.04'
+
       - name: Upload the build artifact
         if: ${{ matrix.ocaml-version == '4.14' }}
         uses: actions/upload-artifact@v5

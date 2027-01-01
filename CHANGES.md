@@ -15,6 +15,7 @@ Changes that may need your attention
 * scripts that use the web interface must send the header X-MLDonkey-Request (`curl -H 'X-MLDonkey-Request: 1' ...`), the Referer of 3.2.2 is not enough now. The option `http_check_token` turns this off
 * a bookmark of a command of the web interface asks for a confirmation
 * FastTrack is not built by default, the network doesn't exist anymore: build with `--enable-fasttrack` to have it. The next version will not have it. Old configurations continue to work: `enable_fasttrack` is turned off, its other options are not used, and its downloads are not loaded but stay in files.ini and in the temp directory
+* Gnutella and Gnutella2 are built by default, and turned off: `enable_gnutella` and `enable_gnutella2` turn them on, also from the interfaces. If one of these options was already on, in a core that was built without the network, the network starts now. To build without them: `--disable-gnutella`, `--disable-gnutella2`
 
 Security
 
