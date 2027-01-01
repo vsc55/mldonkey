@@ -342,7 +342,7 @@ Pending
 | Release | State | CI |
 | --- | --- | --- |
 | 3.2.2 | released on 2026-12-31: in `master`, with the tag `release-3-2-2` | Ubuntu and Gentoo passed |
-| 3.3.0 | ready in its branch, on top of 3.2.2. Not in `master`, and without a tag | Ubuntu 26.04, Gentoo and macOS passed with c7db6d3e. After it come the last three fixes of Gnutella2, not pushed yet: tested in Ubuntu 26.04 |
+| 3.3.0 | ready in its branch, on top of 3.2.2. Not in `master`, and without a tag | Ubuntu 26.04, Gentoo and macOS passed with c7db6d3e. After it come the last three fixes of Gnutella2, the messages of the console and the count of the searches, not pushed yet: tested in Ubuntu 26.04 |
 
 OCaml 5 and Windows fail in CI, as expected.
 

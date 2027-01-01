@@ -44,6 +44,7 @@ make e2e                               # the same as the first, without sudo
 | `network_state` | a network that is turned on or off, by its option, a command or a GUI: all the GUIs get its new state |
 | `finished_torrent` | a torrent that is already finished and shared is sent again, by a GUI, the console, a magnet link or a web site: nothing starts, and the user knows why |
 | `console_messages` | the messages of the console: a user who is not an admin doesn't get paths, names of downloads of others, private messages, nor that `admin` has no password |
+| `search_waiting` | the answers that a search waits for, with a simulated eDonkey server: more results, answers by UDP, and a server that leaves |
 | `dc_shares` | Direct Connect shares only what is in the shared directories now: files that change, also while the core is stopped, removed ones, a directory that is not shared anymore, and new files while it hashes others. The list of files for the other clients |
 
 These ones use other programs, so they only run if they are named:

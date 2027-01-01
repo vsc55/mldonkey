@@ -590,6 +590,25 @@ let new_server ip port =
       server_must_update s;
       s
 
+(* The searches sent to a connected server, in the order of its answers: they
+   are what search_waiting counts. The answers by UDP are not counted, nobody
+   knows how many will come. *)
+let search_asked s search =
+  Fifo.put s.server_search_queries search;
+  search.search_waiting <- search.search_waiting + 1
+
+(* raises Fifo.Empty *)
+let search_answered s =
+  let search = Fifo.take s.server_search_queries in
+  search.search_waiting <- search.search_waiting - 1;
+  search
+
+(* the server is not connected anymore *)
+let forget_searches_asked s =
+  while not (Fifo.empty s.server_search_queries) do
+    ignore (search_answered s)
+  done
+
 let find_server ip port =
   let key = (ip) in
   Hashtbl.find servers_by_key key

@@ -143,7 +143,7 @@ let send_search search query =
           let module M = DonkeyProtoServer in
           let module Q = M.Query in
           server_send sock (M.QueryReq query);
-          Fifo.put s.server_search_queries search
+          search_asked s search
       )
   ) (connected_servers());
   DonkeyUdp.make_xs search;
@@ -160,27 +160,21 @@ let send_subscribe search query =
               M.Mldonkey_SubscribeReq (search.search_num, 3600, query))
           else *) begin
               server_send sock (M.QueryReq query);
-              Fifo.put s.server_search_queries search
+              search_asked s search
             end
       )
   ) (connected_servers());
   DonkeyUdp.make_xs search;
   local_search search
 
-let new_search search =
-  search.search_waiting <- search.search_waiting +
-  List.length (connected_servers());
-  search
-
 let _ =
-  network.op_network_search <- (fun ss buf ->
-      let search = new_search ss in
+  network.op_network_search <- (fun search buf ->
       let query = search.search_query in
-      match ss.search_type with
+      match search.search_type with
         RemoteSearch ->
           send_search search query;
           Printf.bprintf buf "Query %d sent to %d server(s)\n"
-            ss.search_num (List.length (connected_servers()))
+            search.search_num (List.length (connected_servers()))
       | LocalSearch -> ()
       | SubscribeSearch ->
           send_subscribe search query;
