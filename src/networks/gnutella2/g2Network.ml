@@ -87,6 +87,7 @@ let value_to_index tail =
   match tail with
     [index; name] ->
       FileByIndex (value_to_int index, value_to_string name)
+  | [url] -> FileByUrl (value_to_string url)
   | _ -> failwith "Bad source"
       
 let index_to_value uri =

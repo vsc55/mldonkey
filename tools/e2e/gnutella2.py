@@ -125,9 +125,12 @@ sources = [Source('pushed-firewalled.bin', packet('NA', address(CLOSED, 7777)), 
            Source('pushed-without-address.bin'),
            # the second address is an IPv6 one
            Source('pushed-closed.bin', packet('NA', address(CLOSED, 7777)), packet('NA', bytes(range(18))))]
+# two sources of a file, that never connect
+kept = [Source('kept.bin'), Source('kept.bin', packet('NA', address(CLOSED, 7777)))]
+kept[1].sha1 = kept[0].sha1
 def answer(s, p):
-    if b'pushed' in b' '.join(c[1] for c in p[2].get('DN', [])):
-        for source in sources:
+    for source in sources + kept:
+        if source.name[:4].encode() in b' '.join(c[1] for c in p[2].get('DN', [])):
             s.sendall(source.hit(p[1]))
 
 core = Core('core', IP, client_ip='"%s"' % IP, force_client_ip='true', allowed_ips='["%s";]' % IP,
@@ -218,5 +221,17 @@ if check('with a push for us, it connects', s, core.log()[-1500:]):
         headers[k.lower()] = v.strip()
     check('our file can be downloaded', b' 20' in status and
           f.read(int(headers.get('content-length', 0))) == mine, (status, headers))
+
+# the sources are saved
+core.admin('s kept')
+until(lambda: 'kept.bin' in core.admin('vr'), 10)
+core.telnet('admin', 'vr', *('d ' + n for n in re.findall(r'\[ *(\d+)\][^\n]*kept', core.admin('vr'))))
+def details():
+    number = re.search(r'\[G *(\d+)\][^\n]*kept', core.admin('vd'))
+    return core.admin('vd ' + number.group(1)) if number else ''
+check('a file with two sources', until(lambda: '2 sources' in details(), 10), details())
+core.stop()
+core.start()
+check('it has them after a restart', all(s.guid.hex() in details().lower() for s in kept), details())
 core.stop()
 finish()

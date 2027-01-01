@@ -55,15 +55,17 @@ module ClientOption = struct
           in
           let client_port = get_value "client_port" value_to_int in
           let client_uid = get_value "client_uid" (from_value Md4.option) in
-          let c = new_client (Known_location(client_ip, client_port)) in
+          let push =
+            try get_value "client_push" value_to_bool with _ -> false in
+(* the clients that can't receive connections have no address, only their uid *)
+          let c = new_client (
+              if push then Indirect_location ("", client_uid, Ip.null, 0)
+              else Known_location (client_ip, client_port)) in
+          c.client_user.user_uid <- client_uid;
           c.client_user.user_nick <- (Md4.to_string client_uid);
           
           (try
               c.client_user.user_speed <- get_value "client_speed" value_to_int 
-            with _ -> ());
-          (try
-              if get_value "client_push" value_to_bool then
-                c.client_user.user_kind <- Indirect_location ("", client_uid, client_ip, client_port)
             with _ -> ());
           c
       | _ -> failwith "Options: Not a client"
