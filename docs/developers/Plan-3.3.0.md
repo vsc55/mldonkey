@@ -235,6 +235,10 @@ Since f65c32c1 it has other addresses.
 | GUI protocol: a number like 12.05 was sent as 12.5 | c1f27d76 |
 | GUI protocol: a GUI did not get the counters of a shared file after an even number of changes | 3f05e99e |
 | eDonkey took the temp file of a download of Gnutella2 for its own: an error, or the core did not start | ccd6a130 |
+| The same file in two networks had one temp file: the core ended, or the second download never started | c3b11c12 |
+| Gnutella and Gnutella2: the saved hubs were tried from the last one, so the ones that worked were the last ones | 7176fc2d |
+| The uploaded and downloaded of the session only had eDonkey and BitTorrent | 4dab8c47 |
+| Gnutella and Gnutella2: after the last file of a source, the next one from that source waited 30 seconds | fe727cfe |
 
 All the problems of this list are done.
 
@@ -258,7 +262,7 @@ nothing, not that nobody uses it.
 | FileTP: HTTP, FTP, SSH | does not apply | maintained | on by default | HTTP, FTP (vsftpd) and SSH (OpenSSH) checked | keep | 3.3.0 | medium | used by itself and as mirrors of other downloads | `ssh` program for SSH |
 | FileTP: HTTPS | does not apply | **never existed**: the core has no TLS | does not apply | an `https://` address is refused with the reason | nothing to keep; roadmap | none | medium | most of the sites need it today | a TLS library |
 | Gnutella | active, smaller than before | downloads in both directions since 3.3.0 | off by default, `--enable-gnutella` | checked with gtk-gnutella | keep, off | 3.3.0 | low | works, but only from this version | shares its sources with Gnutella2 and FastTrack |
-| Gnutella2 | active (Shareaza) | downloads from the real network since 3.3.0 | off by default, `--enable-gnutella2` | 4 files from Shareaza clients, the biggest of 348 MB, with the right hashes (2027-01-01) | keep, off | 3.3.0 | low | evaluate it apart from Gnutella | sources of Gnutella (`.mlt`) |
+| Gnutella2 | active (Shareaza) | downloads from the real network, and uploads, since 3.3.0 | off by default, `--enable-gnutella2` | 4 files from Shareaza clients, the biggest of 348 MB, with the right hashes; an upload of 28 MB in 29 parts to a gtk-gnutella client (2027-01-01). Whole files in both directions between two cores (`g2_two_cores`, `g2_cut`) | keep, off | 3.3.0 | low | evaluate it apart from Gnutella | sources of Gnutella (`.mlt`) |
 | FastTrack | defunct, no node found | obsolete | **off by default since 3.3.0**, `--enable-fasttrack` | only its unit tests can be run | off now, remove later | removed in the next version | low | nothing to connect to | sources of Gnutella (`.mlt`) |
 | OpenNap | **not clear**: no public server found, but there are servers and clients with releases of this month | abandoned | not built, didn't build | none | **removed** | 3.3.0 | none | the code was of no use: to talk with those programs it had to be written again, see below | none |
 | OpenFT | not found; last release of its plugin in 2005 | abandoned | never could be built from a clean tree | none | **removed** | 3.3.0 | none | no network and no possible build | none |
