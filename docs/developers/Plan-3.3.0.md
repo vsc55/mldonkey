@@ -243,6 +243,8 @@ Since f65c32c1 it has other addresses.
 | FileTP: with two HTTP downloads from one server, the request of the next one could cut the current one. And a download that was cut never ended if the server does not accept ranges. With the option `chunk_size` (off by default) such a server is still refused | 7ed7678f |
 | A GUI that was connected didn't get a download that its user could see since a `chown` or a `chgrp`, until something else of it changed. A GUI whose user can't see it anymore is still not told: the protocol 45 has no message for that | f48cf797 |
 | A GUI that was connected didn't get the program nor the version of the BitTorrent clients. Seen in the real test of PEX | f87dd413 |
+| BitTorrent: the sources that came when there were `max_opened_connections` already were not tried until the next answer of the tracker, of the DHT or of a client. In the real test of PEX, 103 of them waited 15 minutes with free connections | e835be91 |
+| PEX: a malicious client could send more messages by connecting again, and give many ports of one host, ports of other services and special addresses. What is refused now is in `docs/BitTorrent-PEX.md`. The option `pex_low_ports`, off by default, allows the ports below 1024 | 323ac220 |
 | The end-to-end tests `natpmp`, `https`, `network_state` and `sessions` failed from time to time on a busy machine: they did not wait enough for the answers of the core | 67602d40 |
 | Gnutella2: the option `G2-supernode_enabled` was defined twice: it was saved and sent to the GUIs two times | 99b81def |
 | GUI protocol: a number like 12.05 was sent as 12.5 | c1f27d76 |
