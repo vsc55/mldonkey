@@ -18,7 +18,9 @@ jobs:
           - true
         os:
           - ubuntu-26.04
-          - macos-latest
+          # off since 2027-01-01: GitHub did not give a machine for it, and the runs waited until they were
+          # cancelled. To have it again, remove the # of the next line: its steps are still below
+          # - macos-latest
         include:
           - ocaml-version: "4.14"
             required: false
