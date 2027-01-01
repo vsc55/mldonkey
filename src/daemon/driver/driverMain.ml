@@ -426,6 +426,7 @@ or getting a binary compiled with glibc %s.\n\n")
 
   load_config ();
   turn_off_networks_not_built ();
+  choose_random_ports ();
 
   (* another program can have them, or another core *)
   if not !find_other_port then begin

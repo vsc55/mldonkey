@@ -1810,14 +1810,19 @@ type port_user = {
        of the network *)
     port_switches : (string * bool option_record) list;
     port_opens : (port_kind * int) list; (* what it opens: port + number *)
+    port_random : bool;                 (* its default is random_port () *)
     mutable port_previous : int list;   (* the values that it had since the start *)
   }
 
 let port_users = ref ([] : port_user list)
 
+(* for a new installation, see choose_random_ports *)
+let first_random_port, random_ports = 2000, 20000
+let random_port () = first_random_port + Random.int random_ports
+
 (* [switches]: options of downloads.ini, [own_switch]: of the same file as the port *)
 let register_port ?(prefix = "") ?(address = client_bind_addr) ?(switches = []) ?own_switch
-    option opens =
+    ?(random = false) option opens =
   let name prefix o = prefix ^ (strings_of_option o).option_name in
   port_users := {
       port_name = name prefix option;
@@ -1827,6 +1832,7 @@ let register_port ?(prefix = "") ?(address = client_bind_addr) ?(switches = []) 
       port_switches = List.map (fun o -> name "" o, o) switches @
         (match own_switch with None -> [] | Some o -> [name prefix o, o]);
       port_opens = opens;
+      port_random = random;
       port_previous = [];
     } :: !port_users
 
@@ -1856,14 +1862,14 @@ let port_in_use kind address port =
 
 (* Why [u] can't have the port [port]. GUIs translate these texts: don't change them.
    [what]: more text about the port. [can_have_mine]: a port that the core has open
-   is right if it was of this option *)
-let port_problem ?assume ?(what = "") ~can_have_mine u port =
+   is right if it was of this option. [all]: also the ports of what is off *)
+let port_problem ?assume ?(what = "") ?(all = false) ~can_have_mine u port =
   let problem (kind, n) =
     let port = port + n in
     let kind_name = match kind with TCP -> "TCP" | UDP -> "UDP" in
     let same_address a b = a = b || a = Ip.any || b = Ip.any in
     let same_port other =
-      other.port_name <> u.port_name && port_is_active ?assume other
+      other.port_name <> u.port_name && (all || port_is_active ?assume other)
       && List.exists (fun (k, n) -> k = kind && !!(other.port_option) + n = port) other.port_opens
       && same_address !!(u.port_address) !!(other.port_address) in
     match List.filter same_port !port_users with
@@ -1952,6 +1958,26 @@ let check_port_option name value =
         end;
       if not (List.mem !!(u.port_option) u.port_previous) then
         u.port_previous <- !!(u.port_option) :: u.port_previous
+
+(* When the core starts, after the options are read. In a new installation some ports
+   are random: they can't be the one of another option, also if it is off now, nor one
+   that is in use. The ports that were already saved are not changed. *)
+let choose_random_ports () =
+  List.iter (fun u ->
+      let port = !!(u.port_option) in
+      if u.port_random
+        && (strings_of_option u.port_option).option_default = string_of_int port then
+        let rec choose tries port =
+          if tries > 0 && port_problem ~all:true ~can_have_mine:false u port <> None then
+            choose (tries - 1)
+              (if port < first_random_port + random_ports - 1 then port + 1 else first_random_port)
+          else port in
+        let free = choose random_ports port in
+        if free <> port then begin
+            lprintf_nl "%s: the port %d can't be used, %d is chosen" u.port_name port free;
+            u.port_option =:= free
+          end
+  ) !port_users
 
 (* when the core starts, before it opens any port: what is wrong *)
 let port_problems () =

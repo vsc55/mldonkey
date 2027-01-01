@@ -166,7 +166,7 @@ let get_user_agent () =
 
 let dht_port = define_option bittorrent_section ["dht_port"]
   "DHT port (UDP, set 0 to disable)"
-  port_option (2000 + Random.int 20000)
+  port_option (random_port ())
 
 let use_trackers = define_option bittorrent_section ["use_trackers"]
   "Send announces to trackers"

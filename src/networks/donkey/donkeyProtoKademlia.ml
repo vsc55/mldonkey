@@ -518,7 +518,7 @@ module P = struct
       define_option overnet_section [options_section_name; "port"]
       ~restart: true
       "port for Kademlia"
-        port_option (2000 + Random.int 20000)
+        port_option (CommonOptions.random_port ())
 
     let overnet_tcpport = donkey_port
     let command_prefix = "kad_"
@@ -531,5 +531,5 @@ module Kademlia = Make(P)
 
 let () =
   CommonNetwork.network_register_port DonkeyGlobals.network
-    ~switches:[enable_donkey; enable_kademlia] P.overnet_port [UDP, 0]
+    ~switches:[enable_donkey; enable_kademlia] ~random:true P.overnet_port [UDP, 0]
 

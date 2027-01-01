@@ -48,8 +48,8 @@ let _ =
         else network_disable network);
   network.network_config_file <- [
     donkey_ini];
-  network_register_port network ~switches:[enable_donkey] donkey_port [TCP, 0; UDP, 4];
-  network_register_port network ~switches:[enable_donkey; enable_overnet] overnet_port
+  network_register_port network ~switches:[enable_donkey] ~random:true donkey_port [TCP, 0; UDP, 4];
+  network_register_port network ~switches:[enable_donkey; enable_overnet] ~random:true overnet_port
     [TCP, 0; UDP, 0]
 
 let hourly_timer timer =
