@@ -133,7 +133,12 @@ for switch, ports in SWITCHES.items():
         messages = gui.send(gui_message(28, string(switch), string('true')))
         check('%s: the GUI too' % switch, refusals(messages) == [(28, 3, -1, switch, why)], refusals(messages))
         check('%s: in the log' % switch, core.log().count(why) == 2, core.log()[-500:])
+        # the core had it open before, but it is not of the core anymore
+        own = int(value(option))
+        accepted(option, 7300, 'another one')
+        refused(option, own, 'the %s port %d is already in use' % (kind, port), 7300)
         other.close()
+        accepted(option, own, 'the old one, when it is free')
     accepted(switch, 'true', 'with its ports free')
     for option, port, kind in ports:
         check('%s: the %s port %d is open' % (switch, kind, port),
