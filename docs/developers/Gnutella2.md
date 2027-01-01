@@ -36,7 +36,9 @@ Entering the network
    leaf: GNUTELLA/0.6 200 OK         Content-Type: application/x-gnutella2, X-Ultrapeer: False
    ```
 
-   A 503 is a full hub: its `X-Try-Ultrapeers` are others to try. `Remote-IP` is how we know our public address.
+   A 503 is a full hub (`Maximum connections reached`), a leaf (`Shielded leaf node`), or a hub where this public
+   address is already (`Duplicate connection`): two clients behind one router need different hubs. Its
+   `X-Try-Hubs` are others to try. `Remote-IP` is how we know our public address.
    With `Content-Encoding: deflate`, everything after the handshake is compressed.
 3. Then both sides only send G2 packets.
 
@@ -202,10 +204,18 @@ The tests are in `tools/e2e`: `gnutella2.py` has a simulated hub and simulated s
 `g2_cut.py` have two cores that download from each other, with simulated hubs (`g2_pair.py`). `g2.py` is a short
 implementation of the packets in Python, good to read first.
 
+Two cores behind the same router can be tested with the real hubs (done on 2027-01-01): each one needs its own port
+open in the router and `client_ip` with the public address. They tell that address to each other, and most of the
+routers don't send a connection from inside to it back inside. Then a rule in the host of one of them has to change
+the destination (`iptables -t nat -A OUTPUT -d <public address> -p tcp --dport <port> -j DNAT --to-destination ...`).
+If only one of them has it, the transfer needs a *push*.
+
 What is missing
 ---------------
 
 - IPv6.
+- To read `X-Try-Hubs`, the other hubs that a full one names: we only read the old name, `X-Try-Ultrapeers`, that
+  Shareaza doesn't send to us. So it can take some minutes to find a hub with a free place.
 - To ask the web caches sooner. The saved hubs are tried first, 15 each minute, so if none of them works any more it
   can take half an hour to connect.
 - The other sources that Shareaza gives with each part, `Alt-Location` and `X-Alt`: we only read the old name,
