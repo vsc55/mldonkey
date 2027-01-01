@@ -366,7 +366,7 @@ Pending
 | Release | State | CI |
 | --- | --- | --- |
 | 3.2.2 | released on 2026-12-31: in `master`, with the tag `release-3-2-2` | Ubuntu and Gentoo passed |
-| 3.3.0 | ready in its branch, on top of 3.2.2. Not in `master`, and without a tag | Gentoo passed with 6aca6f89. Ubuntu 26.04 passed in one of its two runs; the other one failed for the random port, see below. macOS passed with c7db6d3e, the last time that GitHub had a machine for it |
+| 3.3.0 | ready in its branch, on top of 3.2.2. Not in `master`, and without a tag | Gentoo passed with 6aca6f89. Ubuntu 26.04 passed in one of its two runs; the other one failed for the random port, see below. macOS passed with c7db6d3e, and CI doesn't use it since then, see below |
 
 OCaml 5 and Windows fail in CI, as expected.
 
@@ -390,8 +390,9 @@ only speaks the version 1, and finds only a part of the network (the text of the
   programs do them. In Gnutella2, a gtk-gnutella of Internet got 28 MB from us.
 - Direct Connect with 32 bits: fixed, but there is no system to try it.
 - The GTK interfaces: they need lablgtk2, that Ubuntu 26.04 doesn't have as a package. opam has it (2.18.14), not tried.
-- Real use in macOS: can't be tested, there is no Mac. It doesn't stop the release. CI builds the core there and
-  passes the unit tests (1f106eae). The end-to-end tests are only for Linux.
+- Real use in macOS: can't be tested, there is no Mac. It doesn't stop the release. CI built the core there and
+  passed the unit tests until c7db6d3e. Then GitHub had no machine for it, and since 2027-01-01 it is a comment in
+  `workflow.yml`, to turn it on again later (decided by the user). The end-to-end tests are only for Linux.
 
 ### Next version
 
