@@ -53,6 +53,7 @@ Core
 
 * OpenFT and OpenNap were removed: they could not be built. Their options are not used anymore
 * the unused modules `commonBitzi` and `donkeySupernode` were removed
+* BitTorrent: a torrent with two files that have the same name on the disk finishes, the second one gets a number: `name (1).ext`
 * start again after a crash in a container: `mlnet.pid` had the number of the new core
 * `run_as_user`: the directories and options made before the change of user belong to that user, the backup of the options works
 * `run_as_useruid` with a number that no user of the system has: the core doesn't keep the groups of root. Its group is the one with the same number, or `run_as_groupgid`

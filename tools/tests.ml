@@ -177,6 +177,12 @@ let test_torrent_names () =
   t "files, .." "refused" (fun () -> files [["a"; ".."; "b"]]);
   t "files, separator" "a_.._b last" (fun () -> files [["a/../b"]]);
   t "files, charset" "a/b last" (fun () -> files ~encoding:"UTF-8" [["a"; "b"]]);
+  t "files, the same name" "a_b a_b (1) d/x.y.z d/x.y (1).z .h .h (1) last last (1)" (fun () ->
+    files [["a/b"]; ["a\\b"]; ["d"; "x.y.z"]; ["d"; "x.y.z"]; [".h"]; [".h"]; ["last"]]);
+  t "files, a name that has the number" "a.b a (2).b a (1).b last" (fun () ->
+    files [["a.b"]; ["a.b"]; ["a (1).b"]]);
+  t "files, file and directory" "a (1) a/b/c a/b (1) last" (fun () -> files [["a"]; ["a"; "b"; "c"]; ["a"; "b"]]);
+  t "files, padding" ".pad/1 x .pad/1 last" (fun () -> files [[".pad"; "1"]; ["x"]; [".pad"; "1"]]);
   let sizes ?(piece = 262144L) ?(pieces = 1) info =
     try
       let info = Dictionary (List.sort compare (info @ ["name", String "x"; "piece length", Int piece;

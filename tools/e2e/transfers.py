@@ -27,6 +27,22 @@ for name, size in SIZES.items():
               seller.path('incoming/files/%s.bin' % name), 'wb') as f:
         f.write(data)
 
+# a torrent with two files that have the same name on the disk, and its tracker
+PIECE, pair = 262144, [os.urandom(400000), os.urandom(300000)]
+os.makedirs(seller.path('incoming/directories/pair'))
+os.makedirs(seller.path('torrents/seeded'))
+for name, data in zip(('a_b.bin', 'a_b (1).bin'), pair):
+    with open(seller.path('incoming/directories/pair/' + name), 'wb') as f:
+        f.write(data)
+info = {'name': 'pair', 'piece length': PIECE, 'pieces': b''.join(
+            hashlib.sha1(b''.join(pair)[n:n + PIECE]).digest() for n in range(0, 700000, PIECE)),
+        'files': [{'length': len(data), 'path': [name]} for name, data in zip(('a/b.bin', 'a\\b.bin'), pair)]}
+for file in web_dir + '/pair.torrent', seller.path('torrents/seeded/pair.torrent'):
+    with open(file, 'wb') as f:
+        f.write(bencode({'announce': 'http://%s:8099/announce' % IP, 'info': info}))
+with open(web_dir + '/announce', 'wb') as f:
+    f.write(bencode({'interval': 30, 'min interval': 30, 'peers': compact_peers([(IP, 6882)])}))
+
 class Web(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -53,7 +69,7 @@ for name in 'small', 'one_block', 'two_blocks', 'two_and_a_part':
     links.append('dllink ed2k://|file|%s.bin|%d|%s|/|sources,%s:4662|/' % (
         name, SIZES[name], re.findall('[0-9A-Fa-f]{32}', out)[-1], IP))
 start = time.monotonic()
-buyer.admin(*links, 'startbt http://%s:8099/torrent.torrent' % IP,
+buyer.admin(*links, 'startbt http://%s:8099/torrent.torrent' % IP, 'startbt http://%s:8099/pair.torrent' % IP,
             'dllink magnet:?xt=urn:btih:%s&tr=http://%s:6881/announce' % (info_hash, IP),
             'http http://%s:8099/web.bin' % IP)
 
@@ -63,12 +79,22 @@ def arrived():
         with open(file, 'rb') as f:
             result[os.path.basename(file)[:-4]] = hashlib.md5(f.read()).hexdigest()
     return result
-until(lambda: len(arrived()) == len(SIZES), 150, 2)
+def both():
+    """the files of the torrent with two equal names"""
+    found = {}
+    for name in glob.glob(buyer.path('incoming/directories/pair/*')):
+        with open(name, 'rb') as f:
+            found[os.path.basename(name)] = f.read()
+    return found == {'a_b.bin': pair[0], 'a_b (1).bin': pair[1]}
+until(lambda: len(arrived()) == len(SIZES) and both(), 150, 2)
 result = arrived()
 print('     %d of %d files in %d s' % (len(result), len(SIZES), time.monotonic() - start))
 for name in SIZES:
     check('%s: the same file arrives' % name, result.get(name) == md5[name],
           (result.get(name), buyer.admin('vd')[-500:]))
+
+check('two files with the same name in a torrent', both(),
+      (glob.glob(buyer.path('incoming/directories/*/*')), buyer.admin('vd')[-500:]))
 
 def number(name):
     lines = [l for l in buyer.admin('vd').splitlines() if name in l]
