@@ -141,6 +141,13 @@ ifeq ("$(BZIP2)", "yes")
   CDK_SRCS +=  $(CDK)/bzlib.ml $(CDK)/bzip2.ml
 endif
 
+ifeq ("$(TLS)", "yes")
+  LIBS_flags += -cclib -lgnutls
+  ifneq ("$(TLS_STATIC_LIBS)", "")
+    TLS_STATIC_LIBS_opt=-cclib "$(TLS_STATIC_LIBS)"
+  endif
+endif
+
 CDK_SRCS +=  $(CDK)/zlib.ml $(CDK)/zlib2.ml $(CDK)/zip.ml $(CDK)/gzip.ml $(CDK)/zlibstubs.c $(CDK)/bzip2stubs.c $(CDK)/tar.mlcpp
 
 CDK_SRCS += $(LIB)/autoconf.ml
@@ -214,6 +221,7 @@ NET_SRCS = \
   $(NET)/basicSocket.ml \
   $(NET)/ip.ml $(NET)/ip_set.ml $(NET)/geoip.ml $(NET)/base64.ml $(NET)/mailer.ml \
   $(NET)/anyEndian.ml $(NET)/bigEndian.ml $(NET)/littleEndian.ml \
+  $(NET)/tls_c.c $(NET)/tls.ml \
   $(NET)/tcpBufferedSocket.ml \
   $(NET)/tcpServerSocket.ml \
   $(NET)/udpSocket.ml $(NET)/http_server.ml $(NET)/http_token.ml $(NET)/http_client.ml \
@@ -1292,7 +1300,7 @@ $2.static: $($1_OBJS) $($1_CMXS) $($1_CMXAS)
 	$($6_LIBS_flags) $($6_STATIC_LIBS_opt) \
 	$($7_LIBS_flags) $($7_STATIC_LIBS_opt) \
 	$($8_LIBS_flags) $($8_STATIC_LIBS_opt) \
-	$($9_LIBS_flags) $($9_STATIC_LIBS_opt) \
+	$($9_LIBS_flags) $($9_STATIC_LIBS_opt) $(TLS_STATIC_LIBS_opt) \
 	-I build $($1_CMXAS) $($1_CMXS)
 
 $2.byte.static: $($1_OBJS) $($1_CMOS) $($1_CMAS)
@@ -1303,7 +1311,7 @@ $2.byte.static: $($1_OBJS) $($1_CMOS) $($1_CMAS)
 	$($6_LIBS_flags) $($6_STATIC_LIBS_opt) \
 	$($7_LIBS_flags) $($7_STATIC_LIBS_opt) \
 	$($8_LIBS_flags) $($8_STATIC_LIBS_opt) \
-	$($9_LIBS_flags) $($9_STATIC_LIBS_opt) \
+	$($9_LIBS_flags) $($9_STATIC_LIBS_opt) $(TLS_STATIC_LIBS_opt) \
 	-I build $($1_CMAS) $($1_CMOS) 
 ]])
 

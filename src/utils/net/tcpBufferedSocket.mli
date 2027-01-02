@@ -54,6 +54,24 @@ val max_buffer_size : int ref
 
 val create : token -> string -> Unix.file_descr -> handler -> t
 val create_simple : token -> string -> Unix.file_descr -> t
+
+(** [tls_client sock host]: the connection is encrypted, and its server must have
+    a certificate for [host], a name or an IP address. Right after [connect], or
+    when both sides agree to start it. What is written waits for it, and
+    [CONNECTED] arrives when it is ready. See [Tls] *)
+val tls_client : t -> string -> unit
+
+(** the same, for a connection that arrived: without [CONNECTED] *)
+val tls_server : t -> Tls.credentials -> unit
+val has_tls : t -> bool
+
+(** The other side closed the connection and did not say that it had finished:
+    somebody can have cut it *)
+val tls_was_cut : t -> bool
+
+(** it was closed because its certificate is not accepted *)
+val tls_problems : t -> Tls.problem list
+
 val create_blocking : token -> string -> Unix.file_descr -> handler -> t
 val buf : t -> buf
 val setsock_iptos_throughput : t -> unit
