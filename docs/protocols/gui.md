@@ -334,7 +334,7 @@ There are no percentages. With two answers, the use of the core is the differenc
 
 ## Trackers of a download
 
-Since the version 46. `Trackers` (66) is the answer to 81: number of the download (int32); result (int16): 0 right, 1 it is not a torrent; and a list, where -1 is something that is not known:
+Since the version 46. `Trackers` (66) is the answer to 81: number of the download (int32); result (int16): 0 right, 1 it is not a torrent; and a list, that is empty if it has none, where -1 is something that is not known:
 
 | Field | |
 | --- | --- |

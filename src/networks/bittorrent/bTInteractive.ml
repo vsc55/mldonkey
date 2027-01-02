@@ -1520,7 +1520,10 @@ let _ =
   file_ops.op_file_files <- op_file_files;
   file_ops.op_file_active_sources <- op_file_active_sources;
   file_ops.op_file_debug <- op_file_debug;
-  file_ops.op_file_trackers <- (fun file -> Some (List.map (tracker_info file) file.file_trackers));
+  file_ops.op_file_trackers <- (fun file ->
+      (* without trackers, a torrent or a magnet link leaves one with no address *)
+      Some (List.map (tracker_info file)
+          (List.filter (fun t -> t.tracker_url <> `Other "") file.file_trackers)));
   file_ops.op_file_commit <- op_file_commit;
   file_ops.op_file_print <- op_file_print;
   file_ops.op_file_print_sources <- op_file_print_sources;

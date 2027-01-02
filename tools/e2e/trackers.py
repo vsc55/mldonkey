@@ -156,6 +156,11 @@ core.admin('dllink ed2k://|file|other.bin|5000000|%s|/' % ('A' * 32))
 other_number = int(re.search(r'\[.*?(\d+)\s*\].*other.bin', core.admin('vd')).group(1))
 check('a download that is not a torrent', trackers(admin, other_number) == (1, []))
 
+core.admin('dllink magnet:?xt=urn:btih:%s&dn=alone' % ('c' * 40))
+# its name is not known yet
+alone = [int(n) for n in re.findall(r'^\[\w+ +(\d+)', core.admin('vd'), re.M) if int(n) not in (number, other_number)]
+check('a torrent without trackers', len(alone) == 1 and trackers(admin, alone[0]) == (0, []), alone)
+
 # the next minute they are asked again
 def later():
     by.update((t['address'], t) for t in trackers(admin)[1])
