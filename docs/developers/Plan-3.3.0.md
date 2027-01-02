@@ -424,9 +424,9 @@ Assigned to this version by the user on 2027-01-01, nothing is written yet. Firs
 - Direct Connect: check a finished download with its TTH. Now only its size is checked. Added on 2027-01-02.
 - Gnutella2: check by parts the files of more than 256 MB. The tigertree of Shareaza has 256 parts at most: in these
   files they are bigger than our blocks, so they are only checked at the end.
-- HTTP: the command `http` doesn't follow the redirections, and the download stays paused with an error that doesn't
-  say why (`bad header`). `dllink` follows them, before it starts the download. Many sites redirect to https now.
-  Added on 2027-01-02.
+- HTTP: the command `http` didn't follow the redirections, and the download stayed paused with an error that didn't
+  say why (`bad header`). `dllink` followed them, before it started the download. Added and done on 2027-01-02, in the
+  branch `http-redirections`, also for a download that continues.
 
 Then TLS, one library for all of it:
 
