@@ -33,6 +33,7 @@ $ telnet 127.0.0.1 4000
 | `vm`, `c`, `x <num>` | servers: the connected ones, connect to more, disconnect |
 | `voo <option>`, `set <option> <value>` | see and change an option. `*` is any text: `voo *port*` |
 | `voo changed` | the options that don't have their default value |
+| `restart_pending` | the options that were changed and wait for a restart of the core |
 | `bw_stats`, `stats` | speed and totals |
 | `portinfo`, `diskinfo`, `sysinfo` | ports, disks, and everything about the core |
 | `save`, `kill`, `q` | save the configuration, stop the core, leave telnet |

@@ -2,7 +2,7 @@
 
 The binary protocol between the core and the graphical programs. By default, the core listens in the port 4001 (`gui_port`).
 
-It is defined by `guiProto.ml` (the messages), `guiEncoding.ml` and `guiDecoding.ml` (how they are written and read), in `src/daemon/common/`, and `driverInterface.ml`, in `src/daemon/driver/` (what the core does with them). This page describes the version **45**, and was checked with a small client against a real core.
+It is defined by `guiProto.ml` (the messages), `guiEncoding.ml` and `guiDecoding.ml` (how they are written and read), in `src/daemon/common/`, and `driverInterface.ml`, in `src/daemon/driver/` (what the core does with them). This page describes the version **46**, and was checked with a small client against a real core.
 
 ## Messages
 
@@ -43,8 +43,8 @@ sequenceDiagram
     participant P as Program
     participant C as Core
     P->>C: TCP connection to the port 4001
-    C->>P: CoreProtocol (0): I speak 45
-    P->>C: GuiProtocol (0): I speak 45
+    C->>P: CoreProtocol (0): I speak 46
+    P->>C: GuiProtocol (0): I speak 46
     opt
         P->>C: GuiExtensions (47), InterestedInSources (64)
     end
@@ -61,11 +61,11 @@ sequenceDiagram
     end
 ```
 
-An example with the version 45, in hexadecimal. The first line is the core, that says 45, 62 and 78:
+An example with the version 46, in hexadecimal. The first line is the core, that says 46, 66 and 81:
 
 ```
-core:    0e 00 00 00  00 00  2d 00 00 00  3e 00 00 00  4e 00 00 00
-program: 06 00 00 00  00 00  2d 00 00 00
+core:    0e 00 00 00  00 00  2e 00 00 00  42 00 00 00  51 00 00 00
+program: 06 00 00 00  00 00  2e 00 00 00
 program: 0e 00 00 00  34 00  03 00 61 62 63  05 00 61 64 6d 69 6e       password "abc", user "admin"
 ```
 
@@ -95,7 +95,7 @@ def receive(f):
 s = socket.create_connection(('127.0.0.1', 4001))
 f = s.makefile('rb')
 print(receive(f))                                   # CoreProtocol
-send(s, 0, struct.pack('<i', 45))                   # GuiProtocol
+send(s, 0, struct.pack('<i', 46))                   # GuiProtocol
 send(s, 52, string('<password>') + string('admin')) # Password
 while True:
     opcode, fields = receive(f)
@@ -132,7 +132,7 @@ The opcodes that are not here are of old versions.
 | 28 | ConnectedServers | list of [servers](#server) |
 | 31 | Room_info | number, network (int32), name (string), state (int8: 0 open, 1 closed, 2 paused), users (int32) |
 | 34 | Shared_file_upload | number (int32), uploaded (int64), requests (int32) |
-| 35 | Shared_file_unshared | number (int32) |
+| 35 | Shared_file_unshared | number (int32): that file is not [shared](#shared-file) anymore |
 | 36, 38 | Add_section_option, Add_plugin_option | [option](#option) of the core, or of a network |
 | 46 | File_downloaded | download (int32), downloaded (int64), speed in bytes per second (float), seconds since a source was seen (int32) |
 | 47 | BadPassword | seconds until another try is possible, 0 if it is now (int32) |
@@ -149,6 +149,10 @@ The opcodes that are not here are of old versions.
 | 60 | Request_refused | [a request that was not done](#refused-requests) |
 | 61 | Accounts | [users and groups](#users-and-groups) |
 | 62 | Account_result | the result of a change of them |
+| 63 | Restart_pending | [the options that wait for a restart](#options-that-wait-for-a-restart) |
+| 64 | System | [the processor, memory and connections](#state-of-the-server) |
+| 65 | Disks | [the directories of the core and their disks](#state-of-the-server) |
+| 66 | Trackers | [the trackers of a download](#trackers-of-a-download) |
 
 ## From the program
 
@@ -201,6 +205,8 @@ If nothing else is said, the field is the number (int32) of the download, server
 | 67 | ServerSetPreferred | server, bool |
 | 68 | GetStats | network |
 | 69 to 78 | | [users and groups](#users-and-groups) |
+| 79, 80 | GetSystem, GetDisks | nothing. [State of the server](#state-of-the-server) |
+| 81 | GetTrackers | download. [Its trackers](#trackers-of-a-download) |
 
 ## Structures
 
@@ -250,9 +256,15 @@ number, network (int32); names (list of strings); hashes (list of strings); size
 
 number, network (int32); name (string); size, uploaded (int64); requests (int32); hashes (list of strings); files inside, as in a download; format (string).
 
+Since the version 46:
+
+- The last hash can be `urn:sha256:` and 64 hexadecimal digits in lower case. Without it the core doesn't know it: each file is read once, when there is nothing else to compute, and `share_compute_sha256` turns it off. The torrents don't have it.
+- The message is sent again, complete and without asking, when that hash is known.
+- `Shared_file_unshared` (35) comes when a file was removed or its contents have changed. The new contents have another number. It can come for a number that the program doesn't know.
+
 ### Option
 
-section or network, description, name, type, help, value, default value (strings); advanced (bool); availability (int8): 0 it can be used, any other number means that it can't, 1 because it needs a network that this core was built without.
+section or network, description, name, type, help, value, default value (strings); advanced (bool); availability (int8): 0 it can be used, any other number means that it can't, 1 because it needs a network that this core was built without; since the version 46, needs a restart (int8): 1 if the core only reads it when it starts.
 
 Only administrators get them. The value of an option is always a string. Change it with `SetOption`: the answer to a value that is not valid, or to a port in use, is a `Request_refused`.
 
@@ -289,6 +301,67 @@ Since the version 43, `Request_refused` (60) says that a request was not done:
 
 The same text comes before in a `Console`, for the old versions. There is none for the commands (29), whose answer is the text itself.
 
+## Options that wait for a restart
+
+Since the version 46, and only for administrators. `Restart_pending` (63) has the options that were changed and that the core only reads when it starts: a list of name, as in the options, value in use and new value (strings).
+
+It is always the complete list. It comes after the login, when all the options were sent and also if it is empty, and each time that it changes, after the `Options_info` (1) with the new value. An option that gets its old value again leaves the list. The command `restart_pending` shows the same.
+
+The opcode 63 of the program is another message.
+
+## State of the server
+
+Since the version 46, and only for administrators: the others get a `Request_refused`. The program asks when it wants.
+
+`System` (64) is the answer to 79. What the core can't know is -1: only Linux has everything.
+
+| Field | |
+| --- | --- |
+| int32, int32 | seconds since the core started, and since the computer did |
+| string | system |
+| int32 | processors |
+| int64 | milliseconds of a clock that only goes forward |
+| int64 | milliseconds of processor that the core has used |
+| int64 | milliseconds that all the processors have worked since the computer started |
+| int32 (3) | load of 1, 5 and 15 minutes, by 100 |
+| int64 | memory of the core, in bytes |
+| int64, int64 | memory of the computer: total and available |
+| int32, int32 | open connections, and their maximum |
+
+There are no percentages. With two answers, the use of the core is the difference of its milliseconds divided by the one of the clock, and the one of the computer is divided by the processors too. In a container, most of it is from the machine.
+
+`Disks` (65) is the answer to 80: a list of path (string); use (int16): 0 downloads, 1 finished, 2 settings, 3 log; number of its disk (int32), the same one if two directories are in the same disk, and only valid in this message; total and free bytes (int64). A disk that doesn't answer in 10 seconds has -1, and until then there is no message.
+
+## Trackers of a download
+
+Since the version 46. `Trackers` (66) is the answer to 81: number of the download (int32); result (int16): 0 right, 1 it is not a torrent; and a list, where -1 is something that is not known:
+
+| Field | |
+| --- | --- |
+| string | address |
+| int8 | 1 if it is complete, 0 if it only has protocol, host and port |
+| int16 | state |
+| int16 | why the last request failed |
+| string | its text: what the tracker says, or the code of the HTTP error |
+| int32 | failures in a row |
+| int32 | seconds since the last answer |
+| int32 | seconds until the next request, 0 if it can be now |
+| int32 (3) | seeds, clients that are not complete, and times completed, in the last good answer |
+| int32 | addresses of clients in the last answer |
+
+| State | | Reason | |
+| --- | --- | --- | --- |
+| 0 | in use | 0 | none |
+| 1 | the trackers are off (`use_trackers`) | 1 | its host is not found |
+| 2 | https is not supported | 2 | no connection, or no answer |
+| 3 | this type is not supported | 3 | HTTP error |
+| 4 | it failed, and it will be asked again | 4 | empty answer |
+| 5 | it failed too many times (`tracker_retries`) | 5 | the answer is not understood |
+| 6 | put aside without an answer: only used if there is no other | 6 | the tracker refuses it |
+| 7 | its certificate is not accepted. Not used yet | 7 | another one, in the text |
+
+The address of a private tracker can have the key of the user. Only the owner of the download and the administrators get the complete one and the text of the tracker. Who can't see the download gets a `Request_refused`, the same one as if it didn't exist.
+
 ## Users and groups
 
 Since the version 44. The program sends `GetAccounts` (69), and the core answers with `Accounts` (61), and again after each change.
@@ -322,6 +395,7 @@ The answer to each one is an `Account_result` (62): the number, the opcode (int1
 | 43 | `Request_refused` |
 | 44 | users and groups |
 | 45 | availability of the options |
+| 46 | SHA-256 of the shared files, and the ones that are not shared anymore. Options that wait for a restart. State of the server and its disks. Trackers of a download |
 
 They are written in more detail in the comment at the start of `guiProto.ml`.
 
