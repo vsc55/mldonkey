@@ -94,6 +94,11 @@ print('-- removed, and added again')
 ann1 = Telnet('ann')
 admin.sock.sendall(b'userdel ann\nuseradd ann pw5 g\n')
 ended('the session does not continue as the new user', ann1)
+# the answers of both, or the next check gets them in place of its own
+r = admin.read()
+if r.count('command-line:') < 2:
+    r += admin.read()
+check('the user is added again', 'User ann added' in r, r)
 
 print('-- first password of the admin')
 other = Telnet()
