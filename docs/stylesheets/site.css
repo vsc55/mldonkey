@@ -1,0 +1,11 @@
+/* only for the web site: the green of the banner, that can be read with white letters */
+:root {
+  --md-primary-fg-color: #1f7a33;
+  --md-primary-fg-color--light: #2ea043;
+  --md-primary-fg-color--dark: #14532d;
+}
+
+/* the links, that take the same color, need a lighter one in the dark mode */
+[data-md-color-scheme="slate"] {
+  --md-typeset-a-color: #56c271;
+}

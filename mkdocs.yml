@@ -1,0 +1,92 @@
+# Site of the documentation: https://vsc55.github.io/mldonkey/
+# Built by .github/workflows/docs.yml. To see it in a browser while you write:
+#   pip install -r tools/docs/requirements.txt && mkdocs serve
+site_name: MLDonkey
+site_description: Multi-network peer-to-peer daemon, controlled from a browser, a terminal or a graphical program
+site_url: https://vsc55.github.io/mldonkey/
+repo_url: https://github.com/vsc55/mldonkey
+repo_name: vsc55/mldonkey
+edit_uri: edit/master/docs/
+docs_dir: docs
+
+# They stay in the repository, and the links to them go to GitHub
+exclude_docs: |
+  /pending/
+  /developers/Audit-3.2.2.md
+  /developers/Plan-3.3.0.md
+  /developers/Protocol-cleanup-3.3.0.md
+
+theme:
+  name: material
+  logo: images/logo.png
+  favicon: images/logo.png
+  # do not load the fonts from Google
+  font: false
+  icon:
+    repo: fontawesome/brands/github
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: green
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: green
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+  features:
+    - navigation.tabs
+    - navigation.top
+    - navigation.footer
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+
+extra_css:
+  - stylesheets/site.css
+
+nav:
+  - Home: README.md
+  - Guide:
+      - Install: guide/install.md
+      - Docker: guide/docker.md
+      - First start: guide/first-start.md
+      - Download and share: guide/downloads.md
+      - Interfaces: guide/interfaces.md
+      - Networks: guide/networks.md
+      - Users and groups: guide/users.md
+  - Protocols:
+      - Overview: protocols/README.md
+      - BitTorrent, exchange of peers: protocols/bittorrent-pex.md
+      - Gnutella2: protocols/gnutella2.md
+      - GUI protocol: protocols/gui.md
+  - Developers:
+      - Architecture: developers/architecture.md
+      - Publish a version: developers/Release.md
+      - Modules kept but not built: developers/Unbuilt-modules.md
+  - Changes: changelog.md
+
+# adds CHANGES.md, and points the links to what is not in the site to GitHub
+hooks:
+  - tools/docs/hooks.py
+
+markdown_extensions:
+  - tables
+  - toc:
+      permalink: true
+      # the same anchors as GitHub, so the links work in both places
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds: {case: lower}
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+validation:
+  links:
+    not_found: warn
+    anchors: warn
+    unrecognized_links: warn
