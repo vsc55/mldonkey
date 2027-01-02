@@ -1,6 +1,6 @@
 # How to publish a version
 
-GitHub Actions makes the release when a tag `vX.Y.Z` is pushed. The other pushes and the pull requests are only built and tested. It uses the workflow of the commit that has the tag, so that commit needs the jobs `package` and `release` of `.github/workflows/workflow.yml`.
+GitHub Actions makes the release when a tag `vX.Y.Z` is pushed, with `.github/workflows/release.yml`. The other pushes and the pull requests are only built and tested, with `workflow.yml`. Actions uses the files of the commit that has the tag, so that commit needs both.
 
 1. In the commit that will have the tag:
    - the version is right in `config/configure.in`, and in `config/configure` (`cd config && autoconf`)
@@ -13,7 +13,11 @@ GitHub Actions makes the release when a tag `vX.Y.Z` is pushed. The other pushes
    git push <remote> v3.3.0
    ```
 
-4. Actions doesn't repeat the tests of the commit: it waits for them, in the job `tested`. At the same time, the job `package` builds the program that people download, and tests it too. If both pass, it makes the release as a **draft**: only who can write in the repository sees it. Review it in the page of releases and publish it there.
+4. Actions does this, and stops if something fails:
+   1. `Tests of this commit`: doesn't repeat the tests of the branch, it waits for them. Only if there are none, or they were cancelled, it does them now.
+   2. `Package`: builds the program that people download, tests it, and makes the files.
+   3. `Try the package`: installs it in a new system and runs it.
+   4. `Draft of the release`: only who can write in the repository sees it. Review it in the page of releases and publish it there.
 
 The versions until 3.2.2 have tags like `release-3-2-2`: these don't make a release.
 
@@ -31,10 +35,9 @@ The notes are the part of that version in `CHANGES.md`. The files are not signed
 
 Nothing is published in any of these cases.
 
-- The tests of the commit fail or are cancelled: the job `tested` fails with the address of that run. If it was not a fault of the code, run it again there, and then the failed jobs of the tag.
-- The commit is not in any branch of GitHub, so nobody tested it: push the branch, and run the failed jobs of the tag again.
-- The tag is not the one of the version, or `CHANGES.md` has no date: the job `package` says it at the start. Remove the tag, correct it and make the tag again.
-- There is already a release with that tag, also if it is a draft: the job `release` doesn't touch it. Remove it by hand to make it again.
+- The tests of the commit failed: `Tests of this commit` says the address of that run. If it was not a fault of the code, run it again there, and then the failed jobs of the tag.
+- The tag is not the one of the version, or `CHANGES.md` has no date: `Package` says it at the start. Remove the tag, correct it and make the tag again.
+- There is already a release with that tag, also if it is a draft: `Draft of the release` doesn't touch it. Remove it by hand to make it again.
 
 ## Without GitHub
 

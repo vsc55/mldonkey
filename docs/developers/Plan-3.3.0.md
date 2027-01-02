@@ -386,6 +386,19 @@ Pending
 OCaml 5 and Windows failed in CI, as expected. Since 2027-01-02 they are comments in `workflow.yml`, like macOS, until
 somebody works on them (decided by the user).
 
+#### Packages
+
+Asked by the user for 3.3.0 on 2027-01-02, with the releases of StorageWeb as the model. Nothing is written yet. The
+release has the sources and `mlnet` for Ubuntu 26.04 in amd64, made by `release.yml`. To add:
+
+- `.deb` for Debian 13 and Ubuntu 26.04.
+- arm64, besides amd64.
+- A Docker image for both.
+- An ebuild for Gentoo.
+
+Each one with a job that installs it in a new system. `packages/` has files for rpm and Slackware that are old and not
+checked: to decide if they are updated or removed.
+
 ### To decide
 
 Nothing.

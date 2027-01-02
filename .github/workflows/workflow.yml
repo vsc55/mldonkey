@@ -1,13 +1,14 @@
 name: Build
 
+# not with the tags: release.yml uses the result of their commit, or calls this one if nobody tested it
 on:
-  - push
-  - pull_request
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_call:
 
-# A tag vX.Y.Z makes a release: it waits for the tests of its commit, and doesn't repeat them
 jobs:
   build:
-    if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
     continue-on-error: ${{ ! matrix.required }}
     strategy:
       fail-fast: false
@@ -117,7 +118,6 @@ jobs:
   # Build on Gentoo with its current toolchain (GCC 15, C23 by default) and
   # without any workaround flags, as a distribution user would.
   gentoo:
-    if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-26.04
     container: gentoo/stage3:latest
 
@@ -151,98 +151,3 @@ jobs:
       - run: make utils
 
       - run: make check
-
-  # Only the tags vX.Y.Z make a release, all the rest is only built and tested: see docs/developers/Release.md
-
-  # the last run of this workflow for the same commit, in a branch, has to pass
-  tested:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-26.04
-    timeout-minutes: 90
-    permissions:
-      actions: read
-
-    steps:
-      - name: Wait for the tests of the commit
-        run: |
-          missing=0
-          while true; do
-            # the runs of the tags have the name of the tag as branch
-            run=$(gh api "repos/$GH_REPO/actions/workflows/workflow.yml/runs?head_sha=$SHA&event=push&per_page=100" \
-              --jq '[.workflow_runs[] | select(.head_branch | test("^v[0-9]") | not)] | sort_by(.created_at) | last |
-                if . then "\(.status) \(.conclusion) \(.html_url)" else "missing" end') || run="unknown"
-            echo "$(date +%T) $run"
-            case $run in
-              "completed success "*)
-                exit 0 ;;
-              "completed "*)
-                echo "::error::the tests of this commit did not pass, nothing is published: $run"
-                exit 1 ;;
-              missing)
-                # the branch can arrive a moment after the tag
-                missing=$((missing + 1))
-                if [ $missing -ge 5 ]; then
-                  echo "::error::nobody tested this commit, nothing is published: push its branch first"
-                  exit 1
-                fi ;;
-            esac
-            sleep 30
-          done
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-
-  # at the same time as the wait
-  package:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-26.04
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v5
-
-      # the tests start cores in networks of their own
-      - name: Build and test the program in a new Ubuntu
-        run: >-
-          docker run --rm --cap-add NET_ADMIN --cap-add SYS_ADMIN --security-opt apparmor=unconfined
-          -v "$PWD:/src:ro" -v "$RUNNER_TEMP/release:/release"
-          ubuntu:26.04 sh /src/tools/release.sh build /release "$TAG"
-        env:
-          TAG: ${{ github.ref_name }}
-
-      - name: Start the program in another one, as a user would
-        run: >-
-          docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP/release:/release:ro"
-          ubuntu:26.04 sh /src/tools/release.sh check /release
-
-      - uses: actions/upload-artifact@v5
-        with:
-          name: release-files
-          path: ${{ runner.temp }}/release
-
-  # a draft, that a person publishes
-  release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [tested, package]
-    runs-on: ubuntu-26.04
-    permissions:
-      contents: write
-
-    steps:
-      - uses: actions/download-artifact@v6
-        with:
-          name: release-files
-          path: release
-
-      - name: Make the draft of the release
-        run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "::error::there is already a release of $TAG: remove it to make it again"
-            exit 1
-          fi
-          gh release create "$TAG" release/files/* --draft --verify-tag --title "${TAG#v}" --notes-file release/notes.md
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
