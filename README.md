@@ -1,6 +1,6 @@
-<p align="center"><img src="docs/images/logo.png" alt="Logo of MLDonkey" width="160"></p>
-
 # MLDonkey
+
+<p align="center"><img src="docs/images/logo.png" alt="Logo of MLDonkey" width="160"></p>
 
 [![Build](https://github.com/vsc55/mldonkey/actions/workflows/workflow.yml/badge.svg)](https://github.com/vsc55/mldonkey/actions/workflows/workflow.yml)
 [![Release](https://img.shields.io/github/v/release/vsc55/mldonkey?label=release)](https://github.com/vsc55/mldonkey/releases/latest)
@@ -10,6 +10,15 @@
 [![License](https://img.shields.io/badge/license-GPL--2.0-blue)](Copying.txt)
 
 MLDonkey is a peer-to-peer program for several networks. Its core, `mlnet`, runs in the background, on a server or on your computer, and you control it from a browser, a terminal or a graphical program. Several users can share one core, each one with their own downloads.
+
+> **This is a fork of [ygrek/mldonkey](https://github.com/ygrek/mldonkey)**, whose last version is 3.2.1, with fixes and new features:
+>
+> - **Security**: fixes of problems that can be used from the network, passwords saved with PBKDF2, and a web interface protected from other sites
+> - **Networks**: Gnutella and Gnutella2 work again, BitTorrent exchanges peers (PEX), and many fixes in eDonkey, Direct Connect and the HTTP and SSH downloads
+> - **Downloads**: the progress and the lists are saved often, so a crash or a power cut loses very little
+> - **Packages**: for Debian, Ubuntu, Docker and Gentoo, made and tested automatically
+>
+> [CHANGES.md](CHANGES.md) has all of them, from 3.2.2.
 
 [Install](#install) · [First start](#first-start) · [Interfaces](#interfaces) · [Build](#build) · [Documentation](#documentation) · [Changes](CHANGES.md)
 
