@@ -156,6 +156,28 @@ We say `MiniSlots`, `XmlBZList`, `ADCGet` and `TTHF`. There is no compression (`
 
 When a download continues, we ask for the last 128 bytes again and compare them. If they are not the same, it is another file.
 
+### When all the data came
+
+A file with the right size can be another one. So its TTH is computed, in parts of 16 MB, and compared with the one that was asked for. Until then it is still a download, and it is not in the incoming directory.
+
+```mermaid
+flowchart TD
+    A[All the data came] --> B{Is its TTH known?}
+    B -->|no| F[Finished]
+    B -->|yes| C[Compute it] --> D{Is it the same?}
+    D -->|yes| F
+    D -->|no| E{Who sent it?}
+    E -->|only one user| G[From zero, without that user]
+    E -->|several| H[From zero, with all of them]
+    H -->|the third time| P[Paused]
+```
+
+- The log says it, and the GUIs get a warning.
+- Everything is downloaded again, as we don't ask for the tree (`TTHL`), that would say which part is wrong.
+- After a pause, the users that sent another thing can send it again.
+- It is also checked after a restart, if the core stopped before the end of this.
+- A download without TTH is not checked. They come from old clients, that don't say it in their results.
+
 ### The list of files
 
 Everybody can ask for what a user shares. It is a file as any other, with a fixed name: `files.xml.bz2`, or the old `MyList.DcLst`, compressed with Huffman (`che3.ml`).
@@ -172,7 +194,7 @@ Ours is made again when the shared files change, and it has the ones that alread
 
 ## What is missing
 
-- **A finished download is not checked with its TTH.** We ask for the file by its hash, but what comes is not compared with it: a client could send another thing. For this it would need `TTHL`, or to compute the hash at the end.
+- The tree of hashes (`TTHL`): a download with a wrong part starts again from zero, and it is only known at the end.
 - A file is downloaded from one client at a time. The others are only used if that one fails.
 - ADC hubs (`adc://`).
 - Encryption: `nmdcs://`, and the connections between clients with TLS, that are usual in the clients of today. Planned.
@@ -188,4 +210,4 @@ Ours is made again when the shared files change, and it has the ones that alread
 | Shared files, TTH and lists | `dcShared.ml` |
 | Commands of the console: `dcn`, `dcusers`, `dcinfo`... | `dcInteractive.ml` |
 
-Tests: `dc_shares`, `hub_names`, and `direct_connect`, with EiskaltDC++ and a simulated hub, in `tools/e2e`.
+Tests: `dc_shares`, `dc_hashes`, `dc_restart`, `hub_names`, and `direct_connect`, with EiskaltDC++ and a simulated hub, in `tools/e2e`.

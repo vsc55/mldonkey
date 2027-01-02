@@ -86,7 +86,7 @@ let _ =
               lprintf_nl "Exception %s in starting job"
                 (Printexc2.to_string e);
               (* its handler has to know it, to continue with the next file *)
-              if job.job_method = SHA256 then begin
+              if job.job_method = SHA256 || job.job_method = TIGER then begin
                 (match !current_job with
                  | Some (_, fd) -> current_job := None; Unix.close fd
                  | None -> ());

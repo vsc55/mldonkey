@@ -24,7 +24,7 @@ With `networks` you see them with their number, and `enable <num>` or `disable <
 | BitTorrent | no encrypted connections, no torrents of version 2 |
 | eDonkey | Kademlia (`enable_kademlia`, off) speaks only its version 1, and finds a part of the network. Overnet (`enable_overnet`, off) closed in 2006 |
 | HTTP, FTP and SSH | SSH uses the program `ssh`, and `get_range` in the server |
-| Direct Connect | only NMDC hubs (`dchub://`), without ADC nor encryption. A finished download is not checked with its hash |
+| Direct Connect | only NMDC hubs (`dchub://`), without ADC nor encryption |
 | Gnutella2 | files of more than 256 MB are only checked at the end; no IPv6 |
 
 ## HTTPS

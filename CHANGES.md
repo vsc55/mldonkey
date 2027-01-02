@@ -42,6 +42,12 @@ BitTorrent
 * after `resume` all the trackers are asked again. Until now the ones that had never answered were put aside without asking them
 * a tracker with an address that can't be used doesn't stop the requests to the other ones
 
+Direct Connect
+
+* a finished download is compared with its hash (TTH) before it goes to the incoming directory: until now any data with the right size was accepted. If it is another thing, the download starts again without the user who sent it, and the log and the GUIs say it. When several users sent it, it is tried three times, and then it is paused
+* the core did not start again if it died in the middle of a download and the saved list had another progress (`Disk file size don't match downloaded info`). It continues from what is in the disk
+* a download of a magnet link without the size ended at once as an empty file: the size is the one that the other client says
+
 GUI protocol 46 (docs/protocols/gui.md)
 
 * a shared file has its SHA-256 (message 48), and it is sent again when it is known
