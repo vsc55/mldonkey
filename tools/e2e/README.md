@@ -28,7 +28,7 @@ make e2e                               # the same as the first, without sudo
 | `mails_and_peers` | `useradd`, mails when a download ends, peers given by a tracker, names with SMTP commands |
 | `tracker` | the tracker of the core: how many peers have a torrent complete, how many don't, and how many finished it, in its answers and in the *scrape* |
 | `same_md4` | two eDonkey clients with the same MD4: which one stays, with SecureUserIdent, also after a restart of the core |
-| `magnet` | the torrent of a magnet link, with a false client and a good one, and how the core gives it to others. The link is of a user who is not an admin, and their GUI can save the torrent |
+| `magnet` | the torrent of a magnet link, with a false client and a good one, and how the core gives it to others. The link is of a user who is not an admin, and their GUI can save the torrent. A restart before the torrent arrives |
 | `slow_peer` | The start of a BitTorrent connection: with encryption it is closed at once, and a handshake can come in parts. A client that closes our connection at once is tried again. Uploads to clients that read slowly, and to a fast one at the same time |
 | `missing_network` | a configuration with downloads, servers and friends of a network that is not in this core: it starts, and they stay in the files. The switch of a network that is not built is turned off, and can't be turned on. A GUI with protocol 45 knows which ones are |
 | `merged_state` | two merged downloads with a saved state that is not right: the core starts, and forgets what is not verified |

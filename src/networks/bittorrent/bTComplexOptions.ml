@@ -107,12 +107,12 @@ let value_to_file file_size file_state user group assocs =
         with _ -> failwith "Bad file_tracker"
   in
 
-  let file_id, torrent, torrent_diskname =
+  let file_id, torrent, torrent_diskname, metadata =
     try
       let torrent_diskname = get_value "file_torrent_name" value_to_string in
       let s = File.to_string torrent_diskname in
       let file_id, torrent = BTTorrent.decode_torrent s in
-      file_id, torrent, torrent_diskname
+      file_id, torrent, torrent_diskname, false
     with _ ->
 
         let file_name = get_value "file_name" value_to_string in
@@ -176,9 +176,11 @@ let value_to_file file_size file_state user group assocs =
               | [] -> "");
             torrent_announce_list = file_trackers;
           } in
-        let torrent_diskname = Filename.concat downloads_directory
-            (file_name ^ ".torrent") in
-        file_id, torrent, torrent_diskname
+        (* a magnet link that did not get its torrent yet: ask for it again *)
+        let metadata = Array.length file_chunks = 0 in
+        let torrent_diskname = if metadata then "" else
+            Filename.concat downloads_directory (file_name ^ ".torrent") in
+        file_id, torrent, torrent_diskname, metadata
 
   in
   let file_temp = try
@@ -188,7 +190,7 @@ let value_to_file file_size file_state user group assocs =
             (Printf.sprintf "BT-%s" (Sha1.to_string file_id)) in
         file_temp
   in
-  let file = new_file file_id torrent torrent_diskname
+  let file = new_file ~metadata file_id torrent torrent_diskname
                file_temp file_state user group in
     
   let file_uploaded = try
