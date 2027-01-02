@@ -5,6 +5,7 @@ import posixpath
 import re
 from pathlib import Path
 
+from mkdocs.plugins import event_priority
 from mkdocs.structure.files import File
 
 # the tag, when a version is published: the links go to the files of that version
@@ -14,6 +15,8 @@ LINK = re.compile(r"(\]\()([^)\s#]+)")
 PREVIEW = os.environ.get("DOCS_PREVIEW")  # of a version that is not published yet
 
 
+# before the plugin privacy, that keeps the address to write where the script of the drawings is
+@event_priority(100)
 def on_config(config):
     if PREVIEW:
         config.site_name += " (preview)"
