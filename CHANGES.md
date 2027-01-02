@@ -55,6 +55,7 @@ GUI protocol 46 (docs/protocols/gui.md)
 * each option says if it needs a restart (messages 36 and 38), and message 63 has the list of the ones that wait for it. Only for admins
 * messages 79 and 64: the processor, the memory, the load and the connections of the core and of its computer, and messages 80 and 65: its directories with the size of their disks. Only for admins, and complete only in Linux. A disk that does not answer does not stop the core
 * messages 81 and 66: the trackers of a download, with their state, the last error, the times and the counters. The state 7 is a certificate that is not accepted
+* messages 85 and 69: the `.torrent` of a download, to save it from a GUI, for its owner and the admins. Also the one of a shared file, only for admins
 
 3.3.0 - 2027/01/02
 ------------------
