@@ -21,14 +21,16 @@ jobs:
           # off since 2027-01-01: GitHub did not give a machine for it, and the runs waited until they were
           # cancelled. To have it again, remove the # of the next line: its steps are still below
           # - macos-latest
-        include:
-          - ocaml-version: "4.14"
-            required: false
-            os: windows-latest
-          # not supported yet: to know what is missing
-          - ocaml-version: "5"
-            required: false
-            os: ubuntu-26.04
+        # off since 2027-01-02: both always fail, and it is known why. To have them again, remove the # of the lines
+        # from "include" and of the ones to use: the steps of Windows are still below
+        # include:
+        #   - ocaml-version: "4.14"
+        #     required: false
+        #     os: windows-latest
+        #   # not supported yet: to know what is missing
+        #   - ocaml-version: "5"
+        #     required: false
+        #     os: ubuntu-26.04
 
     runs-on: ${{ matrix.os }}
 

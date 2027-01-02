@@ -383,7 +383,8 @@ Pending
 | 3.2.2 | released on 2026-12-31: in `master`, with the tag `release-3-2-2` | Ubuntu and Gentoo passed |
 | 3.3.0 | released on 2027-01-02: in `master`. Its tag is `v3.3.0`, that makes the release in GitHub, see [Release.md](Release.md) | Ubuntu 26.04 and Gentoo passed with 50ccc97a, in the push and in the pull request, with the tests of Gnutella2 too. macOS passed with c7db6d3e, and CI doesn't use it since then, see below |
 
-OCaml 5 and Windows fail in CI, as expected.
+OCaml 5 and Windows failed in CI, as expected. Since 2027-01-02 they are comments in `workflow.yml`, like macOS, until
+somebody works on them (decided by the user).
 
 ### To decide
 
@@ -460,7 +461,7 @@ changes the packages of the distribution would be enough.
      The numbers are of a search by text: some files can use a module of their own with that name.
    - `str`, `unix` and `threads` are in directories of their own.
    - The C stubs: names without `caml_`, pointers outside of the heap in values, and the threads. Not reviewed yet.
-   - Done when the job of OCaml 5 passes the unit and end-to-end tests, and is required in CI. 4.14 continues to work.
+   - Turn on its job in `workflow.yml` first. Done when it passes the unit and end-to-end tests, and is required in CI. 4.14 continues to work.
      The oldest version accepted, 4.03 now, can have to go up: to decide then.
 2. GTK interface with lablgtk3 (L). `src/gtk2` has about 25600 lines, 29 files use the widgets, and one uses librsvg.
    GTK 3 removed or changed some of these widgets. Done when it builds with the packages of Ubuntu, connects to a

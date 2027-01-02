@@ -6,7 +6,7 @@ MLDonkey is a multi-network peer-to-peer daemon (`mlnet`) written in OCaml with 
 
 ## Build
 
-Requires OCaml >= 4.03 and < 5.0, camlp4, ocamlfind, m4 and zlib. `num` is needed for BitTorrent and Crypto++ for eDonkey SecureUserIdent. CI builds with the last 4.14 (and with 5, which fails for now); versions from 4.03 are accepted but not tested, so avoid stdlib functions added after 4.03.
+Requires OCaml >= 4.03 and < 5.0, camlp4, ocamlfind, m4 and zlib. `num` is needed for BitTorrent and Crypto++ for eDonkey SecureUserIdent. CI builds with the last 4.14 (Windows, macOS and OCaml 5 are comments in `workflow.yml` until they work); versions from 4.03 are accepted but not tested, so avoid stdlib functions added after 4.03.
 
 ```sh
 opam install . --deps-only                          # dependencies
