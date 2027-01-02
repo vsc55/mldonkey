@@ -5,6 +5,17 @@ One core can be used by several people, each one with their own downloads.
 - **Administrators** can do everything, and see all the downloads. They are `admin`, and the members of any group of administrators. The group `mldonkey` always exists and is one.
 - **The others** see their own downloads and the ones of their groups, and can only change their own. They can't change options, share directories or see the uploads.
 
+```mermaid
+flowchart TD
+    Q[A user looks at a download] --> A{{"Administrator?"}}
+    A -->|yes| ALL[Sees it and can change it]
+    A -->|no| O{{"Is it theirs?"}}
+    O -->|yes| ALL
+    O -->|no| G{{"Are they in the group of the download?"}}
+    G -->|yes| SEE[Only sees it]
+    G -->|no| NO[Doesn't know that it exists]
+```
+
 ## Add a user
 
 ```

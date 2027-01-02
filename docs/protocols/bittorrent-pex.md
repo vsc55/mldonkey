@@ -17,6 +17,23 @@ It needs the extension protocol of [BEP 10](https://www.bittorrent.org/beps/bep_
    to us is only told to others when we know that port: the one of its connection is not useful.
 2. Later, each one sends the list as message 20, with the number that *the other one* chose. A 0 turns it off.
 
+```mermaid
+sequenceDiagram
+    participant T as Tracker or DHT
+    participant C as Our core
+    participant A as Client A
+    participant B as Client B
+    A-->B: already connected
+    C->>T: who has this torrent?
+    T->>C: A
+    C->>A: handshake: ut_pex = 2
+    A->>C: handshake: ut_pex = its number
+    A->>C: list (number 2): B
+    C->>B: connection, without asking the tracker
+    C->>A: list (its number): the ones that we have
+    Note over C,A: then only the changes, each minute at most
+```
+
 The list is a bencoded dictionary:
 
 | Key | Content |
@@ -28,6 +45,24 @@ The list is a bencoded dictionary:
 Only what changed since the last message is sent, so the first one has all of them, up to the limit. From what
 arrives we only use `added`: the flags don't matter to us, and a source that left somebody can be good for us.
 `added6` and `dropped6`, the ones of IPv6, are not sent and not read.
+
+## What is done with a list that arrives
+
+```mermaid
+flowchart TD
+    L[A list arrives] --> P{{"Private torrent, or use_pex off?"}}
+    P -->|yes| X[Ignore all of it]
+    P -->|no| F{{"500 clients already, or less than 45 s since the last one?"}}
+    F -->|yes| X
+    F -->|no| E[For each one of the first 100]
+    E --> R{{"Port or address not accepted?"}}
+    R -->|yes| I[Ignore this one]
+    R -->|no| K{{"A client with that address already?"}}
+    K -->|yes| I
+    K -->|no| S[New source: it is tried<br>when there is place]
+```
+
+The next parts have the details of each step.
 
 ## Options
 

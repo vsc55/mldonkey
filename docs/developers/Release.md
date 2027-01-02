@@ -23,6 +23,21 @@ GitHub Actions makes the release when a tag `vX.Y.Z` is pushed, with `.github/wo
     7. `Docker image`, with `.github/workflows/docker.yml`: publishes the image in `ghcr.io`, with the version and with `latest`. The first time, make that package public in its settings if it is not.
     8. `Documentation`, with `.github/workflows/docs.yml`: publishes the site of `docs/`, if the tag has no `-`. Until then the site has the one of the previous version; the branches only check that it can be made and that no link is broken.
 
+```mermaid
+flowchart TD
+    TAG[Tag vX.Y.Z] --> C[Tests of this commit]
+    TAG --> S[Sources]
+    C --> P[Package]
+    S --> P
+    P --> I[Install]
+    P --> IM[Docker image, tried]
+    I --> R[[Publish the release]]
+    IM --> R
+    R --> DO[[Docker image, published]]
+    R --> W[[Documentation, published]]
+    C -.->|a test fails| N[Nothing is published]
+```
+
 The release has:
 
 | File | What it is |

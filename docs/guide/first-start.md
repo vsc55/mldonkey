@@ -56,6 +56,18 @@ With an upload limit under 10, the download is limited too: to 4 times the uploa
 
 Without open ports everything works, but with less sources and slower. The command `portinfo` shows the ones in use. Open them in the router to this computer, TCP and UDP.
 
+```mermaid
+flowchart LR
+    subgraph Internet
+        A[Source with an open port]
+        B[Source with its port closed]
+    end
+    A <-->|always| C([Your core])
+    B -->|only if your port is open| C
+```
+
+Two computers with their ports closed can't connect to each other. Many sources have it closed, so with yours open you reach them too.
+
 If it was built with UPnP and NAT-PMP (the packages are), `set upnp_port_forwarding true` and a restart make the core ask the router for it.
 
 `portinfo` and the options of each port are in [Networks](networks.md#ports).

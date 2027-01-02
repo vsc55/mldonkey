@@ -2,6 +2,21 @@
 
 MLDonkey downloads from several peer-to-peer networks at the same time. Its core, `mlnet`, runs in the background, on a server or on your computer. You control it from a browser, a terminal or a graphical program, and several users can share it.
 
+```mermaid
+flowchart LR
+    B[Browser] -->|4080| C
+    T[Telnet] -->|4000| C
+    G[Sancho and other<br>graphical programs] -->|4001| C
+    C([mlnet, the core])
+    C <--> N1[BitTorrent]
+    C <--> N2[eDonkey]
+    C <--> N3[HTTP, FTP, SSH]
+    C <--> N4[Direct Connect,<br>Gnutella, Gnutella2]
+    C --> D[(Finished files)]
+```
+
+You can close the browser or the program: the downloads continue in the core.
+
 ## Start here
 
 1. [Install it](guide/install.md), or use the [Docker image](guide/docker.md).

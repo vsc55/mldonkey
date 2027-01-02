@@ -62,14 +62,25 @@ nav:
       - Users and groups: guide/users.md
   - Protocols:
       - Overview: protocols/README.md
+      - BitTorrent: protocols/bittorrent.md
       - BitTorrent, exchange of peers: protocols/bittorrent-pex.md
+      - eDonkey: protocols/edonkey.md
+      - Kademlia and Overnet: protocols/kademlia.md
+      - Direct Connect: protocols/direct-connect.md
+      - Gnutella: protocols/gnutella.md
       - Gnutella2: protocols/gnutella2.md
+      - HTTP, FTP and SSH: protocols/http-ftp-ssh.md
       - GUI protocol: protocols/gui.md
   - Developers:
       - Architecture: developers/architecture.md
       - Publish a version: developers/Release.md
       - Modules kept but not built: developers/Unbuilt-modules.md
   - Changes: changelog.md
+
+plugins:
+  - search
+  # the scripts of the drawings are in the site: who reads it is not told to other servers
+  - privacy
 
 # adds CHANGES.md, and points the links to what is not in the site to GitHub
 hooks:
@@ -83,7 +94,11 @@ markdown_extensions:
       slugify: !!python/object/apply:pymdownx.slugs.slugify
         kwds: {case: lower}
   - pymdownx.highlight
-  - pymdownx.superfences
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
 
 validation:
   links:
