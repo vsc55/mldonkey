@@ -421,7 +421,10 @@ Its branch is `release-3.4.0`.
 Assigned to this version by the user on 2027-01-01, nothing is written yet. First, the small ones:
 
 - BitTorrent: encrypted connections.
-- Direct Connect: check a finished download with its TTH. Now only its size is checked. Added on 2027-01-02.
+- Direct Connect: check a finished download with its TTH. Only its size was checked. Added and done on 2027-01-02, in
+  the branch `dc-tth-check`. A wrong one is downloaded again from zero: asking for the tree (`TTHL`), to repeat only
+  the wrong part, is for later. The same branch has two old errors that its tests found: the core did not start after
+  dying in the middle of a download, and a magnet link without the size gave an empty file.
 - Gnutella2: check by parts the files of more than 256 MB. The tigertree of Shareaza has 256 parts at most: in these
   files they are bigger than our blocks, so they are only checked at the end.
 - HTTP: the command `http` didn't follow the redirections, and the download stayed paused with an error that didn't
