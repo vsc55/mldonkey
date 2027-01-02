@@ -17,6 +17,9 @@
     Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 *)
 
+(* While an entry of files.ini, servers.ini or friends.ini is loaded: it is not, but it stays in the file *)
+exception Missing_network
+
 (* an element of a list, or what was read when this core can't load it *)
 type 'a entry = Loaded of 'a | Kept of Options.option_value
 

@@ -184,9 +184,21 @@ let value_to_file file_size file_state user group assocs =
   let f_name = get_value "file_filename" value_to_string in
   let f_size = get_value "file_size" value_to_int64 in
   let f_downloaded = get_value "file_downloaded" value_to_int64 in
+  let name = temp_filename f_unchecked_tiger_root f_directory f_name in
+  let on_disk = try Unix32.getsize name with _ -> Int64.zero in
+  (* the core died just after moving it, or the temp directory is not there now. An empty file would go to
+     the incoming directory *)
+  if file_state = FileDownloaded && on_disk <> f_size then begin
+    lprintf_nl "%s is finished, but %s has %Ld of its %Ld bytes: it is not loaded, but it stays in files.ini"
+      f_name name on_disk f_size;
+    raise CommonComplexOptions.Missing_network
+  end;
   let f = DcGlobals.new_file f_unchecked_tiger_root f_directory f_name f_size user group in
-  if (file_downloaded f) <> f_downloaded then
-    failwith "Disk file size don't match downloaded info";  
+  (* the core died after saving the list: what is in the disk is right, the data comes in order *)
+  if on_disk <> f_downloaded then
+    lprintf_nl "%s has %Ld bytes in the disk, and %Ld in the list: it continues from the disk"
+      f_name on_disk f_downloaded;
+  let f_downloaded = file_downloaded f in
   if f_downloaded <> f_size then begin            (* check if file is downloaded already *)
     file_add f.file_file FileDownloading;
     (try

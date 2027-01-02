@@ -558,6 +558,13 @@ let new_upfile dcsh fd user =
   } in
   file
 
+(* where the data of a download is *)
+let temp_filename tiger_root directory filename =
+  CommonFile.concat_file !!temp_directory
+    (match tiger_root with
+     | "" -> Printf.sprintf "DC_%s_%s" directory filename
+     | _ -> Printf.sprintf "DC_%s" tiger_root)
+
 (* Return existing file or create new one *)
 let new_file tiger_root (directory:string) (filename:string) (file_size:int64) user group =
   (try
@@ -572,12 +579,7 @@ let new_file tiger_root (directory:string) (filename:string) (file_size:int64) u
       if !verbose_download then lprintf_nl "File exists: (%s) (%s)" f.file_directory f.file_name;
       f 
   with _ ->
-      let temp_filename =
-        (match tiger_root with
-        | "" -> Printf.sprintf "DC_%s_%s" directory filename
-        | _ -> Printf.sprintf "DC_%s" tiger_root)
-      in 
-      let fullname = CommonFile.concat_file !!temp_directory temp_filename in
+      let fullname = temp_filename tiger_root directory filename in
       let temp_file = Unix32.create_rw fullname in
       let current_size = 
         (try
