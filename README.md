@@ -1,15 +1,32 @@
-# MLDonkey
+<p align="center"><img src="docs/images/banner.png" alt="MLDonkey: BitTorrent, eDonkey, Direct Connect, Gnutella, HTTP, FTP" width="100%"></p>
 
-[![Build](https://github.com/vsc55/mldonkey/actions/workflows/workflow.yml/badge.svg)](https://github.com/vsc55/mldonkey/actions/workflows/workflow.yml)
-[![Release](https://img.shields.io/github/v/release/vsc55/mldonkey?label=release)](https://github.com/vsc55/mldonkey/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/vsc55/mldonkey/total?label=downloads)](https://github.com/vsc55/mldonkey/releases)
-[![Docker](https://img.shields.io/badge/docker-ghcr.io-2496ED?logo=docker&logoColor=white)](docs/Docker.md)
-[![OCaml](https://img.shields.io/badge/OCaml-4.03%20--%204.14-EC6813?logo=ocaml&logoColor=white)](#build)
-[![License](https://img.shields.io/badge/license-GPL--2.0-blue)](Copying.txt)
+<p align="center">
+  <a href="https://github.com/vsc55/mldonkey/actions/workflows/workflow.yml"><img src="https://img.shields.io/github/actions/workflow/status/vsc55/mldonkey/workflow.yml?style=flat-square&label=build&color=2ea043" alt="Build"></a>
+  <a href="https://github.com/vsc55/mldonkey/releases/latest"><img src="https://img.shields.io/github/v/release/vsc55/mldonkey?style=flat-square&label=version&color=2ea043" alt="Version"></a>
+  <a href="docs/Docker.md"><img src="https://img.shields.io/badge/docker-ghcr.io-2ea043?style=flat-square" alt="Docker"></a>
+  <a href="Copying.txt"><img src="https://img.shields.io/badge/license-GPL--2.0-57606a?style=flat-square" alt="License"></a>
+</p>
 
-MLDonkey is a peer-to-peer program for several networks. Its core, `mlnet`, runs in the background, on a server or on your computer, and you control it from a browser, a terminal or a graphical program. Several users can share one core, each one with their own downloads.
+<p align="center">A fork of <a href="https://github.com/ygrek/mldonkey">ygrek/mldonkey</a> with security fixes, repaired networks and new features.</p>
 
-[Install](#install) · [First start](#first-start) · [Interfaces](#interfaces) · [Build](#build) · [Documentation](#documentation) · [Changes](CHANGES.md)
+<p align="center">
+  <a href="#install">Install</a> · <a href="#first-start">First start</a> · <a href="#interfaces">Interfaces</a> · <a href="#build">Build</a> · <a href="#documentation">Documentation</a> · <a href="CHANGES.md">Changes</a>
+</p>
+
+---
+
+MLDonkey downloads from several peer-to-peer networks at the same time. Its core, `mlnet`, runs in the background, on a server or on your computer. You control it from a browser, a terminal or a graphical program, and several users can share it, each one with their own downloads.
+
+## What this fork adds
+
+The last version of the original project is 3.2.1. Since then:
+
+- **Security**: fixes of problems that can be used from the network, and better protected passwords and web interface
+- **Networks**: Gnutella and Gnutella2 work again, BitTorrent exchanges peers (PEX), and many fixes in the others
+- **Downloads**: the progress and the lists are saved often, so a crash or a power cut loses very little
+- **Packages**: for Debian, Ubuntu, Docker and Gentoo, made and tested automatically
+
+[CHANGES.md](CHANGES.md) has all of it, from 3.2.2.
 
 ## Networks
 
