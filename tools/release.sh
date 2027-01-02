@@ -76,7 +76,7 @@ changes () {
 notes () {
   # the line "Important: ..." as a notice, the titles of the parts as titles, and the numbers of the issues with
   # their project
-  changes | sed -e 's/^Important: /> [!IMPORTANT]\n> /' -e 's/^\([A-Z][^.]*[^.:]\)$/### \1/' -e 's/\(^\|[ (,]\)#\([0-9][0-9]*\)/\1ygrek\/mldonkey#\2/g'
+  changes | sed -e 's/^Important: /> [!IMPORTANT]\n> /' -e 's/^\([A-Za-z][^.]*[^.:]\)$/### \1/' -e 's/\(^\|[ (,]\)#\([0-9][0-9]*\)/\1ygrek\/mldonkey#\2/g'
 }
 
 # an overlay with only this version. The Manifest has the sums of the sources of this release
