@@ -127,7 +127,8 @@ Settings are declared with `define_option` (`src/utils/lib/options.ml4`) and sav
 - `docs/developers/Unbuilt-modules.md`: networks that are in the sources but are not built.
 - `docs/developers/Developers.txt`: original architecture notes; some file and directory names are outdated.
 - `docs/developers/Gnutella2.md`: how Gnutella2 works, and what of it is done.
-- `docs/developers/Release.md`: how to publish a version; only the tags `vX.Y.Z` make a release.
+- `docs/developers/Release.md`: how to publish a version; only the tags `vX.Y.Z` make a release, with `.github/workflows/release.yml`. The files of its packages are in `packages/deb`, `packages/docker` and `packages/gentoo`.
+- `docs/Docker.md`: how to use the image.
 - `docs/BitTorrent-PEX.md`: the addresses, ports and limits of the exchange of peers.
 - `docs/`: specifications of the network protocols.
 - `CHANGES.md`: changelog; `#N` refers to GitHub issues.

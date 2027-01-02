@@ -381,10 +381,20 @@ Pending
 | Release | State | CI |
 | --- | --- | --- |
 | 3.2.2 | released on 2026-12-31: in `master`, with the tag `release-3-2-2` | Ubuntu and Gentoo passed |
-| 3.3.0 | released on 2027-01-02: in `master`. Its tag is `v3.3.0`, that makes the release in GitHub, see [Release.md](Release.md) | Ubuntu 26.04 and Gentoo passed with 50ccc97a, in the push and in the pull request, with the tests of Gnutella2 too. macOS passed with c7db6d3e, and CI doesn't use it since then, see below |
+| 3.3.0 | released on 2027-01-02: in `master`. Its tag is `v3.3.0`, in `release-3.3.0`, that makes the release in GitHub, see [Release.md](Release.md) | Ubuntu 26.04 and Gentoo passed with 50ccc97a, in the push and in the pull request, with the tests of Gnutella2 too. macOS passed with c7db6d3e, and CI doesn't use it since then, see below |
 
 OCaml 5 and Windows failed in CI, as expected. Since 2027-01-02 they are comments in `workflow.yml`, like macOS, until
 somebody works on them (decided by the user).
+
+#### Packages
+
+Asked by the user for 3.3.0 on 2027-01-02, with the releases of StorageWeb as the model. `release.yml` makes the
+sources, `.deb` for Debian 13 and Ubuntu 26.04, an image for Docker, all for amd64, and an overlay for Gentoo.
+It installs and uses each one in a new system before it publishes the release: see [Release.md](Release.md).
+
+arm64 is for later (decided by the user on 2027-01-02): it is written in the workflows as comments, and not tried.
+
+`packages/` also has files for rpm and Slackware that are old and not checked: to decide if they are updated or removed.
 
 ### To decide
 
@@ -428,6 +438,13 @@ format are approved, see below:
 - The options that wait for a restart.
 - The state of the server: processor, memory, load and disks.
 - The trackers of a download.
+
+Also moved to this version by the user on 2027-01-02:
+
+- The documentation: the old notes of `docs/` go to `docs/pending`, and it is written again from them, with a site in
+  GitHub Pages. Started in the branch `docs-order`.
+- A page of the web interface that says if the core works, for Docker and other programs. Not to be started until the
+  user asks for it.
 
 ### Later, without a version
 
