@@ -390,7 +390,7 @@ somebody works on them (decided by the user).
 
 Asked by the user for 3.3.0 on 2027-01-02, with the releases of StorageWeb as the model. `release.yml` makes the
 sources, `.deb` for Debian 13 and Ubuntu 26.04, an image for Docker, all for amd64, and an overlay for Gentoo.
-It installs and uses each one in a new system before the draft of the release: see [Release.md](Release.md).
+It installs and uses each one in a new system before it publishes the release: see [Release.md](Release.md).
 
 arm64 is for later (decided by the user on 2027-01-02): it is written in the workflows as comments, and not tried.
 
