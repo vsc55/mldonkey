@@ -149,6 +149,7 @@ Core
 
 Build
 
+* packages for Debian 13 and Ubuntu 26.04 (`mldonkey-server`, amd64), an image for Docker (docs/Docker.md) and an overlay for Gentoo, in the page of releases. A tag `vX.Y.Z` makes all of them: docs/developers/Release.md
 * `make check` builds and runs the tests, and fails if one of them does; CI runs it
 * end-to-end tests with running cores, see tools/e2e/README.md
 * use the options of the C compiler and linker against exploits that the system doesn't have by default (stack protector, fortify, relro, PIE); `--disable-hardening` turns them off

@@ -1,0 +1,29 @@
+[Unit]
+Description=MLDonkey, multi-network peer-to-peer daemon
+Documentation=https://github.com/ygrek/mldonkey
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=mldonkey
+Group=mldonkey
+Environment=MLDONKEY_DIR=/var/lib/mldonkey
+WorkingDirectory=/var/lib/mldonkey
+# the messages go to the journal
+ExecStart=/usr/bin/mlnet -stdout
+# it saves the list of downloads when it stops
+TimeoutStopSec=120
+Restart=on-failure
+RestartSec=10
+LimitNOFILE=65536
+# the directories of the downloads can be changed: only the ones of the system are read-only
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

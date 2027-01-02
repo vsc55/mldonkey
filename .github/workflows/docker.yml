@@ -1,0 +1,55 @@
+name: Docker image
+
+# When a person publishes a release: the image has the packages of that release, that release.yml already tried
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Publish it
+    if: startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Get the packages of the release
+        run: |
+          gh release download "$TAG" --dir packages-of-release --pattern '*-ubuntu-26.04-*.deb' --pattern SHA256SUMS
+          cd packages-of-release
+          sha256sum -c --ignore-missing SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+
+      # arm64 is off, see release.yml. To have it: --platform linux/amd64,linux/arm64, and before it
+      #   docker run --rm --privileged tonistiigi/binfmt --install arm64
+      # nothing is built here, only installed, so it can be emulated
+      - name: Publish the image
+        run: |
+          docker buildx create --use
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image=ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
+          set -- -t "$image:${TAG#v}"
+          if [ "$PRERELEASE" = false ]; then
+            set -- "$@" -t "$image:latest"
+          fi
+          docker buildx build --push --platform linux/amd64 "$@" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=${TAG#v}" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.licenses=GPL-2.0-only" \
+            --build-context packages=packages-of-release packages/docker
+        env:
+          TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
