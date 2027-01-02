@@ -53,7 +53,18 @@ Nothing is published in the first three cases.
 - The tag is not the one of the version, or `CHANGES.md` has no date: `Sources` says it at the start. Remove the tag, correct it and make the tag again.
 - There is already a release with that tag. If it is a draft, the new one takes its place. If it is published, it is not touched: remove it by hand to make it again.
 - The image fails after the release: run that failed job again, it uses the files of the release.
-- The documentation fails after the release: run that failed job again. Or start `Documentation` by hand in Actions, with the tag in the place of the branch. The first time, the settings of the repository need *Pages > Source: GitHub Actions*, and the tags `v*` in *Environments > github-pages*.
+- The documentation fails after the release: run that failed job again. Or start `Documentation` by hand in Actions, with the tag in the place of the branch. The first time, the settings of the repository need *Pages > Source: GitHub Actions*, and the tags `v*` and `gendoc` in *Environments > github-pages*.
+
+## Look at the documentation before
+
+The tag `gendoc` publishes the documentation of its commit in <https://vsc55.github.io/mldonkey/preview/>, and the one of the last version stays in its place. Anybody with the address can see it. It is called "MLDonkey (preview)", no page has a link to it and it asks the searchers to ignore it.
+
+```sh
+git tag -f gendoc release-3.4.0
+git push -f <remote> gendoc
+```
+
+The same two lines publish it again after a change. It goes away when the next version is published.
 
 ## Without GitHub
 

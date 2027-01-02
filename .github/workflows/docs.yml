@@ -2,12 +2,16 @@ name: Documentation
 
 # The site of docs/: https://vsc55.github.io/mldonkey/
 # It is the one of the last published version: release.yml calls this one when it publishes a release. The branches
-# only check it. By hand, with a tag, it is published again. It needs in the settings of the repository:
+# only check it. By hand, with a tag, it is published again.
+# The tag gendoc, that can be moved to any commit, publishes that one in https://vsc55.github.io/mldonkey/preview/, to
+# look at it before the version. It needs in the settings of the repository:
 #   Pages > Build and deployment > Source: GitHub Actions
-#   Environments > github-pages > Deployment branches and tags: the tags v*
+#   Environments > github-pages > Deployment branches and tags: the tags v* and gendoc
 on:
   push:
     branches: ["**"]
+    tags: [gendoc]
+    # they are not for the tag
     paths: &paths
       - docs/**
       - CHANGES.md
@@ -37,13 +41,33 @@ jobs:
       - run: mkdocs build --strict
         env:
           NO_MKDOCS_2_WARNING: 1
-      - if: startsWith(github.ref, 'refs/tags/v')
+          DOCS_PREVIEW: ${{ github.ref == 'refs/tags/gendoc' && '1' || '' }}
+      # a publication replaces the complete site: the one of the last version has to be in it too
+      - name: Add the site of the last version
+        if: github.ref == 'refs/tags/gendoc'
+        run: |
+          tag=$(gh release view --json tagName --jq .tagName)
+          mv site preview
+          git fetch --depth 1 origin "refs/tags/$tag:refs/tags/$tag"
+          git worktree add last "$tag"
+          if [ -f last/mkdocs.yml ]; then
+            pip install -r last/tools/docs/requirements.txt
+            (cd last && GITHUB_REF_NAME=$tag mkdocs build --site-dir ../site)
+          else
+            echo "::notice::$tag has no site"
+            mkdir site
+          fi
+          mv preview site/preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NO_MKDOCS_2_WARNING: 1
+      - if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/tags/gendoc'
         uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/tags/gendoc'
     needs: build
     runs-on: ubuntu-26.04
     permissions:

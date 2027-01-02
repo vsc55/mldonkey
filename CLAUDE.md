@@ -133,5 +133,5 @@ Settings are declared with `define_option` (`src/utils/lib/options.ml4`) and sav
 - `docs/protocols/bittorrent-pex.md`: the addresses, ports and limits of the exchange of peers.
 - `docs/protocols/README.md`: the protocols, and which of their pages are still to be written.
 - `docs/pending/`: old notes, kept as they were and out of date. They are only a source for the new pages.
-- `mkdocs.yml`, `tools/docs/` and `.github/workflows/docs.yml`: the site of the documentation, published only with a version (`release.yml` calls `docs.yml`). A new page goes in the `nav` of `mkdocs.yml`; check it with `mkdocs build --strict`.
+- `mkdocs.yml`, `tools/docs/` and `.github/workflows/docs.yml`: the site of the documentation, published only with a version (`release.yml` calls `docs.yml`), or in `/preview/` with the tag `gendoc`. A new page goes in the `nav` of `mkdocs.yml`; check it with `mkdocs build --strict`.
 - `CHANGES.md`: changelog; `#N` refers to GitHub issues.
