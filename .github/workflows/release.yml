@@ -234,7 +234,7 @@ jobs:
             true)
               gh release delete "$TAG" --yes ;;
           esac
-          gh release create "$TAG" release/files/* --verify-tag --title "${TAG#v}" --notes-file release/notes.md
+          gh release create "$TAG" release/files/* --verify-tag --title "MLDonkey ${TAG#v}" --notes-file release/notes.md
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

@@ -62,11 +62,6 @@ Interfaces
 * the switch of a network that is not built, like `enable_gnutella`, is turned off and saved when the core starts, and it can't be turned on: the GUIs, the web interface and the console say why. If you go back to a core with that network, turn it on again
 * if a port is in use when the core starts, it doesn't start, and the log says which port and which option. It checks all of them before it opens any, also the UDP ones: with one of these in use, it started without a part of the network
 
-Build
-
-* `make mlnet.static` links with libmagic, and without iconv
-* `make mldonkeytop` links with UPnP and NAT-PMP
-
 Core
 
 * the core doesn't stop answering while a finished download is copied to an incoming directory that is in another disk or mount: another thread copies it. Two network directories that are mounted one by one are different mounts, also if they are of the same server: with only one mount for the temp and incoming directories there is nothing to copy. During the copy there is a hidden directory `.mlnet-moving-...` in the incoming one
@@ -154,6 +149,8 @@ Build
 * end-to-end tests with running cores, see tools/e2e/README.md
 * use the options of the C compiler and linker against exploits that the system doesn't have by default (stack protector, fortify, relro, PIE); `--disable-hardening` turns them off
 * fix `make` after a change in the sources: some files were not built again, "inconsistent assumptions over interface"
+* `make mlnet.static` links with libmagic, and without iconv
+* `make mldonkeytop` links with UPnP and NAT-PMP
 
 3.2.2 - 2026/12/31
 ------------------
