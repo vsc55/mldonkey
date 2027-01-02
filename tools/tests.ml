@@ -1271,6 +1271,20 @@ let test_http_request () =
   t "request with CR LF" "GET /a%0D%0AHost:%20x HTTP/1.0|1" "http://example.com/a\r\nHost: x";
   t "host with CR LF" "failure|0" "http://example.com\r\nX/a"
 
+(* https has its own port, and the address of a user can be in upper case *)
+let test_https_urls () =
+  List.iter (fun (text, port, shown) ->
+      let url = Url.of_string text in
+      if url.Url.proto <> "https" || url.Url.port <> port || Url.to_string url <> shown
+        || Url.to_string_no_args url <> shown then begin
+          pr "Test https url failed: %s is %s, %d" text (Url.to_string url) url.Url.port;
+          incr failures
+        end)
+    [ "https://example.org/a", 443, "https://example.org/a";
+      "HTTPS://example.org:443/a", 443, "https://example.org/a";
+      "https://example.org:80/a", 80, "https://example.org:80/a";
+      "https://192.0.2.1:8443/a", 8443, "https://192.0.2.1:8443/a" ]
+
 let test_directory_error () =
   test ~s:"directory error: text and log" (fun () ->
     let name = Filename.temp_file "mldonkey_test" "" in
@@ -1482,6 +1496,7 @@ let () =
   test_archives ();
   test_xml ();
   test_http_request ();
+  test_https_urls ();
   test_directory_error ();
   test_mail ();
   test_valid_peer ();

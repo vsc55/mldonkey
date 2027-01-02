@@ -125,6 +125,10 @@ class Core:
         with open(self.path('log.txt'), errors='replace') as f:
             return f.read()
 
+    def has_tls(self):
+        """built with GnuTLS"""
+        return re.search(r'Features:.* tls ', self.admin('buildinfo')) is not None
+
     def telnet(self, user, *commands):
         s = socket.create_connection((self.ip, TELNET), PATIENCE)
         lines = ['auth %s %s' % (user, self.passwords[user] or '""'), *commands, 'q']
