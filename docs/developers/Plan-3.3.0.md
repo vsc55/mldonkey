@@ -438,7 +438,7 @@ Then TLS, one library for all of it:
 - The exceptions of certificates, with HTTPS: see below. They need messages for the GUIs, to agree with Sancho.
 - Direct Connect: TLS for NMDC.
 
-And the version 46 of the GUI protocol, moved to this version by the user on 2027-01-02. Its four parts and their
+And the version 46 of the GUI protocol, moved to this version by the user on 2027-01-02. Its parts and their
 format are approved, see below:
 
 - The SHA-256 of the shared files: computed once and saved, and then sent to the GUIs.
@@ -589,10 +589,11 @@ How (proposal):
 #### Version 46 of the GUI protocol
 
 For 3.4.0. Until 2027-01-01 it was called 45: that number is now for the availability of the options, in 3.3.0.
-It has four parts. The first two were approved on 2026-12-31 and the others on 2027-01-01. All of them
+It had four parts. The first two were approved on 2026-12-31 and the others on 2027-01-01. All of them
 are agreed with Sancho. Started on 2027-01-02, when the user asked for it. The four parts are done, and
-since that day in `release-3.4.0`. Tested with the real Sancho on 2027-01-02, without any change of format: the version
-is closed. The formats below are the ones of the code:
+since that day in `release-3.4.0`. Tested with the real Sancho on 2027-01-02, without any change of format. The same
+day the user added the part 5, because 3.4.0 is not published yet: it is done, and not tested with the real Sancho
+yet. The formats below are the ones of the code:
 
 | Part | What changes in the protocol |
 | --- | --- |
@@ -600,6 +601,7 @@ is closed. The formats below are the ones of the code:
 | 2. Pending restart | one more field in 36 and 38, after the one of 45; new message 63 |
 | 3. State of the server | new messages 64 and 65, and 79 and 80 from the GUI |
 | 4. Trackers of a download | new messages 66, and 81 from the GUI |
+| 5. The `.torrent` of a download | new messages 69, and 85 from the GUI |
 
 The versions up to 45 don't change: a GUI that speaks one of them gets the same as today.
 
@@ -718,6 +720,19 @@ For the details of a torrent, only when a GUI asks. Today only the command `vd` 
   - 0 and "it did not say it" are the same now.
 - It doesn't depend on TLS nor on the other parts.
 
+##### Part 5: the `.torrent` of a download
+
+Approved by the user on 2027-01-02. Sancho saves it in the computer of the user.
+
+- GUI to core, 85: kind (int16), 0 a download and 1 a shared file, and its number (int32).
+- Core to GUI, 69: the kind and number of the request, the result (int16), and only with the result 0: private (int8),
+  name of the file (string), its length (int32) and its bytes.
+- Results: 0 right, 1 it doesn't exist or is not of BitTorrent, 2 there is no `.torrent` yet, 3 it can't be read, 4 it
+  has more than 8 MB.
+- A download: only its owner and the admins. The file has the complete addresses of the trackers, and the group doesn't
+  get them in the part 4 either. A shared file: only the admins. The others get a 60 with reason 1.
+- The core of this version says 69 and 85 in its first message. The cores of the tests before this part say 66 and 81.
+
 ##### Tests of the version 46
 
 - Each message is written and read again (`tools/tests.ml`), and a GUI with version 45 gets the same bytes as today.
@@ -728,6 +743,7 @@ For the details of a torrent, only when a GUI asks. Today only the command `vd` 
 - End to end: 66 with simulated trackers, HTTP and UDP: one that answers, one that refuses, one that is not there and
   an https one. What the owner, an admin, the group and another user get, also with `vd`. A download that is not a
   torrent, and one that doesn't exist.
+- End to end: 69 compared with the original file, and each one of its results and rights (`torrent_file`).
 - With Sancho, before it is closed.
 
 Order

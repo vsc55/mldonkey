@@ -1412,7 +1412,9 @@ let file_received file =
   if not file.file_checking then
     match TigerTree.of_string file.file_unchecked_tiger_root with
     | root when is_valid_tiger_hash file.file_unchecked_tiger_root -> check_hash file root
-    | _ | exception _ -> file_complete file  (* there is nothing to compare with *)
+    (* there is nothing to compare with *)
+    | _ -> file_complete file
+    | exception _ -> file_complete file
 
 (* The ones that were not checked when the core stopped, or when they were paused *)
 let check_received_files () =

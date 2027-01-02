@@ -29,8 +29,8 @@ type gift_command =
   
 let gui_extension_poll = 1
   
-let to_gui_last_opcode = 66
-let from_gui_last_opcode = 81
+let to_gui_last_opcode = 69
+let from_gui_last_opcode = 85
 let best_gui_version = 46
   
 (* I will try to report all changes to the protocol here: send me patches
@@ -208,6 +208,21 @@ Version 46: integers are int32 if nothing else is said.
         seeds, clients that are not complete, and times completed, as the tracker says
         addresses of clients in the last answer
       There can be more states and reasons in the future.
+  GUI -> Core: message 85 [GET_TORRENT_FILE]. The answer is a 69. Fields:
+      kind (int16): 0 a download, 1 a shared file
+      its number (int32)
+    Only for the owner of the download and the admins, and for the shared files only
+      for the admins. The others get a message 60 with reason 1 and the number, also if
+      it doesn't exist.
+  Core -> GUI: new message 69 [TORRENT_FILE]. Only as an answer. Fields:
+      kind (int16) and number (int32) of the request
+      result (int16): 0 right, 1 it doesn't exist or is not of BitTorrent, 2 there is
+        no .torrent yet (a magnet link that is still asking for it), 3 it can't be read
+        from the disk, 4 it is bigger than 8 MB
+      and only with the result 0:
+        private (int8): 1 yes. The address of its tracker can have the key of the user
+        name of the file (string), without directory
+        length of the file (int32), and its bytes, without any change
 
   *)
   
@@ -319,6 +334,7 @@ the messages (it will use the version specified in CoreProtocol instead
 | GetSystem
 | GetDisks
 | GetTrackers of int
+| GetTorrentFile of int * int (* 0 download, 1 shared file; its number *)
 
 and account_request =
 | Account_add of string * string * account_fields (* name, password *)
@@ -538,6 +554,7 @@ type to_gui =
 | System of system_state
 | Disks of disk list
 | Trackers of int * tracker list option (* None: it is not a torrent *)
+| Torrent_file of int * int * torrent_file (* as in GetTorrentFile *)
   
   
 let string_of_from_gui t = 
@@ -623,6 +640,7 @@ let string_of_from_gui t =
   | GetSystem -> "GetSystem"
   | GetDisks -> "GetDisks"
   | GetTrackers _ -> "GetTrackers"
+  | GetTorrentFile _ -> "GetTorrentFile"
 
 let string_of_to_gui t =
   match t with
@@ -700,6 +718,7 @@ let string_of_to_gui t =
   | System _ -> "System"
   | Disks _ -> "Disks"
   | Trackers _ -> "Trackers"
+  | Torrent_file _ -> "Torrent_file"
       
 type gui_record = {
     mutable gui_num : int;

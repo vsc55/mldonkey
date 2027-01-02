@@ -61,10 +61,10 @@ sequenceDiagram
     end
 ```
 
-An example with the version 46, in hexadecimal. The first line is the core, that says 46, 66 and 81:
+An example with the version 46, in hexadecimal. The first line is the core, that says 46, 69 and 85:
 
 ```
-core:    0e 00 00 00  00 00  2e 00 00 00  42 00 00 00  51 00 00 00
+core:    0e 00 00 00  00 00  2e 00 00 00  45 00 00 00  55 00 00 00
 program: 06 00 00 00  00 00  2e 00 00 00
 program: 0e 00 00 00  34 00  03 00 61 62 63  05 00 61 64 6d 69 6e       password "abc", user "admin"
 ```
@@ -153,6 +153,7 @@ The opcodes that are not here are of old versions.
 | 64 | System | [the processor, memory and connections](#state-of-the-server) |
 | 65 | Disks | [the directories of the core and their disks](#state-of-the-server) |
 | 66 | Trackers | [the trackers of a download](#trackers-of-a-download) |
+| 69 | Torrent_file | [the `.torrent` of a download or shared file](#torrent-of-a-download) |
 
 ## From the program
 
@@ -207,6 +208,7 @@ If nothing else is said, the field is the number (int32) of the download, server
 | 69 to 78 | | [users and groups](#users-and-groups) |
 | 79, 80 | GetSystem, GetDisks | nothing. [State of the server](#state-of-the-server) |
 | 81 | GetTrackers | download. [Its trackers](#trackers-of-a-download) |
+| 85 | GetTorrentFile | 0 for a download or 1 for a shared file (int16), its number. [Its `.torrent`](#torrent-of-a-download) |
 
 ## Structures
 
@@ -362,6 +364,33 @@ Since the version 46. `Trackers` (66) is the answer to 81: number of the downloa
 
 The address of a private tracker can have the key of the user. Only the owner of the download and the administrators get the complete one and the text of the tracker. Who can't see the download gets a `Request_refused`, the same one as if it didn't exist.
 
+## Torrent of a download
+
+Since the version 46. `GetTorrentFile` (85) asks for the `.torrent`, to save it in the computer of the program: kind (int16), 0 a download and 1 a shared file, and its number (int32). `Torrent_file` (69) is the answer:
+
+| Field | |
+| --- | --- |
+| int16, int32 | kind and number of the request |
+| int16 | result |
+| int8 | 1 if the torrent is private: it can have the key of the user |
+| string | name of the file, without directory |
+| int32 | length of the file |
+| bytes | the file, as it is in the disk of the core |
+
+The last four are only there with the result 0:
+
+| Result | |
+| --- | --- |
+| 0 | here it is |
+| 1 | it doesn't exist, or is not of BitTorrent |
+| 2 | there is no `.torrent` yet: a magnet link that is still asking for it |
+| 3 | the file can't be read |
+| 4 | it has more than 8 MB |
+
+Only the owner of the download and the administrators can ask for it, because the file has the complete addresses of the trackers, and only the administrators for a shared file. The others get a `Request_refused`, the same one as if it didn't exist.
+
+The opcodes 67, 68 and 82 to 84 are not used. A program can see in the first message of the core if it knows this one: its last opcode is 85 or more.
+
 ## Users and groups
 
 Since the version 44. The program sends `GetAccounts` (69), and the core answers with `Accounts` (61), and again after each change.
@@ -395,7 +424,7 @@ The answer to each one is an `Account_result` (62): the number, the opcode (int1
 | 43 | `Request_refused` |
 | 44 | users and groups |
 | 45 | availability of the options |
-| 46 | SHA-256 of the shared files, and the ones that are not shared anymore. Options that wait for a restart. State of the server and its disks. Trackers of a download |
+| 46 | SHA-256 of the shared files, and the ones that are not shared anymore. Options that wait for a restart. State of the server and its disks. Trackers of a download, and its `.torrent` |
 
 They are written in more detail in the comment at the start of `guiProto.ml`.
 

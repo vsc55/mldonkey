@@ -608,6 +608,8 @@ let with_own_file gui num f =
 let with_visible_file gui num f =
   with_file gui num "see" user2_allow_file_view f
 
+let max_torrents_in_buffer = 32 * 1024 * 1024
+
 (* Set the options, except the ones that can't be set *)
 let set_options gui list =
   let o = gui.gui_conn in
@@ -1271,6 +1273,30 @@ let gui_reader (gui: gui_record) t _ =
               with_visible_file gui num (fun file ->
                   gui_send gui (P.Trackers (num,
                       file_trackers file gui.gui_conn.conn_user.ui_user)))
+          | P.GetTorrentFile (kind, num) ->
+              (* without the rights, the same answer for the ones that don't exist *)
+              let send torrent =
+                (match torrent, gui.gui_sock with
+                 | Torrent_file_data _, Some sock ->
+                     (* it can be bigger than the buffer, and the connection would be closed.
+                        Some of them: the program can ask for more before it reads the first one *)
+                     TcpBufferedSocket.set_max_output_buffer sock
+                       (!!interface_buffer + max_torrents_in_buffer)
+                 | _ -> ());
+                gui_send gui (P.Torrent_file (kind, num, torrent)) in
+              let user = gui.gui_conn.conn_user.ui_user in
+              let exists = match file_find num with _ -> true | exception Not_found -> false in
+              (match kind with
+               | 0 when exists || not (user2_is_admin user) ->
+                   with_file gui num "get the torrent of" user2_allow_file_admin (fun file ->
+                     send (file_torrent file))
+               | 1 ->
+                   if_admin gui ~num "get the torrents of the shared files" (fun () ->
+                     send (match (as_shared_impl (shared_find num)).impl_shared_file with
+                       | Some file -> file_torrent file
+                       | None -> Torrent_file_none
+                       | exception Not_found -> Torrent_file_none))
+               | _ -> send Torrent_file_none)
           | P.GetDisks ->
               if_admin gui "see the state of the server" (fun () ->
                   DriverSystem.disks (fun disks ->

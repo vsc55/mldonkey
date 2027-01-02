@@ -100,6 +100,7 @@ it will happen soon. *)
     mutable op_file_debug : ('a -> string);
     (* of a torrent, with their complete addresses *)
     mutable op_file_trackers : ('a -> CommonTypes.tracker list option);
+    mutable op_file_torrent : ('a -> CommonTypes.torrent_file);
     mutable op_file_proposed_filenames : ('a -> string list);
   }
 
@@ -254,6 +255,10 @@ let tracker_host address =
       (* without user and password *)
       let host = try String2.after host (String.rindex host '@' + 1) with Not_found -> host in
       String.sub address 0 start ^ host
+
+let file_torrent file =
+  let impl = as_file_impl file in
+  impl.impl_file_ops.op_file_torrent impl.impl_file_val
 
 let file_trackers file user =
   let impl = as_file_impl file in
@@ -1111,6 +1116,7 @@ let new_file_ops network =
       op_file_print_sources = (fun _ _ -> fni network "file_print_sources");
       op_file_debug = (fun _ -> "");
       op_file_trackers = (fun _ -> None);
+      op_file_torrent = (fun _ -> Torrent_file_none);
       op_file_proposed_filenames = (fun impl -> []);
     }
   in
