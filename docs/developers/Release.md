@@ -32,7 +32,7 @@ The release has:
 | `mldonkey-X.Y.Z-gentoo-overlay.tar.bz2` | an overlay with an ebuild, made from the one of 3.2.1 in Gentoo |
 | `SHA256SUMS` | the sums of all |
 
-The notes are the part of that version in `CHANGES.md`. The files are not signed.
+The notes are the part of that version in `CHANGES.md`. Its first line can be `Important: ...`, in one line, and the page shows it as a notice: only for something serious, like a version that is not compatible with the previous one or an urgent security update. The other versions start with the changes. The files are not signed.
 
 The packages are built in containers, not in the machines of GitHub: these build programs that need a processor with x86-64-v3, and don't start in the others.
 
