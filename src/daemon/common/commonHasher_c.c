@@ -35,6 +35,7 @@
 #define METHOD_MD5      Val_int(1)
 #define METHOD_SHA1     Val_int(2)
 #define METHOD_TIGER     Val_int(3)
+#define METHOD_SHA256   Val_int(4)
 
 #define JOB_BEGIN_POS   1
 #define JOB_LEN         2
@@ -47,6 +48,7 @@
 #include "../../utils/lib/md5.h"
 #include "../../utils/lib/sha1_c.h"
 #include "../../utils/lib/tiger.h"
+#include "../../utils/lib/sha256_c.h"
 
 
 
@@ -120,6 +122,24 @@ COMPLETE_HASH(sha1,SHA1_CTX,sha1_begin,sha1_hash, sha1_end)
 COMPLETE_HASH(md5,md5_state_t,md5_init,md5_append,md5_finish)
 COMPLETE_HASH(md4,MD4_CTX,MD4Init,MD4Update,md4_finish)
 
+/* One part of a file. The state is before and after it in the result: after an
+   error, or if the file is shorter, it has less bytes than it should */
+static void sha256_fd_part(OS_FD fd, OFF_T pos, OFF_T len, char *state)
+{
+  sha256_ctx context;
+
+  memcpy(&context, state, sizeof(context));
+  if (hasher_lseek(fd, pos) < 0) return;
+  while (len > 0) {
+    ssize_t nread = hasher_read(fd, (char *) local_hash_buffer,
+      HASH_BUFFER_LEN > len ? len : HASH_BUFFER_LEN);
+    if (nread <= 0) break;
+    sha256_add(&context, local_hash_buffer, nread);
+    len -= nread;
+  }
+  memcpy(state, &context, sizeof(context));
+}
+
 static void tiger_tree_fd(OS_FD fd, OFF_T len, OFF_T pos, 
   OFF_T block_size, char *digest)
 {
@@ -164,7 +184,7 @@ static void tiger_tree_fd(OS_FD fd, OFF_T len, OFF_T pos,
 static int volatile  job_done = 1;
 
 /* We use these variables for thread communication */
-static char volatile job_result[64];
+static char volatile job_result[sizeof(sha256_ctx) > 64 ? sizeof(sha256_ctx) : 64];
 static OS_FD volatile  job_fd = 0;
 static OFF_T volatile job_begin_pos = 0;
 static OFF_T volatile job_len = 0; /* a long has only 32 bits on some systems */
@@ -252,6 +272,10 @@ static void * hasher_thread(void * arg)
         tiger_tree_fd(job_fd, job_len, 0, bsize, p_job_result);
       break;
 
+      case METHOD_SHA256:
+        sha256_fd_part(job_fd, job_begin_pos, job_len, p_job_result);
+      break;
+
       default:
       printf("commonHasher_c.c: method not implemented\n");
       exit(2);
@@ -272,6 +296,9 @@ value ml_job_start(value job_v, value fd_v)
   job_len = Int64_val(Field(job_v, JOB_LEN));
   if (job_len < 0) job_len = 0; /* the hash will be wrong */
   job_method = Field(job_v, JOB_METHOD);
+  /* it continues from here. The thread has no job now: it doesn't use this */
+  if (job_method == METHOD_SHA256)
+    memcpy(p_job_result, String_val(Field(job_v, JOB_RESULT)), sizeof(sha256_ctx));
 
 /*  fprintf(stderr,"ml_job_start\n"); */
 

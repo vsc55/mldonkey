@@ -142,7 +142,11 @@ let get_float s pos =
 
 let get_uid s pos =
   let uid, pos = get_string s pos in
-  Uid.of_string uid, pos
+  (* the networks don't know it: Uid.of_string doesn't accept it *)
+  let sha256 = "urn:sha256:" in
+  (if String2.starts_with uid sha256
+   then Uid.create (Sha256 (String2.after uid (String.length sha256)))
+   else Uid.of_string uid), pos
 
 let rec get_query s pos =
   let op = get_uint8 s pos in

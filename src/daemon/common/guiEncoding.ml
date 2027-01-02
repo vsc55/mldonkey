@@ -760,7 +760,11 @@ let buf_shared_info proto buf s =
         ) s.shared_uids;
       buf_md4 buf !md4
     else
-      buf_list buf buf_uid s.shared_uids;
+      buf_list buf buf_uid
+        (if proto > 45 then s.shared_uids
+         (* they can fail with a type that they don't know *)
+         else List.filter (fun uid ->
+           match Uid.to_uid uid with Sha256 _ -> false | _ -> true) s.shared_uids);
   if proto > 36 then
     buf_sub_files proto buf s.shared_sub_files;
   if proto > 40 then
@@ -1439,7 +1443,18 @@ let _ =
       end;
     assert (check_to_gui (Shared_file_upload (1, Int64.zero, 32)));
     assert (check_to_gui (Shared_file_unshared 2));
-(* Shared_file_info ??? *)
+    let shared = { shared_num = 3; shared_network = 2; shared_filename = "name";
+        shared_size = 1L; shared_uploaded = 2L; shared_requests = 4;
+        shared_uids = [Uid.create (Ed2k Md4.one)]; shared_sub_files = []; shared_magic = None } in
+    if best_gui_version > 40 then begin
+      let sha256 = { shared with shared_magic = Some "text";
+          shared_uids = shared.shared_uids @ [Uid.create (Sha256 (String.make 64 'a'))] } in
+      let encoded m = let buf = Buffer.create 100 in to_gui buf m; Buffer.contents buf in
+      let shared = { shared with shared_magic = Some "text" } in
+      assert (check_to_gui (Shared_file_info shared));
+      if best_gui_version > 45 then assert (check_to_gui (Shared_file_info sha256))
+      else assert (encoded (Shared_file_info sha256) = encoded (Shared_file_info shared))
+    end;
     let option = { Options.option_name = "option"; option_shortname = "option";
         option_desc = "message"; option_value = "false"; option_default = "true";
         option_advanced = true; option_restart = false; option_public = false;

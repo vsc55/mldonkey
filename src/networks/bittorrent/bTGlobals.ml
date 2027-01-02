@@ -142,6 +142,7 @@ let unshare_file file =
   | Some s ->
       begin
         file.file_shared <- None;
+        CommonShared.shared_remove s;
         decr CommonGlobals.nshared_files;
         CommonShared.shared_calculate_total_bytes ()
       end

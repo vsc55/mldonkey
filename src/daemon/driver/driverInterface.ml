@@ -77,6 +77,10 @@ let gift_gui_send gui t =
 let gui_send gui t =
   gui.gui_send gui t
 
+(* if it understands this message as in version 46 *)
+let gui_has_46 gui opcode =
+  gui.gui_proto_to_gui_version.(opcode) > 45
+
 let binary_result_handler gui num r =
   gui_send gui (P.Search_result (num, r.stored_result_num, None)) 
 
@@ -257,6 +261,10 @@ let send_event gui ev =
 
   | Network_info_event n ->
       gui_send gui (P.Network_info (network_info n))
+
+  | Shared_removed_event num ->
+      if user2_can_view_uploads gui.gui_conn.conn_user.ui_user then
+        gui_send gui (P.Shared_file_unshared num)
 
   | _ ->  lprintf "Event not treated\n"
     
@@ -1461,7 +1469,16 @@ let rec update_events list =
               add_gui_event event
           
           | Shared_info_event sh ->
-              update_shared_info sh
+              (* the other ones only get it after the login and when they ask: for
+                 that, it does not count as sent *)
+              with_guis (fun gui ->
+                  if gui_has_46 gui 48 && not gui.gui_poll then
+                    addevent gui.gui_events.gui_shared_files (shared_num sh) true)
+
+          | Shared_removed_event _ ->
+              with_guis (fun gui ->
+                  if gui_has_46 gui 35 then
+                    gui.gui_events.gui_new_events <- event :: gui.gui_events.gui_new_events)
           
           | Result_info_event r ->
               update_result_info r

@@ -31,7 +31,7 @@ let gui_extension_poll = 1
   
 let to_gui_last_opcode = 62
 let from_gui_last_opcode = 78
-let best_gui_version = 45
+let best_gui_version = 46
   
 (* I will try to report all changes to the protocol here: send me patches
 if I don't !
@@ -142,6 +142,18 @@ Version 45:
       available. It doesn't change while the core runs. An option that is in both
       messages has the same number. These options are off, and the answer to a
       request that turns one on is a message 60, as before.
+
+Version 46: integers are int32 if nothing else is said.
+  Core -> GUI: message 48 [SHARED_FILE_INFO]
+    The list of uids can have one more at the end: urn:sha256: and 64 hexadecimal
+      digits in lower case. Without it, the core does not know it: it is computed
+      once for each file, in the background, and it can be turned off. The torrents
+      do not have it.
+    It is also sent without a request, complete, when that SHA-256 is known.
+  Core -> GUI: message 35 [SHARED_FILE_UNSHARED]
+    Until now it was never sent. The file with this number is not shared anymore: it
+      was removed, or its contents have changed. The new ones have another number.
+      The GUI can get it for a number that it does not know.
 
   *)
   

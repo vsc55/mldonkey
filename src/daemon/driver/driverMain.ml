@@ -443,6 +443,7 @@ or getting a binary compiled with glibc %s.\n\n")
 (*  lprintf "(1) CommonComplexOptions.load\n"; *)
   CommonComplexOptions.load ();
   CommonUploads.load ();
+  CommonSha256.load ();
   CommonStats.load ();
 
 (*  lprintf "(2) CommonComplexOptions.load done\n"; *)

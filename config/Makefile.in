@@ -194,6 +194,7 @@ LIB_SRCS=   \
   $(LIB)/charsetstubs.c $(LIB)/charset.ml \
   $(LIB)/gettext.ml4 $(LIB)/md5_c.c $(LIB)/sha1_c.c \
   $(LIB)/tiger.c \
+  $(LIB)/sha256_c.c \
   $(LIB)/passwordHash_c.c $(LIB)/passwordHash.ml \
   $(LIB)/stubs_c.c  $(LIB)/set2.ml $(LIB)/queues.ml \
   $(LIB)/verificationBitmap.ml
@@ -262,6 +263,7 @@ COMMON_CLIENT_SRCS= \
   $(COMMON)/commonWeb.ml \
   $(COMMON)/commonBlocking.ml  \
   $(COMMON)/commonComplexOptions.ml \
+  $(COMMON)/commonSha256.ml \
   $(COMMON)/commonShared.ml \
   $(COMMON)/commonRoom.ml \
   $(COMMON)/commonSearch.ml \
@@ -1841,3 +1843,6 @@ src/utils/lib/sha1_c.o: src/utils/lib/sha1_c.h \
 
 src/daemon/common/commonHasher_c.o: src/utils/lib/sha1_c.h
 src/utils/lib/stubs_c.o: src/utils/lib/sha1_c.h
+src/utils/lib/sha256_c.o: src/utils/lib/sha256_c.h
+src/utils/lib/passwordHash_c.o: src/utils/lib/sha256_c.h
+src/daemon/common/commonHasher_c.o: src/utils/lib/sha256_c.h

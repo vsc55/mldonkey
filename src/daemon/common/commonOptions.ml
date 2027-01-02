@@ -1623,6 +1623,12 @@ let () =
       Unix32.create_dir_mode := Misc.int_of_octal_string !!create_dir_mode
   )
 
+let share_compute_sha256 = define_expert_option current_section ["share_compute_sha256"]
+  "Compute the SHA-256 of the shared files and of the finished downloads, to compare
+  them with the one that a web site publishes. Each file is read once, when there are
+  no other hashes to compute. Without it, the ones that are already computed are kept"
+    bool_option true
+
 let create_mlsubmit = define_expert_option current_section ["create_mlsubmit"]
   "Should the MLSUBMIT.REG file be created"
     bool_option true

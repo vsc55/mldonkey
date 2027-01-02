@@ -14,6 +14,15 @@ Documentation
 * the documentation is new: a guide for the installation, the first start, the interfaces, the networks, the downloads and the users, the GUI protocol with all its messages, and the architecture of the sources. Each network has a page with the format of its messages, in which order they go, and what is missing in ours. With drawings of what is done in each step. It starts in docs/README.md, and it is also a web site, https://vsc55.github.io/mldonkey/, with the one of the last version
 * some documents are in another place: docs/Docker.md is now docs/guide/docker.md, docs/BitTorrent-PEX.md is docs/protocols/bittorrent-pex.md, and docs/developers/Gnutella2.md is docs/protocols/gnutella2.md. The old notes and specifications of docs are in docs/pending
 
+New
+
+* the SHA-256 of the shared files and of the finished downloads, to compare them with the one that a web site publishes. Each file is read once, when there are no other hashes to compute, and the hash is saved in `shared_sha256.ini`. The option `share_compute_sha256` turns it off
+
+GUI protocol 46 (docs/protocols/gui.md)
+
+* a shared file has its SHA-256 (message 48), and it is sent again when it is known
+* message 35: a file is not shared anymore. Until now a GUI only knew it after connecting again
+
 3.3.0 - 2027/01/02
 ------------------
 

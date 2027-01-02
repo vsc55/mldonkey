@@ -44,6 +44,7 @@ type uid_type =
 | Md5Ext of Md5Ext.t     (* for Fasttrack *)
 | BTUrl of Sha1.t
 | FileTP of Md4.t
+| Sha256 of string (* hexadecimal digits in lower case. Only for the GUIs *)
 | NoUid
   
 and file_uid_id = 
@@ -73,6 +74,8 @@ let string_of_uid_sep uid sep =
       "urn" ^ sep ^ "btih" ^ sep ^ (Sha1.to_string url)
   | FileTP file ->
       "urn" ^ sep ^ "filetp" ^ sep ^ (Md4.to_string file)
+  | Sha256 hash ->
+      "urn" ^ sep ^ "sha256" ^ sep ^ hash
   | NoUid -> ""
 
 let string_of_uid uid =
@@ -865,6 +868,7 @@ and event =
 | Room_info_event of room
 | Result_info_event of result
 | Shared_info_event of shared
+| Shared_removed_event of int (* its number *)
 | Network_info_event of network
 
 | Client_new_file_event of client * string * result

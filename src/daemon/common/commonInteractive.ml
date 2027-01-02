@@ -429,9 +429,13 @@ let rec file_try_commit file =
             begin
               try
                 if not (Unix2.is_directory new_name) then
-                  ignore (CommonShared.new_shared
-                      incoming.shdir_dirname incoming.shdir_priority
-                      best_name new_name);
+                  begin
+                    (* one more step of the download, also if no network shares it *)
+                    CommonSha256.want (Filename2.normalize new_name);
+                    ignore (CommonShared.new_shared
+                        incoming.shdir_dirname incoming.shdir_priority
+                        best_name new_name)
+                  end
               with e ->
                   lprintf_nl "Exception %s while trying to share committed file"
                     (Printexc2.to_string e);

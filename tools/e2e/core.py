@@ -238,6 +238,34 @@ class Gui:
             answers += self.read()
         return answers
 
+class Fields:
+    """the fields of a message, in their order"""
+    def __init__(self, data):
+        self.data, self.pos = data, 0
+
+    def number(self, format):
+        n = struct.unpack_from('<' + format, self.data, self.pos)[0]
+        self.pos += struct.calcsize('<' + format)
+        return n
+
+    def text(self):
+        n = self.number('H')
+        self.pos += n
+        return self.data[self.pos - n:self.pos].decode()
+
+    def list(self, element):
+        return [element() for _ in range(self.number('H'))]
+
+    def rest(self):
+        return self.data[self.pos:]
+
+def shared_file(data):
+    """message 48, since version 41: number, network, name, size and uids. Not for torrents of several files"""
+    f = Fields(data)
+    num, network, name, size = f.number('i'), f.number('i'), f.text(), f.number('q')
+    f.pos += 12
+    return num, network, os.path.basename(name), size, f.list(f.text)
+
 def console(messages):
     return b''.join(d for op, d in messages if op == 19).decode('latin1')
 
