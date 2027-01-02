@@ -81,6 +81,13 @@ core.telnet('ann', LINK)
 found = until(lambda: 'magnet-ok.bin' in core.admin('vd'), 120, 2)
 check('the torrent arrives', found, (asked, core.log()[-300:]))
 check('it is of the user of the link', re.search(r' ann +g +magnet-ok\.bin', core.admin('vd')), core.admin('vd'))
+number = int(re.search(r'\[\w+ *(\d+) *\][^\n]*magnet-ok', core.admin('vd')).group(1)) if found else 0
+messages = core.gui('ann', 46).send(gui_message(85, struct.pack('<h', 0), int32(number)), expect=69)
+answer = Fields(next((d for op, d in messages if op == 69), struct.pack('<hih', 0, 0, -1)))
+fields = [answer.number('h'), answer.number('i'), answer.number('h')]
+check('a GUI can save it', fields == [0, number, 0] and answer.number('b') == 0 and answer.text().endswith('.torrent')
+      and answer.number('i') == len(answer.rest()) and bencode(bdecode(answer.rest())[0][b'info']) == info,
+      (fields, answer.data[:200]))
 check('the false client was asked too', asked[FALSE], asked)
 check('its data is refused', 'does not match the info hash' in core.log(), core.log()[-600:])
 until(lambda: len(connections[GOOD]) > 1, 20)
