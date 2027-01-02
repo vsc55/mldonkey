@@ -43,7 +43,10 @@ type request = {
     req_request : http_request;
     req_referer : Url.url option;
     req_retry : int;
+    (** redirections to follow, and how many times to ask again *)
     req_max_retry : int;
+    (** ask again later a server that answers 502, 503 or 504 *)
+    req_retry_unavailable : bool;
     req_save : bool;
     (** maximum time whole request processing is allowed to take, in seconds *)
     req_max_total_time : float;
@@ -63,14 +66,22 @@ val basic_request : request
 
 (** either HTTP error code or low-level network error or DNS, or a redirection
     to an address that is not supported. [`Certificate]: why the one of an https
-    server is not accepted. [`Cut]: an https answer without its end *)
+    server is not accepted. [`Cut]: an https answer without its end.
+    [`Redirection]: why a redirection was not followed *)
 type error = [ `Not_supported of string | `HTTP of int | `RST of BasicSocket.close_reason | `DNS | `Block of Ip.t
-  | `Certificate of string | `Cut ]
+  | `Certificate of string | `Cut | `Redirection of string ]
 val show_error : error -> string
 
 (** [not_supported proxy url]: why this address can't be used, or None. The
     requests raise Failure with this text *)
 val not_supported : (string * int * (string * string) option) option -> string -> string option
+
+(** [location_url url location]: where the page [url] redirects to. Raises Failure.
+    [redirection_error proxy url]: why it can't be followed, or None *)
+val site_url : Url.url -> string
+val host_header : Url.url -> string
+val location_url : Url.url -> string -> Url.url
+val redirection_error : (string * int * (string * string) option) option -> Url.url -> error option
 
 val get_page : request -> content_handler -> (unit -> unit) -> (error -> unit) -> unit
 val wget : ?ferr:(error -> unit) -> request -> (string -> unit) -> unit

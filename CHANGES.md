@@ -27,6 +27,13 @@ HTTPS
 * it needs GnuTLS 3.6.3 or newer. Without it, or with `configure --disable-tls`, everything is as in 3.3.0
 * a redirection from https to http doesn't take the password nor the cookies with it
 
+HTTP downloads
+
+* the command `http`, and a download that continues, follow the redirections, up to 10. Until now the download was paused with an error that didn't say why. The address of the user is the one that is saved: if the other one was only for a time, the next part is asked from the first one again
+* a file that the server can send compressed, as many texts, arrived cut and was taken as complete: the core asked for the size of the compressed one
+* a redirection that can't be followed says the reason: more than 10, to ftp, or to nowhere. And a server that doesn't say the size of the file
+* the request says the port of the server, if it is not the usual one
+
 BitTorrent
 
 * `vd` and the web interface say why a tracker does not work, also if it does not answer: until now only what the tracker itself refused was shown

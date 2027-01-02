@@ -46,13 +46,16 @@ module ClientOption = struct
           c
       | _ -> failwith "Options: Not a client"
 
-    let client_to_value c =
+    let to_value hostname port proto referer =
       Options.Module [
-        "client_hostname", string_to_value c.client_hostname;
-        "client_port", int_to_value c.client_port;
-        "client_proto", string_to_value c.client_proto.proto_string;
-        "client_referer", string_to_value c.client_referer;
+        "client_hostname", string_to_value hostname;
+        "client_port", int_to_value port;
+        "client_proto", string_to_value proto;
+        "client_referer", string_to_value referer;
       ]
+
+    let client_to_value c =
+      to_value c.client_hostname c.client_port c.client_proto.proto_string c.client_referer
 
     let t =
       define_option_class "Client" value_to_client client_to_value
@@ -103,9 +106,12 @@ let file_to_value file =
       "file_id", string_to_value (Md4.to_string file.file_id);
       "file_sources",
       list_to_value (fun c ->
-          let n = (find_download file c.client_downloads).download_url in
-          SmallList [ClientOption.client_to_value c;
-            string_to_value (Url.to_string n)]
+          let d = find_download file c.client_downloads in
+          let client, url = match d.download_first with
+            | None -> ClientOption.client_to_value c, d.download_url
+            | Some (url, referer) ->
+                ClientOption.to_value url.Url.server url.Url.port url.Url.proto referer, url in
+          SmallList [client; string_to_value (Url.to_string url)]
       ) file.file_clients;
     ]
   in

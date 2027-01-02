@@ -12,8 +12,9 @@ downloads = lambda: core.admin('vd')
 
 print('--- downloads')
 core.admin('http ' + good.url('one.bin'), 'http ' + good.url('two.bin', IP), 'dllink https://%s/three.bin' % NAME,
-           'dllink ' + plain.url('to/four.bin'), 'dllink ' + back.url('to/five.bin'))
-for name in 'one', 'two', 'three', 'four', 'five':
+           'dllink ' + plain.url('to/four.bin'), 'dllink ' + back.url('to/five.bin'),
+           'http ' + plain.url('to/seven.bin'), 'http ' + back.url('to/eight.bin'))
+for name in 'one', 'two', 'three', 'four', 'five', 'seven', 'eight':
     check('%s.bin arrives' % name, until(lambda: arrived(core, name + '.bin'), 40), (downloads(), core.log()[-900:]))
 check('with the name of the site', NAME in good.names, good.names)
 check('but an address is never sent as a name', IP not in good.names and None in good.names, good.names)

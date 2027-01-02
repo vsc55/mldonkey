@@ -38,7 +38,7 @@ type http_request =
 | TRACE
 
 type error = [ `Not_supported of string | `HTTP of int | `RST of BasicSocket.close_reason | `DNS | `Block of Ip.t
-  | `Certificate of string | `Cut ]
+  | `Certificate of string | `Cut | `Redirection of string ]
 
 let show_error = function
 | `Not_supported reason -> reason
@@ -48,6 +48,7 @@ let show_error = function
 | `Block ip -> Printf.sprintf "Blocked connection to %s" (Ip.to_string ip)
 | `Certificate why -> "The certificate of the server is not accepted: " ^ why
 | `Cut -> "The connection was cut before the end"
+| `Redirection reason -> reason
 
 let verbose = ref false
 
@@ -63,6 +64,7 @@ type request = {
     req_referer : Url.url option;
     req_retry : int;
     req_max_retry : int;
+    req_retry_unavailable : bool;
     req_save : bool;
     req_max_total_time : float;
     req_filter_ip : (Ip.t -> bool);
@@ -89,6 +91,7 @@ let basic_request = {
     req_accept = "*/*";
     req_retry = 0;
     req_max_retry = 0;
+    req_retry_unavailable = true;
     req_save = false;
     req_max_total_time = infinite_timeout;
     req_filter_ip = (fun _ -> true);
@@ -149,6 +152,53 @@ let host_header url =
   let default = if is_https url then 443 else 80 in
   if url.port <> default then Printf.sprintf "%s:%d" host url.port else host
 
+(* without the page *)
+let site_url url = Printf.sprintf "%s://%s/" url.Url.proto (host_header url)
+
+let absolute_url = Str.regexp "[a-zA-Z][a-zA-Z0-9+.-]*://"
+
+(* Where a redirection goes: Location can be only a part of the address, and can't be
+   understood if it is the address of nothing *)
+let location_url old location =
+  let location = fst (String2.cut_at (String.trim location) '#') in
+  if location = "" then failwith "It redirects to nowhere";
+  let site = Printf.sprintf "%s://%s" old.Url.proto (host_header old) in
+  let rec relative dir s =
+    if String2.starts_with s "./" then relative dir (String2.after s 2)
+    else if String2.starts_with s "../" then
+      relative (if dir = "/" then dir else Filename.concat (Filename.dirname (Filename.dirname (dir ^ "x"))) "")
+        (String2.after s 3)
+    else dir ^ s in
+  let text =
+    if Str.string_match absolute_url location 0 then begin
+        let scheme = Str.match_end () in
+        String.lowercase (String.sub location 0 scheme) ^ String2.after location scheme
+      end
+    else if String2.starts_with location "//" then old.Url.proto ^ ":" ^ location
+    else if location.[0] = '/' then site ^ location
+    else if location.[0] = '?' then site ^ old.Url.short_file ^ location
+    else
+      let file = old.Url.short_file in
+      let dir = try String.sub file 0 (String.rindex file '/' + 1) with Not_found -> "/" in
+      site ^ relative dir location in
+  let url = Url.of_string text in
+  if url.Url.server = "" then failwith "It redirects to an address that is not right";
+  (* the password is only for the same server, and never without the encryption that it had *)
+  if url.Url.user = "" && old.Url.user <> ""
+    && String.lowercase url.Url.server = String.lowercase old.Url.server
+    && (url.Url.proto = old.Url.proto && url.Url.port = old.Url.port
+      || (old.Url.proto, old.Url.port, url.Url.proto, url.Url.port) = ("http", 80, "https", 443))
+  then Url.with_login url old.Url.user old.Url.passwd
+  else url
+
+(* Why a redirection can't be followed *)
+let redirection_error proxy url =
+  match not_supported proxy (Url.to_string url), url.Url.proto with
+  | Some reason, _ -> Some (`Not_supported reason)
+  | None, ("http" | "https") -> None
+  | None, proto -> Some (`Redirection (Printf.sprintf "It redirects to an address of %s, and only http%s can be used"
+      (String.escaped proto) (if Tls.available then " and https" else "")))
+
 let proxy_authorization r =
   match r.req_proxy with
   | Some (_,_,Some (login,password)) ->
@@ -186,7 +236,8 @@ let make_full_request r =
   List.iter (fun (a,b) ->
       Printf.bprintf res "%s: %s\r\n" (clean_header a) (clean_header b)
   ) r.req_headers;
-  Printf.bprintf res "Accept-Encoding: gzip\r\n";
+  (* the size that HEAD gives has to be the one of the file, and not of its compressed copy *)
+  if r.req_request <> HEAD then Printf.bprintf res "Accept-Encoding: gzip\r\n";
   Printf.bprintf res "User-Agent: %s\r\n" r.req_user_agent;
   Printf.bprintf res "Accept: %s\r\n" r.req_accept;
   Printf.bprintf res "Connection: close\r\n";
@@ -418,72 +469,56 @@ let rec get_page r content_handler f ferr =
         if buf.len > 0 then
           content_handler sock buf.len
 
-    | 301 | 302 | 304 | 307 | 308 ->
+    | 301 | 302 | 303 | 304 | 307 | 308 ->
         if !verbose then lprintf_nl "%d: Redirect" ans_code;
         let location = try snd (List.find (fun (name, _) ->
             String.lowercase name = "location") headers) with Not_found -> "" in
-        begin match not_supported r.req_proxy location with
-        | Some reason ->
+        let stop error =
+          ferr error;
+          close sock Closed_by_user in
+        begin match (try `Url (location_url old_url location) with
+            | Failure reason -> `Error (`Redirection reason)
+            | _ -> `Error (`Redirection "It redirects to an address that is not right")) with
+        | `Error error ->
+            lprintf_nl "%s: %s" (Url.to_string_no_args old_url) (show_error error);
+            print_headers ();
+            stop error
+        | `Url new_url ->
+        match redirection_error r.req_proxy new_url with
+        | Some error ->
             lprintf_nl "%s redirects to %s: %s" (Url.to_string_no_args old_url)
-              (String.escaped (fst (String2.cut_at location '?'))) reason;
-            ferr (`Not_supported reason);
-            close sock Closed_by_user
+              (String.escaped (Url.to_string_no_args new_url)) (show_error error);
+            stop error
+        | None when r.req_retry >= r.req_max_retry ->
+            lprintf_nl "%s: more than %d redirections, aborting." (Url.to_string_no_args old_url) r.req_max_retry;
+            stop (`Redirection (Printf.sprintf "It redirects more than %d times" r.req_max_retry))
         | None ->
-  let retrynum = r.req_retry in
-        if retrynum < r.req_max_retry then begin
-            try
-              let url = ref "" in
-            List.iter (fun (name, content) ->
-                  if String.lowercase name = "location" then
-                    url := content;
-                ) headers;
-            if !verbose then print_headers ();
-              let url =
-                if String2.check_prefix !url "." then url := String2.after !url 1;
-              if String.length !url > 0 && !url.[0] <> '/' 
-                then !url
-                else Printf.sprintf "%s://%s%s"
-                    (if is_https old_url then "https" else "http") (host_header old_url) !url
-              in
-
-              if !verbose then lprintf_nl "Redirected to %s" url;
-              r.req_url <- (Url.of_string url);
-              let new_url = Url.of_string url in
-              (* credentials were meant for the first host only *)
-              let same_host =
-                String.lowercase new_url.Url.server = String.lowercase old_url.Url.server
-                (* nor without the encryption that they had *)
-                && (is_https new_url || not (is_https old_url)) in
-              let headers =
-                if same_host then r.req_headers
-                else List.filter (fun (name, _) ->
-                    let name = String.lowercase name in
-                    name <> "cookie" && name <> "authorization") r.req_headers in
-              let r = { r with
-      req_url = new_url;
+            if !verbose then lprintf_nl "Redirected to %s" (Url.to_string_no_args new_url);
+            r.req_url <- new_url;
+            (* credentials were meant for the first host only *)
+            let same_host =
+              String.lowercase new_url.Url.server = String.lowercase old_url.Url.server
+              (* nor without the encryption that they had *)
+              && (is_https new_url || not (is_https old_url)) in
+            let headers =
+              if same_host then r.req_headers
+              else List.filter (fun (name, _) ->
+                  let name = String.lowercase name in
+                  name <> "cookie" && name <> "authorization") r.req_headers in
+            let r = { r with
+              req_url = new_url;
               req_headers = headers;
               (* as the browsers do: another host only knows the site, not the page *)
               req_referer = (match r.req_referer with
                 | Some u when not same_host -> Some { u with Url.short_file = "/" }
                 | referer -> referer);
-              req_retry = retrynum+1 
+              req_retry = r.req_retry + 1
             } in
             get_page r content_handler f ferr;
             replaced := true;
             close sock Closed_by_user
-            
-            with e ->
-                lprintf_nl "error understanding redirect response %d" ans_code;
-                print_headers ();
-                raise Not_found
-                
-          end
-        else begin
-          lprintf_nl "more than %d redirections, aborting." r.req_max_retry;
-          raise Not_found
         end
-        end
-          
+
     | 400 when r.req_request = HEAD ->
         lprintf_nl "Error 400 received for HEAD %s, re-try GET" (Url.to_string_no_args r.req_url);
         let r2 = {
@@ -503,7 +538,7 @@ let rec get_page r content_handler f ferr =
     | 502 | 503 | 504 ->
         if !verbose then lprintf_nl "%d: Unavailable" ans_code;
   let retrynum = r.req_retry in
-        if retrynum < r.req_max_retry then begin
+        if r.req_retry_unavailable && retrynum < r.req_max_retry then begin
           if !verbose then print_headers ();
       let seconds = (retrynum+1)*10 in
               lprintf_nl "retry %d/%d in %d seconds for %s"

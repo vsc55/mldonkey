@@ -217,7 +217,7 @@ let ssh_check_size file url start_download_file =
                   let size = String.sub line 6 (pos-6) in
                   let result_size = Int64.of_string size in
                   found := true;
-                  start_download_file result_size;
+                  start_download_file url result_size;
                   (try Unix.kill Sys.sigkill pid with _ ->());
                 end else
                 iter 0

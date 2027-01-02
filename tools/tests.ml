@@ -1285,6 +1285,34 @@ let test_https_urls () =
       "https://example.org:80/a", 80, "https://example.org:80/a";
       "https://192.0.2.1:8443/a", 8443, "https://192.0.2.1:8443/a" ]
 
+(* the address of a redirection, that can be only a part of it *)
+let test_location_url () =
+  List.iter (fun (old, location, expected) ->
+      let result = try Url.to_string (Http_client.location_url (Url.of_string old) location)
+        with Failure _ -> "failure" in
+      if result <> expected then begin
+          pr "Test location failed: %S from %s is %s and not %s" location old result expected;
+          incr failures
+        end)
+    [ "http://a.org/b/c?d", "https://x.org/y", "https://x.org/y";
+      "http://a.org/b/c?d", "HTTP://x.org:80/y#z", "http://x.org/y";
+      "https://a.org:8443/b/c?d", "//x.org/y", "https://x.org/y";
+      "https://a.org:8443/b/c?d", "/y?http://z", "https://a.org:8443/y?http://z";
+      "http://a.org/b/c?d=/e/", "y", "http://a.org/b/y";
+      "http://a.org/b/c", "./y", "http://a.org/b/y";
+      "http://a.org/b/c/d", "../../y", "http://a.org/y";
+      "http://a.org/b", "../../y", "http://a.org/y";
+      "http://a.org/b/c?d", "?y", "http://a.org/b/c?y";
+      "http://a.org/b", "", "failure";
+      "http://a.org/b", "http:///y", "failure";
+      (* the password: only for the same server, and not without encryption *)
+      "http://u:p@a.org/b", "/y", "http://u:p@a.org/y";
+      "http://u:p@a.org/b", "https://a.org/y", "https://u:p@a.org/y";
+      "http://u:p@a.org/b", "http://v:q@a.org/y", "http://v:q@a.org/y";
+      "http://u:p@a.org/b", "http://x.org/y", "http://x.org/y";
+      "http://u:p@a.org/b", "http://a.org:81/y", "http://a.org:81/y";
+      "https://u:p@a.org/b", "http://a.org/y", "http://a.org/y" ]
+
 let test_directory_error () =
   test ~s:"directory error: text and log" (fun () ->
     let name = Filename.temp_file "mldonkey_test" "" in
@@ -1497,6 +1525,7 @@ let () =
   test_xml ();
   test_http_request ();
   test_https_urls ();
+  test_location_url ();
   test_directory_error ();
   test_mail ();
   test_valid_peer ();

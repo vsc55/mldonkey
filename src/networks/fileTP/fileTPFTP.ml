@@ -449,7 +449,7 @@ let ftp_check_size file url start_download_file =
                       in
                       if !verbose then lprintf_nl "FOUND SIZE %s: [%Ld]" basename result_size;
                       close sock Closed_by_user;  (* Disconnect so connect_client connects *)
-                      start_download_file result_size;
+                      start_download_file url result_size;
                     | "530 " ->
                       let reason = String.sub line 4 (slen - 4) in
                       if not (retry_530 reason) then begin

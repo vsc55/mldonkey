@@ -119,7 +119,9 @@ let download_finished file =
       List.iter (fun c ->
           List.iter (fun d ->
               if d.download_file == file then
-                old_files =:= d.download_url :: !!old_files
+                old_files =:= (match d.download_first with
+                  | Some (url, _) -> url
+                  | None -> d.download_url) :: !!old_files
           ) c.client_downloads;
           c.client_downloads <- remove_download file c.client_downloads;
       ) file.file_clients
@@ -228,6 +230,74 @@ let get_from_client sock (c: client) =
           end
   in
   iter c.client_downloads
+
+(* The file of this download is in another address, that can be in another server. It
+   returns its source *)
+let move_source c d url referer first hops =
+  let file = d.download_file in
+  (match d.download_uploader with
+    | None -> ()
+    | Some up ->
+        CommonSwarming.unregister_uploader up;
+        d.download_ranges <- [];
+        d.download_uploader <- None);
+  let proto = find_proto url.Url.proto in
+  let n = new_client proto url.Url.server url.Url.port referer in
+  if n.client_proto != proto then
+    failwith (Printf.sprintf "%s:%d is already used with %s" url.Url.server url.Url.port n.client_proto.proto_string);
+  if n == c then begin
+      d.download_url <- url;
+      d.download_first <- first;
+      d.download_hops <- hops;
+      if not (List.memq file c.client_in_queues) then begin
+          Queue.put file.file_clients_queue (0,c);
+          c.client_in_queues <- file :: c.client_in_queues
+        end
+    end else begin
+      (* the other server can have this file already, as a mirror *)
+      let is_new = not (List.memq n file.file_clients) in
+      c.client_downloads <- remove_download file c.client_downloads;
+      file.file_clients <- List2.removeq c file.file_clients;
+      file_remove_source (as_file file) (as_client c);
+      if c.client_downloads = [] then begin
+          disconnect_client c Closed_by_user;
+          client_remove c
+        end;
+      add_download file n url;
+      let d = find_download file n.client_downloads in
+      if is_new then d.download_first <- first;
+      d.download_hops <- hops
+    end;
+  n
+
+let max_redirections = 10
+
+(* [url]: where the address of this download redirects to. It raises Failure with the reason
+   if it can't be used *)
+let follow_redirection c d url =
+  (match Http_client.redirection_error None url with
+    | Some e -> failwith (Http_client.show_error e)
+    | None -> ());
+  if d.download_hops >= max_redirections then
+    failwith (Printf.sprintf "It redirects more than %d times" max_redirections);
+  let old = d.download_url in
+  let referer =
+    if c.client_referer = "" || old.Url.proto = "https" && url.Url.proto <> "https" then ""
+    else if String.lowercase url.Url.server = String.lowercase old.Url.server then c.client_referer
+    else
+      (* another server only knows the site *)
+      try Http_client.site_url (Url.of_string c.client_referer) with _ -> "" in
+  let first = match d.download_first with
+    | None -> Some (old, c.client_referer)
+    | first -> first in
+  if !verbose then lprintf_nl "%s is now in %s" (file_best_name d.download_file) (Url.to_string_no_args url);
+  move_source c d url referer first (d.download_hops + 1)
+
+(* A redirection can be only for a time: the next try is with the address that the user gave *)
+let forget_redirection c d hops =
+  match d.download_first with
+  | Some (url, referer) -> ignore (move_source c d url referer None hops)
+  | None -> d.download_hops <- hops
 
 let init_client c sock =
   TcpBufferedSocket.set_read_controler sock download_control;
@@ -345,10 +415,17 @@ let manage_hosts () =
               List.iter (fun d ->
                   if d.download_file == file then
                     let url = d.download_url in
-                    proto.proto_check_size file url (fun size ->
+                    proto.proto_check_size file url (fun final size ->
                         if size < 0L then failwith "invalid file size";
-                        set_file_size file size;
-                      connect_client c;
+                        match
+                          if Url.to_string final = Url.to_string url then c
+                          else follow_redirection c d final
+                        with
+                        | c ->
+                            set_file_size file size;
+                            connect_client c
+                        | exception Failure reason ->
+                            pause_for_cause file reason (CommonUserDb.admin_user ())
                     );
               ) c.client_downloads
             else begin

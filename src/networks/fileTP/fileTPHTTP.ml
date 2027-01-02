@@ -57,7 +57,7 @@ let http_send_range_request c range sock d =
               | FileByIndex (index, name) ->
                   Printf.bprintf buf "GET /get/%d/%s HTTP/1.1\r\n" index
                     name); *)
-  Printf.bprintf buf "Host: %s\r\n" (Http_client.check_host c.client_hostname);
+  Printf.bprintf buf "Host: %s\r\n" (Http_client.host_header url);
   Printf.bprintf buf "User-Agent: %s\r\n" (get_user_agent ());
   Printf.bprintf buf "Referer: %s\r\n" (Http_client.clean_header c.client_referer);
   Printf.bprintf buf "Range: bytes=%s\r\n" range;
@@ -152,7 +152,22 @@ let rec client_parse_header c gconn sock header =
       end;
 
     if code < 200 || code > 299 then begin
-      pause_for_cause file (Printf.sprintf "%d" code) (CommonUserDb.admin_user ());
+      (* this connection is not for this file anymore *)
+      c.client_reconnect <- true;
+      (match code, d.download_first with
+        | (301 | 302 | 303 | 307 | 308), _ ->
+            (try
+                let location = try fst (List.assoc "location" headers) with Not_found -> "" in
+                ignore (follow_redirection c d (Http_client.location_url d.download_url location))
+              with e ->
+                  let reason = match e with
+                    | Failure reason -> reason
+                    | _ -> "It redirects to an address that is not right" in
+                  pause_for_cause file (Printf.sprintf "%d: %s" code reason) (CommonUserDb.admin_user ()))
+        | (401 | 403 | 404 | 410), Some _ when d.download_hops = 0 ->
+            forget_redirection c d 1
+        | _ ->
+            pause_for_cause file (Printf.sprintf "%d" code) (CommonUserDb.admin_user ()));
       failwith "Bad HTTP code";
     end;
 
@@ -253,6 +268,7 @@ let rec client_parse_header c gconn sock header =
       with _ -> ()
     );
 
+    d.download_hops <- 0;
     set_client_state c (Connected_downloading (file_num file));
     let counter_pos = ref start_pos in
     gconn.gconn_handler <- Reader (fun gconn sock ->
@@ -368,19 +384,25 @@ let http_check_size file url start_download_file =
       H.req_url = url;
       H.req_proxy = !CommonOptions.http_proxy;
       H.req_request = H.HEAD;
+      H.req_max_retry = max_redirections;
+      (* no: the download is paused, and its user knows it *)
+      H.req_retry_unavailable = false;
       H.req_user_agent = get_user_agent ();
     } in
 
   H.whead2 r (fun headers ->
       let content_length = ref None in
+      (* the last one, after the redirections. It is before the headers of the server *)
+      let final = try Url.of_string (List.assoc "Location" headers) with Not_found -> url in
       List.iter (fun (name, content) ->
           if String.lowercase name = "content-length" then
         try content_length := Some (Int64.of_string content)
         with _ -> lprintf_nl "bad content length [%s]" content;
       ) headers;
     (match !content_length with
-        None -> failwith "Unable to start download (HEAD failed)"
-    | Some result_size -> start_download_file result_size);
+        None ->
+          pause_for_cause file "The server does not say the size of the file" (CommonUserDb.admin_user ())
+    | Some result_size -> start_download_file final result_size);
   )
   (fun e -> pause_for_cause file (H.show_error e) (CommonUserDb.admin_user ()))
 

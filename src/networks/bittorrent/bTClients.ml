@@ -405,7 +405,7 @@ let connect_trackers file event need_sources f =
                         if event <> "stopped" then tracker_rejected t why
                     | `HTTP code -> failed Tracker_http_error (string_of_int code)
                     | `Block _ -> failed Tracker_other_error tracker_in_this_host
-                    | `Not_supported reason -> failed Tracker_other_error reason)
+                    | `Not_supported reason | `Redirection reason -> failed Tracker_other_error reason)
               with exn ->
                 lprintf_nl ~exn "tracker %s" url;
                 failed Tracker_other_error
