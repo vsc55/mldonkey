@@ -13,38 +13,54 @@ GitHub Actions makes the release when a tag `vX.Y.Z` is pushed, with `.github/wo
    git push <remote> v3.3.0
    ```
 
-4. Actions does this, and stops if something fails:
+4. Actions does this, and makes no release if something fails:
    1. `Tests of this commit`: doesn't repeat the tests of the branch, it waits for them. Only if there are none, or they were cancelled, it does them now.
-   2. `Package`: builds the program that people download, tests it, and makes the files.
-   3. `Try the package`: installs it in a new system and runs it.
-   4. `Draft of the release`: only who can write in the repository sees it. Review it in the page of releases and publish it there.
-
-The versions until 3.2.2 have tags like `release-3-2-2`: these don't make a release.
+   2. `Sources`: checks the tag, and makes the sources, the overlay of Gentoo and the notes.
+   3. `Package`: builds and tests the program in each system.
+   4. `Install`: installs each package in a new system, uses it and removes it. Also with its service, and in Gentoo, where a fault doesn't stop the release.
+   5. `Docker image`: makes the image and tries it, without publishing it.
+   6. `Draft of the release`: only who can write in the repository sees it.
+5. Review the draft in the page of releases, and publish it. That starts `.github/workflows/docker.yml`, that publishes the image in `ghcr.io`, with the version and with `latest`. The first time, make that package public in its settings if it is not.
 
 The release has:
 
 | File | What it is |
 | --- | --- |
 | `mldonkey-X.Y.Z.tar.bz2` | the sources, the same files as the tag |
-| `mldonkey-X.Y.Z-ubuntu-26.04-x86_64.tar.bz2` | `mlnet` for Ubuntu 26.04, for any processor of 64 bits. It is built in a container: the machines of GitHub build programs that need a processor with x86-64-v3 |
-| `SHA256SUMS` | the sums of both |
+| `mldonkey-X.Y.Z-debian-13-amd64.deb` | the package `mldonkey-server` for Debian 13 |
+| `mldonkey-X.Y.Z-ubuntu-26.04-amd64.deb` | the same for Ubuntu 26.04 |
+| `mldonkey-X.Y.Z-gentoo-overlay.tar.bz2` | an overlay with an ebuild, made from the one of 3.2.1 in Gentoo |
+| `SHA256SUMS` | the sums of all |
 
 The notes are the part of that version in `CHANGES.md`. The files are not signed.
+
+The packages are built in containers, not in the machines of GitHub: these build programs that need a processor with x86-64-v3, and don't start in the others.
+
+arm64 is written but off, in comments of `release.yml` and `docker.yml`: nobody tried it yet.
+
+## The package for Debian and Ubuntu
+
+- It has `mlnet`, `mld_hash`, `make_torrent` and `get_range`, and the service `mldonkey`, with its files in `packages/deb/`. The package of old versions of Debian had the same name.
+- The installation makes the user `mldonkey` and `/var/lib/mldonkey`, and **doesn't start the service**: `admin` has no password yet. It says what to do.
+- To remove it, also with `purge`, keeps `/var/lib/mldonkey`: it has the downloads.
 
 ## If it fails
 
 Nothing is published in any of these cases.
 
 - The tests of the commit failed: `Tests of this commit` says the address of that run. If it was not a fault of the code, run it again there, and then the failed jobs of the tag.
-- The tag is not the one of the version, or `CHANGES.md` has no date: `Package` says it at the start. Remove the tag, correct it and make the tag again.
-- There is already a release with that tag, also if it is a draft: `Draft of the release` doesn't touch it. Remove it by hand to make it again.
+- The tag is not the one of the version, or `CHANGES.md` has no date: `Sources` says it at the start. Remove the tag, correct it and make the tag again.
+- There is already a release with that tag. If it is a draft, the new one takes its place. If it is published, it is not touched: remove it by hand to make it again.
 
 ## Without GitHub
 
-`tools/release.sh` does all the work, and only needs Docker. It uses the last commit, and with the tag as the last argument it does the same checks:
+`tools/release.sh` does the work, with the last commit, and only needs Docker:
 
 ```sh
-docker run --rm --cap-add NET_ADMIN --cap-add SYS_ADMIN --security-opt apparmor=unconfined \
-  -v "$PWD:/src:ro" -v /tmp/release:/release ubuntu:26.04 sh /src/tools/release.sh build /release
-docker run --rm -v "$PWD:/src:ro" -v /tmp/release:/release:ro ubuntu:26.04 sh /src/tools/release.sh check /release
+run() { docker run --rm --cap-add NET_ADMIN --cap-add SYS_ADMIN --security-opt apparmor=unconfined \
+  -v "$PWD:/src:ro" -v /tmp/release:/release "$1" sh /src/tools/release.sh "$2" /release; }
+run debian:13 build
+run debian:13 try
 ```
+
+With `docker buildx build --load -t mldonkey:try --build-context packages=/tmp/release/files packages/docker`, after the one of Ubuntu, and `packages/docker/try.sh mldonkey:try`, the image. With `packages/gentoo/try.sh`, in a container of `gentoo/stage3` and after `tools/release.sh sources`, the ebuild.

@@ -388,16 +388,13 @@ somebody works on them (decided by the user).
 
 #### Packages
 
-Asked by the user for 3.3.0 on 2027-01-02, with the releases of StorageWeb as the model. Nothing is written yet. The
-release has the sources and `mlnet` for Ubuntu 26.04 in amd64, made by `release.yml`. To add:
+Asked by the user for 3.3.0 on 2027-01-02, with the releases of StorageWeb as the model. `release.yml` makes the
+sources, `.deb` for Debian 13 and Ubuntu 26.04, an image for Docker, all for amd64, and an overlay for Gentoo.
+It installs and uses each one in a new system before the draft of the release: see [Release.md](Release.md).
 
-- `.deb` for Debian 13 and Ubuntu 26.04.
-- arm64, besides amd64.
-- A Docker image for both.
-- An ebuild for Gentoo.
+arm64 is for later (decided by the user on 2027-01-02): it is written in the workflows as comments, and not tried.
 
-Each one with a job that installs it in a new system. `packages/` has files for rpm and Slackware that are old and not
-checked: to decide if they are updated or removed.
+`packages/` also has files for rpm and Slackware that are old and not checked: to decide if they are updated or removed.
 
 ### To decide
 

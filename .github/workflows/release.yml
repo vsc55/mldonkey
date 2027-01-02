@@ -64,36 +64,75 @@ jobs:
     if: needs.commit.outputs.result == 'none'
     uses: ./.github/workflows/workflow.yml
 
+  # the tag and CHANGES.md are checked here, at the start
+  sources:
+    name: Sources
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - run: sh tools/release.sh sources "$RUNNER_TEMP/release" "$TAG"
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: release-sources
+          path: ${{ runner.temp }}/release
+          overwrite: true
+
+  # each one in its system and in a machine with its processor: what is built in Ubuntu doesn't work in Debian
   package:
-    name: Package
-    needs: [commit, tests]
+    name: Package · ${{ matrix.system }} ${{ matrix.arch }}
+    needs: [commit, tests, sources]
     # "tests" is skipped most of the times, and without this the next ones would be skipped too
     if: ${{ !cancelled() && !failure() }}
-    runs-on: ubuntu-26.04
+    strategy:
+      matrix:
+        system: ["debian:13", "ubuntu:26.04"]
+        # off since 2027-01-02, before it was tried: to have arm64, change the three lines like this one, the platforms
+        # in docker.yml, and the notes in tools/release.sh
+        # arch: [amd64, arm64]
+        arch: [amd64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
+    timeout-minutes: 60
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
 
       # the tests start cores in networks of their own
-      - name: Build and test the program in a new Ubuntu
+      - name: Build, test and package
         run: >-
           docker run --rm --cap-add NET_ADMIN --cap-add SYS_ADMIN --security-opt apparmor=unconfined
-          -v "$PWD:/src:ro" -v "$RUNNER_TEMP/release:/release"
-          ubuntu:26.04 sh /src/tools/release.sh build /release "$TAG"
+          -e GITHUB_REPOSITORY -v "$PWD:/src:ro" -v "$RUNNER_TEMP/release:/release"
+          "$SYSTEM" sh /src/tools/release.sh build /release
         env:
-          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          SYSTEM: ${{ matrix.system }}
 
       - uses: actions/upload-artifact@v5
         with:
-          name: release-files
+          name: release-${{ matrix.system == 'debian:13' && 'debian' || 'ubuntu' }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/release
+          overwrite: true
 
+  # what people download, in a new system: installed, used and removed
   install:
-    name: Try the package
+    name: Install · ${{ matrix.system }} ${{ matrix.arch }}
     needs: package
     if: ${{ !cancelled() && !failure() }}
-    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # "systemd" is the machine itself, without container: the service only works there
+        system: ["debian:13", "ubuntu:26.04", systemd]
+        # arch: [amd64, arm64]
+        arch: [amd64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
+    timeout-minutes: 15
 
     steps:
       - name: Checkout code
@@ -101,34 +140,100 @@ jobs:
 
       - uses: actions/download-artifact@v6
         with:
-          name: release-files
+          pattern: release-*
           path: release
+          merge-multiple: true
 
-      - name: Install it in a new Ubuntu, as a user would
+      - name: In a new container
+        if: matrix.system != 'systemd'
         run: >-
           docker run --rm -v "$PWD:/src:ro" -v "$PWD/release:/release:ro"
-          ubuntu:26.04 sh /src/tools/release.sh check /release
+          "$SYSTEM" sh /src/tools/release.sh try /release
+        env:
+          SYSTEM: ${{ matrix.system }}
+
+      - name: With its service
+        if: matrix.system == 'systemd'
+        run: sudo sh tools/release.sh try release
+
+  # not published here: docker.yml does it when a person publishes the release
+  image:
+    name: Docker image · ${{ matrix.arch }}
+    needs: package
+    if: ${{ !cancelled() && !failure() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # arch: [amd64, arm64]
+        arch: [amd64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v6
+        with:
+          name: release-ubuntu-${{ matrix.arch }}
+          path: release
+
+      - run: docker buildx build --load -t mldonkey:try --build-context packages=release/files packages/docker
+
+      - run: sh packages/docker/try.sh mldonkey:try
+
+  # only to know it: Gentoo changes each day, and a fault here doesn't stop the release
+  gentoo:
+    name: Install · Gentoo (only to know it)
+    needs: [commit, tests, sources]
+    if: ${{ !cancelled() && !failure() }}
+    continue-on-error: true
+    runs-on: ubuntu-26.04
+    container: gentoo/stage3:latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v6
+        with:
+          name: release-sources
+          path: release
+
+      - run: sh packages/gentoo/try.sh release
 
   release:
     name: Draft of the release
-    needs: [package, install]
+    needs: [sources, package, install, image]
     if: ${{ !cancelled() && !failure() && github.ref_type == 'tag' }}
     runs-on: ubuntu-26.04
+    timeout-minutes: 15
     permissions:
       contents: write
 
     steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
       - uses: actions/download-artifact@v6
         with:
-          name: release-files
+          pattern: release-*
           path: release
+          merge-multiple: true
 
+      - run: sh tools/release.sh sums release
+
+      # a draft of an older try is replaced, what is published is not touched
       - name: Make the draft
         run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "::error::there is already a release of $TAG: remove it to make it again"
-            exit 1
-          fi
+          case $(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null || echo none) in
+            false)
+              echo "::error::$TAG is already published: remove that release to make it again"
+              exit 1 ;;
+            true)
+              gh release delete "$TAG" --yes ;;
+          esac
           gh release create "$TAG" release/files/* --draft --verify-tag --title "${TAG#v}" --notes-file release/notes.md
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,21 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ]; then
+  adduser --system --group --quiet --home /var/lib/mldonkey --no-create-home mldonkey
+  if [ ! -d /var/lib/mldonkey ]; then
+    install -d -o mldonkey -g mldonkey -m 750 /var/lib/mldonkey
+  fi
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    if [ -n "$2" ]; then
+      # an update: only if it was running
+      systemctl try-restart mldonkey.service
+    fi
+  fi
+  if [ -z "$2" ]; then
+    echo "MLDonkey is not started by the installation. First set the password of admin, with the service stopped:"
+    echo "  sudo -u mldonkey MLDONKEY_DIR=/var/lib/mldonkey mlnet -useradd \"admin <password>\""
+    echo "  sudo systemctl enable --now mldonkey"
+  fi
+fi
