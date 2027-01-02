@@ -11,6 +11,19 @@ from mkdocs.structure.files import File
 REF = os.environ.get("GITHUB_REF_NAME", "master")
 CHANGELOG = "changelog.md"  # the page that has CHANGES.md
 LINK = re.compile(r"(\]\()([^)\s#]+)")
+PREVIEW = os.environ.get("DOCS_PREVIEW")  # of a version that is not published yet
+
+
+def on_config(config):
+    if PREVIEW:
+        config.site_name += " (preview)"
+        config.site_url += "preview/"
+    return config
+
+
+def on_post_page(output, page, config):
+    """The searchers must not show a preview."""
+    return output.replace("<head>", '<head><meta name="robots" content="noindex">', 1) if PREVIEW else output
 
 
 def on_files(files, config):
