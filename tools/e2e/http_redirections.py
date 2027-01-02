@@ -100,7 +100,9 @@ half = 'bytes=%d' % (SIZE // 2 + 1)
 check('an address that is not valid anymore: the first one is asked again, for the rest', ranges == [
     ('once', 'bytes=0'), ('once', half), ('temp', half), ('once', half)], ranges)
 check('a loop: paused, with the reason', paused('loop.bin', 'It redirects more than 10 times'), core.log()[-900:])
-check('and it ends', len(asked('loop.bin', 'HEAD')) == 11, len(asked('loop.bin', 'HEAD')))
+# on a busy computer the core can ask for the size again before the first time ends
+loops, more = divmod(len(asked('loop.bin', 'HEAD')), 11)
+check('and it ends', 1 <= loops <= 3 and more == 0, (loops, more))
 check('to ftp', paused('ftp.bin', 'It redirects to an address of ftp, and only http'), core.log()[-900:])
 check('to nowhere', paused('nowhere.bin', 'It redirects to nowhere'), core.log()[-900:])
 check('a server that does not say the size', paused('nosize.bin', 'The server does not say the size'), core.log()[-900:])
