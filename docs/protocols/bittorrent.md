@@ -4,7 +4,7 @@ What MLDonkey speaks of BitTorrent, version 1, and how. The protocol has its own
 
 | BEP | | |
 | --- | --- | --- |
-| [3](https://www.bittorrent.org/beps/bep_0003.html) | the protocol, torrents and trackers by HTTP | yes |
+| [3](https://www.bittorrent.org/beps/bep_0003.html) | the protocol, torrents and trackers by HTTP and HTTPS | yes |
 | [5](https://www.bittorrent.org/beps/bep_0005.html) | DHT | yes |
 | [7](https://www.bittorrent.org/beps/bep_0007.html), [32](https://www.bittorrent.org/beps/bep_0032.html) | IPv6 | no |
 | [9](https://www.bittorrent.org/beps/bep_0009.html) | magnet links | yes |
@@ -23,7 +23,7 @@ What MLDonkey speaks of BitTorrent, version 1, and how. The protocol has its own
 flowchart LR
     M[Magnet link] -->|hash of the torrent| H(("Hash, 20 bytes"))
     T[".torrent"] -->|SHA1 of its part info| H
-    H --> TR[(Trackers, HTTP and UDP)]
+    H --> TR[(Trackers, HTTP, HTTPS and UDP)]
     H --> D[(DHT)]
     TR --> P[Addresses of clients]
     D --> P
@@ -75,6 +75,7 @@ By UDP, the same with numbers in big endian: first a *connect* (`41727101980`, 0
 - Each one says when it wants to be asked again (`interval`). With less than `ask_tracker_threshold` sources (20) we ask before, but not before its `min interval` nor 300 seconds.
 - A tracker that refuses the request `tracker_retries` times (10) is turned off. One that doesn't answer is asked again each minute, and if it has never answered it is put aside while there is another one. `resume` starts again with all of them.
 - `vd` says the state of each one. Its complete address is only for the owner of the download and the administrators: it can have the key of the user.
+- By HTTPS the certificate is always checked, see [HTTPS](http-ftp-ssh.md#https). A tracker with one that is not right gets nothing, not even the key of the user that is in its address. It is asked again with the time of any other error.
 - An address of a tracker that is this computer, also after a redirection, is not asked: a torrent can't be used to reach our own services.
 
 The core is a tracker too, in `BT-tracker_port` (6881): it is the one of the torrents that it makes, unless `default_tracker` has another one. It answers `announce` and `scrape`, for 100 torrents and 2000 peers in each one at most.
@@ -195,4 +196,4 @@ Trackers are not needed: the clients keep among all of them who has each torrent
 | Who gets the upload | `bTChooser.ml` |
 | Exchange of peers | `bTPex.ml` |
 
-Tests: `transfers`, `magnet`, `tracker`, `trackers`, `slow_peer`, `pex`, and with other programs `torrent_clients` and `pex_clients`, in `tools/e2e`. The DHT has its own ones in `tools/tests.ml`.
+Tests: `transfers`, `magnet`, `tracker`, `trackers`, `https_trackers`, `slow_peer`, `pex`, and with other programs `torrent_clients` and `pex_clients`, in `tools/e2e`. The DHT has its own ones in `tools/tests.ml`.

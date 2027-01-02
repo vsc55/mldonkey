@@ -353,12 +353,12 @@ Since the version 46. `Trackers` (66) is the answer to 81: number of the downloa
 | --- | --- | --- | --- |
 | 0 | in use | 0 | none |
 | 1 | the trackers are off (`use_trackers`) | 1 | its host is not found |
-| 2 | https is not supported | 2 | no connection, or no answer |
+| 2 | https is not supported: only in a core without TLS | 2 | no connection, or no answer |
 | 3 | this type is not supported | 3 | HTTP error |
 | 4 | it failed, and it will be asked again | 4 | empty answer |
 | 5 | it failed too many times (`tracker_retries`) | 5 | the answer is not understood |
 | 6 | put aside without an answer: only used if there is no other | 6 | the tracker refuses it |
-| 7 | its certificate is not accepted. Not used yet | 7 | another one, in the text |
+| 7 | its certificate is not accepted, the text says why. Since 3.4.0. It is asked again later | 7 | another one, in the text |
 
 The address of a private tracker can have the key of the user. Only the owner of the download and the administrators get the complete one and the text of the tracker. Who can't see the download gets a `Request_refused`, the same one as if it didn't exist.
 

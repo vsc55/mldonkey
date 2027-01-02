@@ -20,6 +20,13 @@ New
 * the command `restart_pending`, only for admins: the options that were changed and wait for a restart of the core, with the value in use and the new one. The page of the options of the web interface shows them too
 * the options say better if they need a restart: `save_options_delay`, `download_sample_rate` and the one of eDonkey `remove_old_servers_delay` don't, and `create_mlsubmit` and the `client_port` of Direct Connect do
 
+HTTPS
+
+* the trackers of BitTorrent, the downloads, the torrents by their address and the lists of `web_infos` can be `https://`, also after a redirection and through a proxy (`CONNECT`). The certificate is always checked, with the authorities of the system: a site with one that is not right gets nothing, and the log, `vd` and the GUIs say why
+* the web interface can have a port with encryption, `https_port`. It is off in a new installation. The core creates its own certificate, or uses the one of `https_certificate` and `https_key`
+* it needs GnuTLS 3.6.3 or newer. Without it, or with `configure --disable-tls`, everything is as in 3.3.0
+* a redirection from https to http doesn't take the password nor the cookies with it
+
 BitTorrent
 
 * `vd` and the web interface say why a tracker does not work, also if it does not answer: until now only what the tracker itself refused was shown
@@ -34,7 +41,7 @@ GUI protocol 46 (docs/protocols/gui.md)
 * message 35: a file is not shared anymore. Until now a GUI only knew it after connecting again
 * each option says if it needs a restart (messages 36 and 38), and message 63 has the list of the ones that wait for it. Only for admins
 * messages 79 and 64: the processor, the memory, the load and the connections of the core and of its computer, and messages 80 and 65: its directories with the size of their disks. Only for admins, and complete only in Linux. A disk that does not answer does not stop the core
-* messages 81 and 66: the trackers of a download, with their state, the last error, the times and the counters
+* messages 81 and 66: the trackers of a download, with their state, the last error, the times and the counters. The state 7 is a certificate that is not accepted
 
 3.3.0 - 2027/01/02
 ------------------

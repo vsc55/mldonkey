@@ -21,13 +21,25 @@ With `networks` you see them with their number, and `enable <num>` or `disable <
 
 | Network | Limits |
 | --- | --- |
-| BitTorrent | no encrypted connections, no trackers by HTTPS, no torrents of version 2 |
+| BitTorrent | no encrypted connections, no torrents of version 2 |
 | eDonkey | Kademlia (`enable_kademlia`, off) speaks only its version 1, and finds a part of the network. Overnet (`enable_overnet`, off) closed in 2006 |
-| HTTP, FTP and SSH | no HTTPS. SSH uses the program `ssh`, and `get_range` in the server |
+| HTTP, FTP and SSH | SSH uses the program `ssh`, and `get_range` in the server |
 | Direct Connect | only NMDC hubs (`dchub://`), without ADC nor encryption. A finished download is not checked with its hash |
 | Gnutella2 | files of more than 256 MB are only checked at the end; no IPv6 |
 
-Downloads and trackers by HTTPS need TLS, that is planned for 3.4.0.
+## HTTPS
+
+Trackers, downloads and the lists of `web_infos` can be `https://`. The certificate of the site is always checked, and what has one that is not right gets nothing from us: no password, no key of a tracker, no address. The reason is in the log, and:
+
+- a tracker: `vd <num>` says it, and it is asked again later
+- a download: it stays paused. `resume` tries again
+- a torrent by its address: the download is removed, with a message in the console
+
+The authorities that are trusted are the ones of the system (in Debian and Ubuntu, the package `ca-certificates`). To add the one of an internal service, install it in the system, or start the core with `SSL_CERT_FILE`, a file in format PEM with **all** the ones that it has to trust.
+
+With `http_proxy_server`, the proxy only sees the name of the site. It has to accept `CONNECT`.
+
+A core that was built without TLS refuses these addresses, also after a redirection, and says it. `version` shows `tls` or `no-tls`.
 
 ## Ports
 

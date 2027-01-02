@@ -6,7 +6,7 @@ MLDonkey is a multi-network peer-to-peer daemon (`mlnet`) written in OCaml with 
 
 ## Build
 
-Requires OCaml >= 4.03 and < 5.0, camlp4, ocamlfind, m4 and zlib. `num` is needed for BitTorrent and Crypto++ for eDonkey SecureUserIdent. CI builds with the last 4.14 (Windows, macOS and OCaml 5 are comments in `workflow.yml` until they work); versions from 4.03 are accepted but not tested, so avoid stdlib functions added after 4.03.
+Requires OCaml >= 4.03 and < 5.0, camlp4, ocamlfind, m4 and zlib. `num` is needed for BitTorrent, Crypto++ for eDonkey SecureUserIdent and GnuTLS >= 3.6.3 for HTTPS (without it, or with `--disable-tls`, `Tls.available` is false and https addresses are refused). CI builds with the last 4.14 (Windows, macOS and OCaml 5 are comments in `workflow.yml` until they work); versions from 4.03 are accepted but not tested, so avoid stdlib functions added after 4.03.
 
 ```sh
 opam install . --deps-only                          # dependencies
@@ -85,7 +85,7 @@ Layers, in link order:
 
 ### Event loop
 
-OCaml code is single-threaded and driven by a select/poll loop in `BasicSocket`. Sockets use callbacks (`TcpBufferedSocket`, `UdpSocket`) and periodic work uses timers (`add_timer`, `add_session_timer`). Never block in a handler: it stalls every network and interface.
+OCaml code is single-threaded and driven by a select/poll loop in `BasicSocket`. Sockets use callbacks (`TcpBufferedSocket`, `UdpSocket`) and periodic work uses timers (`add_timer`, `add_session_timer`). TLS is inside `TcpBufferedSocket` (`tls_client`, `tls_server`): the buffers have the clear data, and `CONNECTED` comes after the handshake. Never block in a handler: it stalls every network and interface.
 
 Some C stubs (`stubs_c.c`, `commonHasher_c.c`, `commonCopy_c.c`, `upnp_stubs.c`) start pthreads. Those threads are not registered with the OCaml runtime, so they must not call `enter_blocking_section`/`leave_blocking_section` or touch OCaml values.
 

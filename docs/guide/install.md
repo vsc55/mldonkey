@@ -31,11 +31,11 @@ Each release has an overlay, `mldonkey-X.Y.Z-gentoo-overlay.tar.bz2`. Extract it
 
 ## Build it
 
-It needs OCaml 4.03 or newer, but not OCaml 5, and also camlp4, ocamlfind, m4 and zlib. `num` is for BitTorrent, and Crypto++ for the secure identification of eDonkey. In Debian or Ubuntu, with [opam](https://opam.ocaml.org/):
+It needs OCaml 4.03 or newer, but not OCaml 5, and also camlp4, ocamlfind, m4 and zlib. `num` is for BitTorrent, Crypto++ for the secure identification of eDonkey, and GnuTLS (3.6.3 or newer) for HTTPS. In Debian or Ubuntu, with [opam](https://opam.ocaml.org/):
 
 ```sh
 sudo apt install build-essential git m4 pkg-config opam \
-  zlib1g-dev libbz2-dev libcrypto++-dev libgd-dev libminiupnpc-dev libnatpmp-dev
+  zlib1g-dev libbz2-dev libcrypto++-dev libgd-dev libgnutls28-dev libminiupnpc-dev libnatpmp-dev
 opam init --bare
 opam switch create mldonkey 4.14.2
 eval $(opam env --switch mldonkey --set-switch)
@@ -55,6 +55,7 @@ Some options of `./configure`, `--help` has all of them:
 | --- | --- |
 | `--enable-upnp-natpmp` | the core can open its ports in the router |
 | `--disable-bittorrent`, `--disable-gnutella`... | without that network |
+| `--disable-tls` | without HTTPS. It is also the result if GnuTLS is not found, `configure` says it |
 | `--enable-debug` | with the information for a debugger |
 | `--enable-gui=newgui2` | the old GTK 2 interface. It needs the packages of OCaml 4 and lablgtk2 of the system, not the ones of opam, and the new systems don't have them |
 

@@ -35,7 +35,7 @@ The last version of the original project is 3.2.1. Since then:
 | BitTorrent | with DHT, magnet links, exchange of peers (PEX) and its own tracker. Without encrypted connections |
 | eDonkey | Overnet and Kademlia are off; Kademlia works only in part |
 | Direct Connect | works |
-| HTTP, FTP and SSH | downloads from an address. Without HTTPS |
+| HTTP, FTP and SSH | downloads from an address, also by HTTPS |
 | Gnutella and Gnutella2 | off in a new installation: `enable_gnutella` and `enable_gnutella2` turn them on |
 | FastTrack | obsolete, only built with `--enable-fasttrack` |
 
@@ -96,15 +96,15 @@ Then open <http://127.0.0.1:4080/>.
 | Telnet | 4000 | `?` shows the commands |
 | GUI protocol | 4001 | for graphical programs, like [Sancho](https://github.com/vsc55/sancho-p2p) |
 
-**They have no encryption: don't open these ports to the Internet.** From outside, use a VPN or an SSH tunnel.
+**They have no encryption: don't open these ports to the Internet.** From outside, use a VPN or an SSH tunnel. The web interface can also have a port with HTTPS, `https_port`, that is off in a new installation.
 
 ## Build
 
-It needs OCaml 4.03 or newer, but not OCaml 5, and also camlp4, ocamlfind, m4 and zlib. `num` is for BitTorrent, and Crypto++ for the secure identification of eDonkey. In Debian or Ubuntu, with [opam](https://opam.ocaml.org/):
+It needs OCaml 4.03 or newer, but not OCaml 5, and also camlp4, ocamlfind, m4 and zlib. `num` is for BitTorrent, Crypto++ for the secure identification of eDonkey, and GnuTLS (3.6.3 or newer) for HTTPS. In Debian or Ubuntu, with [opam](https://opam.ocaml.org/):
 
 ```sh
 sudo apt install build-essential git m4 pkg-config opam \
-  zlib1g-dev libbz2-dev libcrypto++-dev libgd-dev libminiupnpc-dev libnatpmp-dev
+  zlib1g-dev libbz2-dev libcrypto++-dev libgd-dev libgnutls28-dev libminiupnpc-dev libnatpmp-dev
 opam init --bare
 opam switch create mldonkey 4.14.2
 eval $(opam env --switch mldonkey --set-switch)
