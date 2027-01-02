@@ -52,6 +52,7 @@ let hash_timer () =
   end
 
 let five_sec_timer () =
+  DcClients.check_received_files ();
   if !!autosearch_by_tth then begin
     DcClients.create_autosearch ()
   end

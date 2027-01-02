@@ -141,6 +141,10 @@ and file = {
   mutable file_clients : client list;
   mutable file_search : (CommonTypes.search * float) option; (* search , time *)
   mutable file_autosearch_count : int;
+  mutable file_checking : bool;  (* is its hash being computed *)
+  mutable file_from : string list;  (* who sent what it has: nicks, or "" if it is not known *)
+  mutable file_refused : string list;  (* nicks that sent another file with this hash *)
+  mutable file_wrong_hashes : int;  (* times, when more than one user sent it *)
   }
 
 and dc_shared_file = {

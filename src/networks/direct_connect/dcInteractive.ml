@@ -1512,6 +1512,9 @@ let _ =
     remove_file_with_clients file;
   );
   file_ops.op_file_pause <- (fun file -> 
+    (* when it is resumed, everybody can send it again *)
+    file.file_refused <- [];
+    file.file_wrong_hashes <- 0;
     (try
       List.iter (fun c ->
         (match c.client_state with

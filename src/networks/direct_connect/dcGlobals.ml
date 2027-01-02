@@ -543,6 +543,10 @@ let new_upfile dcsh fd user =
     file_search = None;
     (*file_tiger_array = [||];*)
     file_autosearch_count = 0;
+    file_checking = false;
+    file_from = [];
+    file_refused = [];
+    file_wrong_hashes = 0;
   } and impl = {
     (dummy_file_impl ()) with
     impl_file_fd = Some fd;
@@ -598,6 +602,10 @@ let new_file tiger_root (directory:string) (filename:string) (file_size:int64) u
         file_search = None;
         (*file_tiger_array = [||];*)
         file_autosearch_count = 0;
+        file_checking = false;
+        file_from = if current_size > Int64.zero then [""] else [];
+        file_refused = [];
+        file_wrong_hashes = 0;
         } and impl = {
           (dummy_file_impl ()) with
           impl_file_fd = Some temp_file;
@@ -626,6 +634,10 @@ let file_size file = file.file_file.impl_file_size
 let file_downloaded file = file_downloaded (as_file file.file_file)
 let file_age file = file.file_file.impl_file_age
 let file_fd file = file_fd (as_file file.file_file)
+
+(* All of it came, but its hash can be still unknown: there is nothing to ask for *)
+let is_received file =
+  file_size file > Int64.zero && file_downloaded file = file_size file
 
 (* Add new client, return client*)
 let new_client () = 
@@ -797,6 +809,12 @@ let remove_file_from_files file =
   with _ -> 
       if !verbose_unexpected_messages then
         lprintf_nl "Could not remove file from hashtable dc_files_by_key - %s" file.file_name )
+
+let set_file_size file size =
+  remove_file_from_files file;
+  file.file_file.impl_file_size <- size;
+  Hashtbl.add dc_files_by_key (file.file_directory, file.file_name, size) file;
+  file_must_update file
 
 (* remove all clients of file *)
 let remove_files_clients file =

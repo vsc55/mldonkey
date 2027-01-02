@@ -94,6 +94,7 @@ let set_client_state_on_disconnect c =
 (* check that file can be started and no other client is downloading it *)
 let can_file_start_downloading f =
   (try
+    if is_received f then raise BreakIter;
     (match (file_state f) with         (* check file state *)
     | FileDownloaded | FileShared | FileCancelled | FileAborted _ | FilePaused -> raise BreakIter
     | _ -> () );
@@ -236,7 +237,8 @@ let received_new_search_result s msg =
       if !!autosearch_by_tth && (msg.S.tth <> empty_string) then begin
         (try
           let f = Hashtbl.find dc_files_by_unchecked_hash msg.S.tth in        (* if this hash is in downloads *)
-          if (List.length f.file_clients < !!max_sources_file) then begin 
+          if (List.length f.file_clients < !!max_sources_file)
+            && not (List.mem user.user_nick f.file_refused) then begin 
             (try 
                List.iter (fun c ->  (* check if some of users client is already on this files list *)
                  if (List.mem c f.file_clients) then raise BreakIter
@@ -284,7 +286,7 @@ let create_autosearch () =
           List.iter (fun c ->             (* lets check that file is not already being downloaded *)
             if is_client_blocking_downloading c then raise BreakIter
           ) f.file_clients;
-          if (List.length f.file_clients < !!max_sources_file) &&
+          if (List.length f.file_clients < !!max_sources_file) && not (is_received f) &&
              (is_valid_tiger_hash f.file_unchecked_tiger_root) then begin
             create_new_search f;
             raise (Found_file f);
@@ -462,7 +464,7 @@ let ask_user_for_download u =
       List.iter (fun c ->                        (* that have clients ... *)
         if (is_client_waiting c) then begin
           (match c.client_file with
-          | Some f ->   
+          | Some f when not (is_received f) ->
               c.client_state <- DcDownloadConnecting (f,current_time ());
               u.user_state <- TryingToSendFirstContact;
               if try_connect_client c then raise (Found_client c)
@@ -823,6 +825,9 @@ let rec client_reader c t sock =
                   end
               | _ -> raise Not_found )
             in
+            (* a magnet link can come without the size *)
+            if file_size file = Int64.zero && c.client_pos = Int64.zero && bytes > Int64.zero then
+              set_file_size file bytes;
             c.client_receiving <- bytes;
             c.client_error <- NoError;
             file_add file.file_file FileDownloading;
@@ -1044,7 +1049,9 @@ let rec client_reader c t sock =
                 close sock (Closed_for_error "Nothing to download")
             | Some file ->
                 c.client_state <- DcDownload file;
-                dc_send_download_command c sock )
+                (* another user has just sent the end of it *)
+                if is_received file then close sock (Closed_for_error "Nothing to download")
+                else dc_send_download_command c sock )
         | _ -> () )                     (* we are uploading and wait for $Get now *)
       in
       (match c.client_state with
@@ -1271,7 +1278,7 @@ let find_next_client c =
         ) u.user_clients;            (* then normal downloads ... *)
         List.iter (fun cl ->
           (match cl.client_state with
-          | DcDownloadWaiting _ -> raise (Found_client cl)
+          | DcDownloadWaiting f when not (is_received f) -> raise (Found_client cl)
           | _ -> () )
         ) u.user_clients;
         None                         (* return false to calling function that closes the socket *)
@@ -1323,9 +1330,99 @@ let file_complete file =
         remove_client c )  
   ) file.file_clients
   
+(* A finished download is only right if its hash (TTH) is the one that was asked for:
+   until then it is not in the done ones. The hash is computed in parts, so that the
+   other hashes don't wait for all of it. The length of a part is 1024 * 2^n *)
+let check_part_size = Int64.of_int (16 * 1024 * 1024)
+
+let warn_file file text =
+  lprintf_nl "File %s: %s" file.file_name text;
+  CommonEvent.add_event (File_warning_event (as_file file.file_file, text))
+
+let pause_file file =
+  file_pause (as_file file.file_file) (CommonUserDb.admin_user ())
+
+(* What came is not the file. We don't know which part is wrong: start again *)
+let wrong_hash file =
+  Unix32.ftruncate64 (file_fd file) Int64.zero false;
+  add_file_downloaded (as_file file.file_file) (Int64.neg (file_downloaded file));
+  let from = file.file_from in
+  file.file_from <- [];
+  match from with
+  | [nick] when nick <> empty_string ->
+      file.file_refused <- nick :: file.file_refused;
+      (* a search can have found it again *)
+      List.iter (fun c ->
+        if clients_username c = nick && is_client_waiting c then remove_client c)
+        file.file_clients;
+      warn_file file (Printf.sprintf
+        "what %s sent is not this file, its hash (TTH) is another one. It starts again, with other users"
+        (CommonInteractive.clean_text nick))
+  | _ ->
+      (* any of them *)
+      List.iter (fun nick ->
+        try
+          let u = search_user_by_name nick in
+          if not (List.exists (fun c -> List.memq c file.file_clients) u.user_clients) then begin
+            let c = new_client_to_user_with_file u file in
+            c.client_state <- DcDownloadWaiting file
+          end
+        with Not_found -> ()) from;
+      file.file_wrong_hashes <- file.file_wrong_hashes + 1;
+      let text = "what came is not this file, its hash (TTH) is another one." in
+      if file.file_wrong_hashes < 3 then warn_file file (text ^ " It starts again")
+      else begin
+        warn_file file (text ^ " It happened three times: it is paused");
+        pause_file file
+      end
+
+let check_hash file root =
+  let module H = CommonHasher in
+  let size = file_size file in
+  let failed reason =
+    file.file_checking <- false;
+    warn_file file (Printf.sprintf "its hash can't be checked (%s): it is paused" reason);
+    pause_file file in
+  let protect f = try f () with e -> failed (Printexc2.to_string e) in
+  let rec next pos hashes =
+    let len = min (size -- pos) check_part_size in
+    H.compute_tiger (Unix32.filename (file_fd file)) pos len (fun job ->
+      (* it can be cancelled meanwhile *)
+      if List.memq file !current_files then protect (fun _ ->
+        if job.H.job_error then failwith "error while reading it";
+        let hashes = job.H.job_result :: hashes and pos = pos ++ len in
+        if pos < size then next pos hashes
+        else begin
+          file.file_checking <- false;
+          let hash = CommonUploads.tiger_of_array (Array.of_list (List.rev hashes)) in
+          if not (TigerTree.equal hash root) then wrong_hash file
+          (* if it was paused meanwhile, it will be checked again *)
+          else if file_state file = FileDownloading then file_complete file
+        end)) in
+  if !verbose_download then lprintf_nl "Checking the hash of %s" file.file_name;
+  file.file_checking <- true;
+  (* not now: the connection that sent the end of it is still in use *)
+  BasicSocket.add_timer 0. (fun _ ->
+    if List.memq file !current_files then protect (fun _ ->
+      Unix32.flush_fd (file_fd file);
+      next Int64.zero []))
+
+(* All the data of this file came *)
+let file_received file =
+  if not file.file_checking then
+    match TigerTree.of_string file.file_unchecked_tiger_root with
+    | root when is_valid_tiger_hash file.file_unchecked_tiger_root -> check_hash file root
+    | _ | exception _ -> file_complete file  (* there is nothing to compare with *)
+
+(* The ones that were not checked when the core stopped, or when they were paused *)
+let check_received_files () =
+  List.iter (fun file ->
+    if is_received file && file_state file = FileDownloading then
+      file_received file) !current_files
+
 let closing_text = "All files downloaded" 
 (* Continue downloading from client that we have initialized *)  
-let client_downloaded c sock nread = (* TODO check tth while loading, abort if error *)
+let client_downloaded c sock nread = 
   if nread > 0 then begin
     (match c.client_state with
     | DcDownload file ->
@@ -1364,6 +1461,11 @@ let client_downloaded c sock nread = (* TODO check tth while loading, abort if e
             Int64.of_int (max len 0)
           end
           in
+        if downloaded > Int64.zero then begin
+          let nick = match c.client_user with Some u -> u.user_nick | None -> empty_string in
+          if c.client_pos = Int64.zero then file.file_from <- [nick]
+          else if not (List.mem nick file.file_from) then file.file_from <- nick :: file.file_from
+        end;
         c.client_pos <- c.client_pos ++ downloaded;
         (match c.client_user with 
         | Some u -> u.user_downloaded <- u.user_downloaded ++ downloaded 
@@ -1373,10 +1475,10 @@ let client_downloaded c sock nread = (* TODO check tth while loading, abort if e
           CommonStats.global_count_download network
             (Geoip.get_country_code_option (peer_ip sock)) downloaded;
         buf_used b b.len;
-        if c.client_pos > (file_downloaded file) then (* update downloading state *) (* TODO check tth while loading *)
+        if c.client_pos > (file_downloaded file) then (* update downloading state *)
           add_file_downloaded (as_file file.file_file) (c.client_pos -- (file_downloaded file));
         if (file_downloaded file) = (file_size file) then begin
-          file_complete file;
+          file_received file;
           c.client_receiving <- Int64.zero;           (* this marks client as receiving normal commands again *)
           c.client_pos <- Int64.zero;
           TcpBufferedSocket.set_rtimeout sock infinite_timeout;   (* back to normal *) 

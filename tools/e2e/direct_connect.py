@@ -1,8 +1,9 @@
 """Direct Connect: downloads in both directions with EiskaltDC++, with a simulated hub.
 EiskaltDC++ requires encrypted connections if its settings don't say otherwise: the core doesn't
 have them."""
-import hashlib, json, os, shutil, socket, socketserver, subprocess, sys, threading, time, urllib.request
+import hashlib, json, os, shutil, subprocess, sys, time, urllib.request
 from core import *
+from dc_hub import *
 
 if not shutil.which('eiskaltdcpp-daemon'):
     sys.exit('eiskaltdcpp-daemon is needed (package eiskaltdcpp-daemon)')
@@ -10,67 +11,7 @@ inside, other_host = two_hosts()
 HUB_IP, HUB_PORT, RPC = '10.99.0.9', 4111, 3121
 ip('addr', 'add', HUB_IP + '/32', 'dev', 'lo')
 
-users, talk, lock = {}, [], threading.Lock()
-class Hub(socketserver.StreamRequestHandler):
-    """an NMDC hub: it sends the messages of each client to the others"""
-    def send(self, message):
-        try:
-            self.wfile.write(message.encode('latin1') + b'|')
-        except OSError:
-            pass
-    def handle(self):
-        nick = None
-        self.send('$Lock EXTENDEDPROTOCOLtesthubtesthub Pk=test')
-        try:
-            while True:
-                message = b''
-                while not message.endswith(b'|'):
-                    c = self.rfile.read(1)
-                    if not c:
-                        return
-                    message += c
-                message = message[:-1].decode('latin1')
-                talk.append((nick, message))
-                command, _, args = message.partition(' ')
-                with lock:
-                    others = [u for n, u in users.items() if n != nick]
-                    if command == '$Supports':
-                        self.send('$Supports TTHSearch NoGetINFO UserIP2')
-                    elif command == '$ValidateNick':
-                        nick = args
-                        self.info = '$MyINFO $ALL %s $ $1\x01$$0$' % nick
-                        users[nick] = self
-                        self.send('$HubName test hub')
-                        self.send('$Hello ' + nick)
-                    elif command == '$GetNickList':
-                        self.send('$NickList ' + ''.join(n + '$$' for n in users))
-                        for u in users.values():
-                            self.send(u.info)
-                    elif command == '$MyINFO':
-                        self.info = message
-                        for u in users.values():
-                            u.send(message)
-                    elif command == '$Search':
-                        for u in others:
-                            u.send(message)
-                    elif command in ('$ConnectToMe', '$RevConnectToMe'):
-                        to = args.split(' ')[0 if command == '$ConnectToMe' else 1]
-                        if to in users:
-                            users[to].send(message)
-                    elif command == '$SR':
-                        message, _, to = message.rpartition('\x05')
-                        if to in users:
-                            users[to].send(message)
-        except (OSError, ValueError):
-            pass
-        finally:
-            with lock:
-                if users.get(nick) is self:
-                    del users[nick]
-socketserver.ThreadingTCPServer.allow_reuse_address = True
-socketserver.ThreadingTCPServer.daemon_threads = True
-threading.Thread(target=socketserver.ThreadingTCPServer((HUB_IP, HUB_PORT), Hub).serve_forever,
-                 daemon=True).start()
+start_hub(HUB_IP, HUB_PORT)
 
 core = Core('core', IP, client_ip='"%s"' % IP, force_client_ip='true', allowed_ips='["%s";]' % IP,
             auto_commit='true', enable_directconnect='true', enable_donkey='false',

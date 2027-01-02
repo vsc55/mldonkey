@@ -199,7 +199,8 @@ let value_to_file file_size file_state user group assocs =
     lprintf_nl "%s has %Ld bytes in the disk, and %Ld in the list: it continues from the disk"
       f_name on_disk f_downloaded;
   let f_downloaded = file_downloaded f in
-  if f_downloaded <> f_size then begin            (* check if file is downloaded already *)
+  (* with all its data, but without this state: its hash was not checked yet *)
+  if f_downloaded <> f_size || (file_state <> FileDownloaded && f_size > Int64.zero) then begin
     file_add f.file_file FileDownloading;
     (try
       ignore ( 

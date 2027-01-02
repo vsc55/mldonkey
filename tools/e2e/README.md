@@ -65,6 +65,8 @@ make e2e                               # the same as the first, without sudo
 | `server_state` | the processor, memory, load, connections and disks that an admin can see, against what `/proc` says, and a disk that doesn't answer (with a library that stops `statvfs`: it needs a C compiler). What another version of the GUI and another user get |
 | `trackers` | thirteen trackers of a torrent, HTTP and UDP: the ones that answer, refuse, fail, say nothing or can't be used. What `vd`, the web and the GUIs say of each one, now, a minute later and after `resume`, and what the owner, an admin, the group and another user get |
 | `dc_shares` | Direct Connect shares only what is in the shared directories now: files that change, also while the core is stopped, removed ones, a directory that is not shared anymore, and new files while it hashes others. The list of files for the other clients |
+| `dc_hashes` | Direct Connect compares a finished download with its hash, with a simulated hub and clients: the right file, another one from one user, who is not asked again, and a wrong part when two users send it, until it is paused. A magnet link without the size |
+| `dc_restart` | Direct Connect: after a restart, the downloads that have all their data and were not checked yet, right, wrong and paused, and one that was moved already. A core that dies in the middle of a download, with an older list |
 
 These ones use other programs or take some minutes, so they only run if they are named. CI runs the ones of
 Gnutella2:
