@@ -23,24 +23,26 @@ Entering the network
 --------------------
 
 1. The addresses of some hubs come from a web cache (GWC), asked once a day at most
-   (`g2Redirector.ml`): `GET <cache>?get=1&hostfile=1&net=gnutella2&client=MLDK&version=<version>`. The answer has
-   lines `H|<ip>:<port>|...` for hubs and `U|<url>|...` for other caches. The last hubs are saved in
-   `gnutella2.ini`, and the hubs give more (`KHL`, and `X-Try-Hubs` in the handshake).
+    (`g2Redirector.ml`): `GET <cache>?get=1&hostfile=1&net=gnutella2&client=MLDK&version=<version>`. The answer has
+    lines `H|<ip>:<port>|...` for hubs and `U|<url>|...` for other caches. The last hubs are saved in
+    `gnutella2.ini`, and the hubs give more (`KHL`, and `X-Try-Hubs` in the handshake).
 2. TCP connection to the hub, and a handshake of three parts with headers as in HTTP:
 
-   ```
-   leaf: GNUTELLA CONNECT/0.6        Accept: application/x-gnutella2, X-Ultrapeer: False, Listen-IP: <ours>,
-                                     Remote-IP: <address of the hub>, User-Agent, Accept-Encoding: deflate
-   hub:  GNUTELLA/0.6 200 OK         Content-Type: application/x-gnutella2, X-Ultrapeer: True,
-                                     Remote-IP: <our public address>
-   leaf: GNUTELLA/0.6 200 OK         Content-Type: application/x-gnutella2, X-Ultrapeer: False
-   ```
+    ```
+    leaf: GNUTELLA CONNECT/0.6        Accept: application/x-gnutella2, X-Ultrapeer: False, Listen-IP: <ours>,
+                                      Remote-IP: <address of the hub>, User-Agent, Accept-Encoding: deflate
+    hub:  GNUTELLA/0.6 200 OK         Content-Type: application/x-gnutella2, X-Ultrapeer: True,
+                                      Remote-IP: <our public address>
+    leaf: GNUTELLA/0.6 200 OK         Content-Type: application/x-gnutella2, X-Ultrapeer: False
+    ```
 
-   A 503 is a full hub (`Maximum connections reached`), a leaf (`Shielded leaf node`), or a hub where this public
-   address is already (`Duplicate connection`): two clients behind one router need different hubs. Its
-   `X-Try-Hubs` (`X-Try-Ultrapeers` in other clients) are others to try, and we try them in the
-   next minute, before the ones that we knew. `Remote-IP` is how we know our public address.
-   With `Content-Encoding: deflate`, everything after the handshake is compressed.
+    A 503 is a full hub (`Maximum connections reached`), a leaf (`Shielded leaf node`), or a hub where this public
+    address is already (`Duplicate connection`): two clients behind one router need different hubs. Its
+    `X-Try-Hubs` (`X-Try-Ultrapeers` in other clients) are others to try, and we try them in the
+    next minute, before the ones that we knew. `Remote-IP` is how we know our public address.
+    With `Content-Encoding: deflate`, everything after the handshake is compressed. Keep `deflate_connections` on:
+    many ultrapeers of Gnutella refuse who doesn't accept it.
+
 3. Then both sides only send G2 packets.
 
 Packets
@@ -210,6 +212,41 @@ open in the router and `client_ip` with the public address. They tell that addre
 routers don't send a connection from inside to it back inside. Then a rule in the host of one of them has to change
 the destination (`iptables -t nat -A OUTPUT -d <public address> -p tcp --dport <port> -j DNAT --to-destination ...`).
 If only one of them has it, the transfer needs a *push*.
+
+What we learned in the real network
+-----------------------------------
+
+The downloads and uploads of Gnutella2 didn't work before 3.3.0, and most of the causes gave no error. They are here because the
+same traps wait for anybody who changes this code, or writes another client.
+
+| What was seen | Why |
+| --- | --- |
+| No hub at all | the answers of the web caches have `\r` at the end of the lines, and we read none. And all the caches of the old list were gone |
+| 11 minutes to connect again after a restart | the saved hubs were tried in any order. Now the ones that we were connected to are saved first, and tried first |
+| A full hub, and no other to try | we didn't read `X-Try-Hubs`, only the name that Gnutella uses |
+| The searches had no results | we sent `UDP` by TCP with the port closed in the router: the answers were lost |
+| A result didn't start to download | only its last hash was kept, and it was the `md5`, that nobody asks for. All have to be kept |
+| Shareaza answered 503 to everything, for 30 minutes | the header `X-Features: g2/1.0` was missing |
+| The source closed after the first part | we closed it: its `Content-Range` of the tigertree has no unit nor size |
+| Nobody found our files | the bits of `QHT` were the opposite ones. And the hubs were not told about the files that came later |
+| They found them, but nobody could download them | our answers had the address of the hub in place of ours, and no `SZ` |
+| The same message again and again by UDP | only its first part was acknowledged |
+| The uploads were cut | each request had 30 seconds in all: with 10 KB/s, no part of more than 300 KB was complete |
+| The second download of a source waited 30 seconds, up to 10 minutes | its connection was open, or closed by it, with nothing to ask for. It is closed now when there is nothing more |
+| After a restart the downloads had no sources | they were saved, and not read |
+
+So a change here has to be tested in both directions, and with another program: two cores of ours agree
+with each other in the same mistakes.
+
+What worked at the end, on 2027-01-01, as a leaf of a hub with Shareaza 2.7:
+
+- Four files of other people's Shareaza, the biggest of 348 MB, with the right SHA-256.
+- 28.4 MB uploaded, in 29 parts, to a gtk-gnutella of Internet that found us 4 minutes after we started.
+- Between two cores in different hubs, files of 300 KB to 5 MB directly, and 40 MB only with a *push*, in 29 seconds. All of them
+  identical.
+
+What to expect: the first attempt to connect is about a minute after the start, and many hubs are full or don't answer.
+Some minutes without a hub are normal.
 
 What is missing
 ---------------

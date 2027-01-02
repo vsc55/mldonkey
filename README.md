@@ -3,7 +3,7 @@
 <p align="center">
   <a href="https://github.com/vsc55/mldonkey/actions/workflows/workflow.yml"><img src="https://img.shields.io/github/actions/workflow/status/vsc55/mldonkey/workflow.yml?style=flat-square&label=build&color=2ea043" alt="Build"></a>
   <a href="https://github.com/vsc55/mldonkey/releases/latest"><img src="https://img.shields.io/github/v/release/vsc55/mldonkey?style=flat-square&label=version&color=2ea043" alt="Version"></a>
-  <a href="docs/Docker.md"><img src="https://img.shields.io/badge/docker-ghcr.io-2ea043?style=flat-square" alt="Docker"></a>
+  <a href="docs/guide/docker.md"><img src="https://img.shields.io/badge/docker-ghcr.io-2ea043?style=flat-square" alt="Docker"></a>
   <a href="Copying.txt"><img src="https://img.shields.io/badge/license-GPL--2.0-57606a?style=flat-square" alt="License"></a>
 </p>
 
@@ -63,7 +63,7 @@ docker run -d --name mldonkey --restart unless-stopped --stop-timeout 120 \
   ghcr.io/vsc55/mldonkey:latest
 ```
 
-The ports of the networks and the other options are in [docs/Docker.md](docs/Docker.md).
+The ports of the networks and the other options are in [docs/guide/docker.md](docs/guide/docker.md).
 
 **Gentoo**
 
@@ -123,14 +123,14 @@ The GTK 2 interface (`--enable-gui=newgui2`) is not built by default. It needs t
 ## Documentation
 
 - [CHANGES.md](CHANGES.md): what is new in each version
-- [docs/Docker.md](docs/Docker.md): the Docker image
-- [docs/BitTorrent-PEX.md](docs/BitTorrent-PEX.md): the addresses and ports that the exchange of peers refuses
-- [distrib/multiuser.txt](distrib/multiuser.txt): users and groups
-- [docs/](docs/): the protocols of the networks
+- [docs/](docs/README.md): how to install it and use it, its networks, and the protocols. Start here
+- [docs/guide/docker.md](docs/guide/docker.md): the Docker image
+- [docs/guide/users.md](docs/guide/users.md): users and groups
 
 For developers:
 
-- [CLAUDE.md](CLAUDE.md): how the sources are organized, and how to build and test them
+- [docs/developers/architecture.md](docs/developers/architecture.md): how the sources are organized
+- [CLAUDE.md](CLAUDE.md): how to build and test them, with the details
 - [tools/e2e/README.md](tools/e2e/README.md): the tests with running cores
 - [docs/developers/Release.md](docs/developers/Release.md): how a version is published
 - [TODO.md](TODO.md): what is left to do

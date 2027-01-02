@@ -2,7 +2,7 @@
   which ones they are connected with. This module makes and reads the messages.
 
   The addresses that arrive can be false: see [parse] for the ones that are taken.
-  The ranges and the ports are in docs/BitTorrent-PEX.md, change them there too. *)
+  The ranges and the ports are in docs/protocols/bittorrent-pex.md, change them there too. *)
 
 open BigEndian
 open Md4
