@@ -581,9 +581,9 @@ How (proposal):
 
 For 3.4.0. Until 2027-01-01 it was called 45: that number is now for the availability of the options, in 3.3.0.
 It has four parts. The first two were approved on 2026-12-31 and the others on 2027-01-01. All of them
-are agreed with Sancho. Started on 2027-01-02, when the user asked for it. The four parts are written and tested in
-the branch `gui-protocol-46`. What is missing is the test with Sancho, and after it the version is closed. The formats
-below are the ones of the code:
+are agreed with Sancho. Started on 2027-01-02, when the user asked for it. The four parts are done, and
+since that day in `release-3.4.0`. Tested with the real Sancho on 2027-01-02, without any change of format: the version
+is closed. The formats below are the ones of the code:
 
 | Part | What changes in the protocol |
 | --- | --- |
