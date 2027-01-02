@@ -41,6 +41,7 @@ BitTorrent
 * an UDP tracker says its seeds and the other clients, as the HTTP ones
 * after `resume` all the trackers are asked again. Until now the ones that had never answered were put aside without asking them
 * a tracker with an address that can't be used doesn't stop the requests to the other ones
+* a magnet link that did not get its torrent yet asks for it again after a restart of the core. Until now it stayed in the list forever, without doing anything
 
 Direct Connect
 

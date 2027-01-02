@@ -58,9 +58,9 @@ def listen(port):
 class Tracker(http.server.BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
+    peers = [(IP, FALSE), (IP, GOOD)]
     def do_GET(self):
-        answer = bencode({'interval': 30, 'min interval': 30,
-                          'peers': compact_peers([(IP, FALSE), (IP, GOOD)])})
+        answer = bencode({'interval': 30, 'min interval': 30, 'peers': compact_peers(Tracker.peers)})
         self.send_response(200)
         self.send_header('Content-Length', str(len(answer)))
         self.end_headers()
@@ -159,6 +159,33 @@ peer = Peer(hashlib.sha1(bencode(private)).digest())
 check('it does not say that it has it', b'metadata' not in peer.handshake[1], peer.handshake)
 peer.send(0, bencode({'m': {'ut_metadata': 3}}))
 check('it does not give it', peer.ask(0)[:2] == (3, 2))
+core.stop()
+
+print('--- a restart before the torrent arrives')
+Tracker.peers = []
+core = Core('restart', files={'bittorrent.ini': {'dht_port': '0', 'client_port': '6882',
+                                                 'min_tracker_reask_interval': '30'}}).start()
+core.admin(LINK)
+def torrent_of_1():
+    """the result of the message 69 for the first download"""
+    messages = core.gui('admin', 46).send(gui_message(85, struct.pack('<h', 0), int32(1)), expect=69)
+    return [struct.unpack('<hih', d[:8])[2] for op, d in messages if op == 69]
+check('it has no torrent', torrent_of_1() == [2], torrent_of_1())
+core.stop()
+core.start()
+check('after a restart it has no torrent yet', torrent_of_1() == [2], torrent_of_1())
+core.stop()
+# what an older core saved after its first restart
+with open(core.path('files.ini')) as f:
+    saved = f.read()
+old = re.sub(r'file_torrent_name = ""', 'file_torrent_name = "torrents/downloads/x.torrent"', saved)
+check('the list is the one of an older core', old != saved, saved[-1500:])
+with open(core.path('files.ini'), 'w') as f:
+    f.write(old)
+Tracker.peers = [(IP, GOOD)]
+core.start()
+check('it asks for the torrent again, and gets it', until(lambda: 'magnet-ok.bin' in core.admin('vd'), 60), core.admin('vd'))
+check('only once', len(re.findall(r'^\[B', core.admin('vd'), re.M)) == 1, core.admin('vd'))
 core.stop()
 
 print('--- a small buffer, and a client that asks for everything and reads later')
