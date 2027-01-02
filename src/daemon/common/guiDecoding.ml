@@ -142,7 +142,11 @@ let get_float s pos =
 
 let get_uid s pos =
   let uid, pos = get_string s pos in
-  Uid.of_string uid, pos
+  (* the networks don't know it: Uid.of_string doesn't accept it *)
+  let sha256 = "urn:sha256:" in
+  (if String2.starts_with uid sha256
+   then Uid.create (Sha256 (String2.after uid (String.length sha256)))
+   else Uid.of_string uid), pos
 
 let rec get_query s pos =
   let op = get_uint8 s pos in
@@ -1362,6 +1366,11 @@ let from_gui (proto : int array) opcode s =
           | 77 -> Account_group_delete name
           | _ -> Account_group_rename (name, fst (get_string s pos)))
 
+    (* introduced with protocol 46 *)
+    | 79 when proto > 45 -> GetSystem
+    | 80 when proto > 45 -> GetDisks
+    | 81 when proto > 45 -> GetTrackers (get_int s 2)
+
     | _ -> 
         lprintf_nl "FROM GUI:Unknown message %d" opcode; 
         raise FromGuiMessageNotImplemented
@@ -1603,6 +1612,7 @@ let to_gui (proto : int array)  opcode s =
         let option, pos = get_string s pos in
         let module M = Options in
         let availability = ref 0 in
+        let restart = ref false in
         let o = if proto > 16 then 
             let optype, pos = get_string s pos in
             let help, pos = get_string s pos in
@@ -1610,6 +1620,7 @@ let to_gui (proto : int array)  opcode s =
             let default, pos = get_string s pos in
             let advanced = get_bool s pos in
             if proto > 44 then availability := get_uint8 s (pos + 1);
+            if proto > 45 then restart := get_bool s (pos + 2);
             {
               M.option_desc = message;
               M.option_name = option;
@@ -1619,7 +1630,7 @@ let to_gui (proto : int array)  opcode s =
               M.option_value = value;
               M.option_default = default;
               M.option_advanced = advanced;
-              M.option_restart = false;
+              M.option_restart = !restart;
               M.option_public = false;
               M.option_internal = false;
             }
@@ -1669,6 +1680,7 @@ let to_gui (proto : int array)  opcode s =
         let option, pos = get_string s pos in
         let module M = Options in
         let availability = ref 0 in
+        let restart = ref false in
         let o = if proto > 16 then 
             let optype, pos = get_string s pos in
             let help, pos = get_string s pos in
@@ -1676,6 +1688,7 @@ let to_gui (proto : int array)  opcode s =
             let default, pos = get_string s pos in
             let advanced = get_bool s pos in
             if proto > 44 then availability := get_uint8 s (pos + 1);
+            if proto > 45 then restart := get_bool s (pos + 2);
             {
               M.option_desc = message;
               M.option_name = option;
@@ -1685,7 +1698,7 @@ let to_gui (proto : int array)  opcode s =
               M.option_value = value;
               M.option_default = default;
               M.option_advanced = advanced;
-              M.option_restart = false;
+              M.option_restart = !restart;
               M.option_public = false;
               M.option_internal = false;
             }
@@ -1868,6 +1881,56 @@ let to_gui (proto : int array)  opcode s =
                 accg_downloads = get_signed_int s (pos+6) }, pos + 10) s pos in
         Accounts { accs_can_manage = get_bool s 2; accs_own_name = own_name;
           accs_users = users; accs_groups = groups }
+
+    | 63 ->
+        let list, _ = get_list (fun s pos ->
+              let name, pos = get_string s pos in
+              let used, pos = get_string s pos in
+              let value, pos = get_string s pos in
+              (name, used, value), pos) s 2 in
+        Restart_pending list
+
+    | 64 ->
+        let system, pos = get_string s 10 in
+        let int n = get_signed_int s (pos + n) and int64 n = get_int64 s (pos + n) in
+        System {
+          st_uptime = get_signed_int s 2;
+          st_host_uptime = get_signed_int s 6;
+          st_system = system;
+          st_processors = int 0;
+          st_clock = int64 4;
+          st_cpu = int64 12;
+          st_host_cpu = int64 20;
+          st_load = (int 28, int 32, int 36);
+          st_memory = int64 40;
+          st_host_memory = int64 48;
+          st_host_available = int64 56;
+          st_connections = int 64;
+          st_max_connections = int 68;
+        }
+
+    | 65 ->
+        let list, _ = get_list (fun s pos ->
+              let directory, pos = get_string s pos in
+              { dk_directory = directory; dk_use = get_int16 s pos;
+                dk_disk = get_signed_int s (pos+2); dk_total = get_int64 s (pos+6);
+                dk_free = get_int64 s (pos+14) }, pos + 22) s 2 in
+        Disks list
+
+    | 66 ->
+        let of_number list n default =
+          try fst (List.find (fun (_, m) -> m = n) list) with Not_found -> default in
+        let list, _ = get_list (fun s pos ->
+              let address, pos = get_string s pos in
+              let text, next = get_string s (pos+5) in
+              let int n = get_signed_int s (next + 4 * n) in
+              { tr_address = address; tr_complete_address = get_bool s pos;
+                tr_state = of_number tracker_states (get_int16 s (pos+1)) Tracker_failed;
+                tr_error = of_number tracker_errors (get_int16 s (pos+3)) Tracker_other_error;
+                tr_error_text = text; tr_failures = int 0; tr_last_answer = int 1;
+                tr_next_request = int 2; tr_seeds = int 3; tr_leechers = int 4;
+                tr_downloaded = int 5; tr_addresses = int 6 }, next + 28) s 8 in
+        Trackers (get_int s 2, if get_int16 s 6 = 0 then Some list else None)
 
     | 62 ->
         let result = get_int16 s 8 in

@@ -313,6 +313,7 @@ let save_config () =
       Options.save_with_help_private users_ini;
       CommonComplexOptions.save ();
       CommonUploads.save ();
+      CommonSha256.save ();
       CommonStats.save ();
       networks_iter_all (fun r ->
           List.iter (fun opfile ->
@@ -331,7 +332,9 @@ let save_config_when_changed () =
   save users_ini;
   networks_iter_all (fun r -> List.iter save r.network_config_file);
   CommonComplexOptions.save_when_changed CommonUploads.shared_ini
-    (fun _ -> CommonUploads.save ())
+    (fun _ -> CommonUploads.save ());
+  CommonComplexOptions.save_when_changed CommonSha256.sha256_ini
+    (fun _ -> CommonSha256.save ())
 
 (* The changes of users and groups are saved at once: until the next save of all
    the options, a crash would bring back a removed user, or an old password. The

@@ -44,6 +44,7 @@ type uid_type =
 | Md5Ext of Md5Ext.t     (* for Fasttrack *)
 | BTUrl of Sha1.t
 | FileTP of Md4.t
+| Sha256 of string (* hexadecimal digits in lower case. Only for the GUIs *)
 | NoUid
   
 and file_uid_id = 
@@ -73,6 +74,8 @@ let string_of_uid_sep uid sep =
       "urn" ^ sep ^ "btih" ^ sep ^ (Sha1.to_string url)
   | FileTP file ->
       "urn" ^ sep ^ "filetp" ^ sep ^ (Md4.to_string file)
+  | Sha256 hash ->
+      "urn" ^ sep ^ "sha256" ^ sep ^ hash
   | NoUid -> ""
 
 let string_of_uid uid =
@@ -865,6 +868,7 @@ and event =
 | Room_info_event of room
 | Result_info_event of result
 | Shared_info_event of shared
+| Shared_removed_event of int (* its number *)
 | Network_info_event of network
 
 | Client_new_file_event of client * string * result
@@ -1045,6 +1049,42 @@ let string_of_slot_kind slot_kind short =
 type swarming_strategy =
   LinearStrategy    (* one after the other one *)
 | AdvancedStrategy
+
+(* a tracker of a torrent, for the interfaces: messages 66 in guiProto.ml. What is
+   not known is -1, and the times are seconds from now *)
+type tracker_state =
+| Tracker_in_use
+| Trackers_off         (* by the user *)
+| Tracker_https        (* https is not supported *)
+| Tracker_unsupported  (* nor this type *)
+| Tracker_failed       (* and it will be asked again *)
+| Tracker_given_up     (* it failed too many times *)
+| Tracker_aside        (* without an answer: only used if there is no other *)
+
+type tracker_error =
+| Tracker_no_error
+| Tracker_no_host        (* DNS *)
+| Tracker_no_connection  (* or it was cut, or it did not answer *)
+| Tracker_http_error     (* its code is the text *)
+| Tracker_empty_answer
+| Tracker_wrong_answer
+| Tracker_refused        (* the tracker says it, in the text *)
+| Tracker_other_error    (* in the text *)
+
+type tracker = {
+    tr_address : string;
+    tr_complete_address : bool;
+    tr_state : tracker_state;
+    tr_error : tracker_error;
+    tr_error_text : string;
+    tr_failures : int; (* in a row *)
+    tr_last_answer : int;
+    tr_next_request : int; (* 0: it can be now *)
+    tr_seeds : int;
+    tr_leechers : int;
+    tr_downloaded : int;
+    tr_addresses : int; (* in the last answer *)
+  }
 
 type web_infos_state =
 | DownloadStarted

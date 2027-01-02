@@ -77,6 +77,21 @@ let gift_gui_send gui t =
 let gui_send gui t =
   gui.gui_send gui t
 
+(* if it understands this message as in version 46 *)
+let gui_has_46 gui opcode =
+  gui.gui_proto_to_gui_version.(opcode) > 45
+
+(* The options that wait for a restart: to the admins that got all the options, in
+   gui_initialize and when the list changes *)
+let send_restart_pending gui first =
+  if (first || gui.gui_restart <> None) && gui_has_46 gui 63
+    && user2_is_admin gui.gui_conn.conn_user.ui_user then
+    let list = CommonInteractive.options_waiting_for_restart () in
+    if gui.gui_restart <> Some list then begin
+        gui.gui_restart <- Some list;
+        gui_send gui (P.Restart_pending list)
+      end
+
 let binary_result_handler gui num r =
   gui_send gui (P.Search_result (num, r.stored_result_num, None)) 
 
@@ -257,6 +272,10 @@ let send_event gui ev =
 
   | Network_info_event n ->
       gui_send gui (P.Network_info (network_info n))
+
+  | Shared_removed_event num ->
+      if user2_can_view_uploads gui.gui_conn.conn_user.ui_user then
+        gui_send gui (P.Shared_file_unshared num)
 
   | _ ->  lprintf "Event not treated\n"
     
@@ -533,6 +552,8 @@ let gui_initialize gui =
           ) r.network_config_file
       );
       
+      send_restart_pending gui true;
+
       gui_send gui (P.DefineSearches (CommonComplexOptions.customized_queries()));
       match gui.gui_sock with
         None -> ()
@@ -1240,6 +1261,20 @@ let gui_reader (gui: gui_record) t _ =
 
           | P.GetAccounts -> send_accounts gui true
 
+          | P.GetSystem ->
+              if_admin gui "see the state of the server" (fun () ->
+                  gui_send gui (P.System (DriverSystem.state ())))
+          | P.GetTrackers num ->
+              with_visible_file gui num (fun file ->
+                  gui_send gui (P.Trackers (num,
+                      file_trackers file gui.gui_conn.conn_user.ui_user)))
+          | P.GetDisks ->
+              if_admin gui "see the state of the server" (fun () ->
+                  DriverSystem.disks (fun disks ->
+                      (* they can take some seconds *)
+                      if user2_is_admin gui.gui_conn.conn_user.ui_user then
+                        gui_send gui (P.Disks disks)))
+
           | P.Account_request (num, request) ->
               let ip = match gui.gui_conn.conn_info with
                 | Some (_, (ip, _)) -> ip | None -> Ip.null in
@@ -1303,6 +1338,7 @@ let new_gui gui_send gui_auth sock gui_type =
       gui_initialized = false;
       gui_request = 0;
       gui_accounts = None;
+      gui_restart = None;
       gui_conn = { 
         conn_output = TEXT; 
         conn_sortvd = BySize;
@@ -1461,7 +1497,16 @@ let rec update_events list =
               add_gui_event event
           
           | Shared_info_event sh ->
-              update_shared_info sh
+              (* the other ones only get it after the login and when they ask: for
+                 that, it does not count as sent *)
+              with_guis (fun gui ->
+                  if gui_has_46 gui 48 && not gui.gui_poll then
+                    addevent gui.gui_events.gui_shared_files (shared_num sh) true)
+
+          | Shared_removed_event _ ->
+              with_guis (fun gui ->
+                  if gui_has_46 gui 35 then
+                    gui.gui_events.gui_new_events <- event :: gui.gui_events.gui_new_events)
           
           | Result_info_event r ->
               update_result_info r
@@ -1536,6 +1581,7 @@ let check_network_states () =
 let update_gui_info () =
   with_guis check_gui_user;
   with_guis (fun gui -> send_accounts gui false);
+  with_guis (fun gui -> send_restart_pending gui false);
   DriverControlers.check_telnet_users ();
   begin
     if !next_clean_table < last_time () then begin

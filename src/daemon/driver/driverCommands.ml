@@ -94,7 +94,7 @@ let admin_only_commands = [
   "debug_disk"; "debug_dir"; "debug_fileinfo"; "debug_pictures"; "dllinks";
   "import"; "import_temp"; "servers"; "ov_load"; "kad_load"; "compute_torrent";
 (* read secrets, or the files of other users *)
-  "voo"; "options"; "log"; "torrents"; "debug_socks"; "message_log";
+  "voo"; "options"; "restart_pending"; "log"; "torrents"; "debug_socks"; "message_log";
 (* logs *)
   "open_log"; "close_log"; "clear_log"; "stdout"; "debug_client";
   "clear_debug"; "clear_message_log";
@@ -295,6 +295,31 @@ let list_options oo list =
   list;
   if oo.conn_output = HTML then
     Printf.bprintf  buf "\\</table\\>"
+
+let list_restart_pending o =
+  let buf = o.conn_buf in
+  let html = o.conn_output = HTML in
+  match CommonInteractive.options_waiting_for_restart () with
+  | [] -> Buffer.add_string buf (_s "No option waits for a restart")
+  | list ->
+      if html then
+        html_mods_table_header buf "restartTable" "upstats" [
+          ( Str, "srh", "Option that waits for a restart of the core", "Waits for a restart" ) ;
+          ( Str, "srh", "Value that the core uses now", "In use" ) ;
+          ( Str, "srh", "Value after the restart", "New value" ) ]
+      else
+        Printf.bprintf buf "%s\n" (_s "These options wait for a restart of the core:");
+      html_mods_cntr_init ();
+      List.iter (fun (name, used, value) ->
+          if html then begin
+              Printf.bprintf buf "\\<tr class=\\\"dl-%d\\\"\\>" (html_mods_cntr ());
+              List.iter (fun s ->
+                  Printf.bprintf buf "\\<td class=\\\"sr\\\"\\>%s\\</td\\>" s) [name; used; value];
+              Printf.bprintf buf "\\</tr\\>"
+            end
+          else
+            Printf.bprintf buf "$b%s$n = $r%s$n (in use: %s)\n" name value used) list;
+      if html then Printf.bprintf buf "\\</table\\>\\</div\\>"
 
 let list_calendar o list =
   let buf = o.conn_buf in
@@ -1969,12 +1994,19 @@ let _ =
 
 
 
+    "restart_pending", Arg_none (fun o ->
+        list_restart_pending o;
+        ""
+    ), ":\t\t\tshow the options that wait for a restart of the core";
+
     "voo", Arg_multiple (fun args o ->
         let buf = o.conn_buf in
         let put fmt = Printf.bprintf buf fmt in
         let changed_list = List.sort (fun d1 d2 -> compare d1 d2) (List.filter (fun o -> 
             o.option_value <> o.option_default && not (String2.starts_with o.option_name "enable_")
             ) (CommonInteractive.all_simple_options ())) in
+        if o.conn_output = HTML && CommonInteractive.options_waiting_for_restart () <> [] then
+          list_restart_pending o;
         if use_html_mods o then begin
 
             put "\\<script type=\\\"text/javascript\\\"\\>

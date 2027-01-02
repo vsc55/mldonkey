@@ -107,6 +107,35 @@ let shared_must_update_downloaded shared =
       impl.impl_shared_update <- - impl.impl_shared_update;
     end
 
+(* The file is complete: not a download. A torrent says what it has with other
+   hashes, and it can be a directory *)
+let has_sha256 impl =
+  match impl.impl_shared_file with
+  | None -> true
+  | Some f ->
+      CommonFile.file_state f = FileShared
+      && (CommonFile.file_network f).network_name <> "BitTorrent"
+
+let sha256_name impl = Filename2.normalize impl.impl_shared_fullname
+
+let shared_sha256 impl =
+  if has_sha256 impl then CommonSha256.find (sha256_name impl) else None
+
+(* GUIs are told when the SHA-256 is known, or the file that has it changes *)
+let ask_for_sha256 impl =
+  if has_sha256 impl then begin
+    CommonSha256.want (sha256_name impl);
+    if shared_sha256 impl <> None then
+      CommonEvent.add_event (Shared_info_event (as_shared impl))
+  end
+
+let _ =
+  CommonSha256.ready := (fun name ->
+      H.iter (fun s ->
+          let impl = as_shared_impl s in
+          if has_sha256 impl && sha256_name impl = name then
+            CommonEvent.add_event (Shared_info_event s)) shareds_by_num)
+
 let update_shared_num impl =
   if impl.impl_shared_num = 0 then begin
       if !verbose_share then
@@ -116,16 +145,23 @@ let update_shared_num impl =
       impl.impl_shared_num <- !shared_counter;
       H.add shareds_by_num (as_shared impl);
       shared_must_update (as_shared impl);
+      ask_for_sha256 impl
     end
 
 let replace_shared old_impl impl =
   H.remove shareds_by_num (as_shared old_impl);
   impl.impl_shared_num <- old_impl.impl_shared_num;
   H.add shareds_by_num (as_shared impl);
-  shared_must_update (as_shared impl)
+  shared_must_update (as_shared impl);
+  ask_for_sha256 impl
     
 let shared_remove impl =
-  H.remove shareds_by_num (as_shared impl)
+  let shared = as_shared impl in
+  if H.mem shareds_by_num shared then begin
+    H.remove shareds_by_num shared;
+    CommonSha256.forget (sha256_name impl);
+    CommonEvent.add_event (Shared_removed_event impl.impl_shared_num)
+  end
     
 let dirnames = Hashtbl.create 13
 let dirnames_prio = ref []
@@ -157,6 +193,7 @@ let new_shared dirname prio filename fullname =
   else begin
   CommonNetwork.networks_iter (fun n -> 
       CommonNetwork.network_share n fullname codedname size);
+  CommonSha256.check fullname;
   shared_calculate_total_bytes ();
   end
 
@@ -379,7 +416,12 @@ let impl_shared_info impl =
   
 let shared_info s =
   let impl = as_shared_impl s in
-  impl.impl_shared_ops.op_shared_info impl.impl_shared_val
+  let info = impl.impl_shared_ops.op_shared_info impl.impl_shared_val in
+  match shared_sha256 impl with
+  | None -> info
+  | Some hash ->
+      { info with GuiTypes.shared_uids =
+          info.GuiTypes.shared_uids @ [Uid.create (Sha256 hash)] }
         
 let _ = 
   Heap.add_memstat "CommonShared" (fun level buf ->

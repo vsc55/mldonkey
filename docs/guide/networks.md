@@ -44,7 +44,7 @@ Downloads and trackers by HTTPS need TLS, that is planned for 3.4.0.
 - The random ones are chosen once, when the core starts the first time, and then they don't change.
 - `portinfo` shows only the ones of the networks that are on.
 - A port in use by another program, or by another option, is refused with the reason.
-- A change of port needs a restart of the core, except in Direct Connect.
+- A change of port needs a restart of the core. Until then, `restart_pending` shows it.
 
 To see if the ones of eDonkey are open, look at the command `id`: with a *High ID* the servers can connect to you.
 

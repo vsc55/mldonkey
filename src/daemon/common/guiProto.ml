@@ -29,9 +29,9 @@ type gift_command =
   
 let gui_extension_poll = 1
   
-let to_gui_last_opcode = 62
-let from_gui_last_opcode = 78
-let best_gui_version = 45
+let to_gui_last_opcode = 66
+let from_gui_last_opcode = 81
+let best_gui_version = 46
   
 (* I will try to report all changes to the protocol here: send me patches
 if I don't !
@@ -143,6 +143,72 @@ Version 45:
       messages has the same number. These options are off, and the answer to a
       request that turns one on is a message 60, as before.
 
+Version 46: integers are int32 if nothing else is said.
+  Core -> GUI: message 48 [SHARED_FILE_INFO]
+    The list of uids can have one more at the end: urn:sha256: and 64 hexadecimal
+      digits in lower case. Without it, the core does not know it: it is computed
+      once for each file, in the background, and it can be turned off. The torrents
+      do not have it.
+    It is also sent without a request, complete, when that SHA-256 is known.
+  Core -> GUI: message 35 [SHARED_FILE_UNSHARED]
+    Until now it was never sent. The file with this number is not shared anymore: it
+      was removed, or its contents have changed. The new ones have another number.
+      The GUI can get it for a number that it does not know.
+  Core -> GUI: messages 36 [ADD_SECTION_OPTION] and 38 [ADD_PLUGIN_OPTION]
+    New field at the end (int8), always sent: 1 if the core only reads the option
+      when it starts, so a new value waits for a restart, and 0 if not.
+  Core -> GUI: new message 63 [RESTART_PENDING]. The message 63 of the GUI is
+    another one. Only for admins. Fields:
+      list (int16 with the number of elements) of the options that wait for a
+        restart: name as in 36 and 38, value in use, new value (strings)
+    Always complete: an empty list means that nothing waits. It is sent after the
+    login, after all the messages 36 and 38 and also if it is empty, and each time
+    that it changes. The message 1 with the new value of the option goes before. An
+    option that gets its old value again leaves the list.
+  GUI -> Core: message 79 [GET_SYSTEM], without fields. The answer is a 64.
+  GUI -> Core: message 80 [GET_DISKS], without fields. The answer is a 65, that can
+    take 10 seconds.
+    Both are only for admins: the others get a message 60 with reason 1 and number -1.
+  Core -> GUI: new message 64 [SYSTEM]. The core and its computer now. What the core
+    can't know is -1. New fields can only be added at the end. Fields:
+      seconds since the core started, and since the computer started (two int32)
+      system (string), "" if it is not known
+      number of processors
+      milliseconds of a clock that only goes forward (int64)
+      milliseconds of processor that the core has used since it started (int64)
+      milliseconds that all the processors have worked since the computer started
+        (int64)
+      load of 1, 5 and 15 minutes, by 100 (three int32)
+      bytes of memory of the core (int64)
+      bytes of memory of the computer: total and available (two int64)
+      open connections, and their maximum (two int32)
+    There are no percentages: the GUI subtracts two answers.
+  Core -> GUI: new message 65 [DISKS]. Fields:
+      list (int16 with the number of elements) of the directories of the core:
+        path (string)
+        use (int16): 0 downloads, 1 finished, 2 settings, 3 log
+        number of its disk: two directories with the same one are in the same disk.
+          It is only valid in this message
+        total and free bytes (two int64), -1 if the disk does not answer
+  GUI -> Core: message 81 [GET_TRACKERS]: number of a download. The answer is a 66. A
+    user who can't see it gets a message 60 with reason 1, also if it doesn't exist.
+  Core -> GUI: new message 66 [TRACKERS]. What is not known is -1. Fields:
+      number of the download
+      result (int16): 0 right, 1 it is not a torrent, and the list is empty
+      list (int16 with the number of elements) of the trackers:
+        address (string), and if it is complete (int8): 1 yes, 0 only protocol, host
+          and port. The rest can have the personal key of the owner of the download:
+          only the owner and the admins get it
+        state (int16): see tracker_states
+        why the last request failed (int16): see tracker_errors, and its text (string,
+          or ""). The users who don't get the complete address don't get the text of the
+          tracker either
+        failures in a row
+        seconds since the last answer, and until the next request, 0 if it can be now
+        seeds, clients that are not complete, and times completed, as the tracker says
+        addresses of clients in the last answer
+      There can be more states and reasons in the future.
+
   *)
   
   
@@ -249,6 +315,11 @@ the messages (it will use the version specified in CoreProtocol instead
 | GetAccounts
 | Account_request of int * account_request
 
+(* Understood by core protocol 46 *)
+| GetSystem
+| GetDisks
+| GetTrackers of int
+
 and account_request =
 | Account_add of string * string * account_fields (* name, password *)
 | Account_edit of string * account_fields
@@ -328,6 +399,44 @@ type account_answer = {
     accr_result : account_result;
     accr_name : string;
     accr_text : string;
+  }
+
+(* numbers in message 66: they can't change. 7 is for a certificate that is not
+   accepted, when there is TLS *)
+let tracker_states = [
+    Tracker_in_use, 0; Trackers_off, 1; Tracker_https, 2; Tracker_unsupported, 3;
+    Tracker_failed, 4; Tracker_given_up, 5; Tracker_aside, 6;
+  ]
+
+let tracker_errors = [
+    Tracker_no_error, 0; Tracker_no_host, 1; Tracker_no_connection, 2;
+    Tracker_http_error, 3; Tracker_empty_answer, 4; Tracker_wrong_answer, 5;
+    Tracker_refused, 6; Tracker_other_error, 7;
+  ]
+
+(* message 64: see version 46 above *)
+type system_state = {
+    st_uptime : int;
+    st_host_uptime : int;
+    st_system : string;
+    st_processors : int;
+    st_clock : int64;
+    st_cpu : int64;
+    st_host_cpu : int64;
+    st_load : int * int * int;
+    st_memory : int64;
+    st_host_memory : int64;
+    st_host_available : int64;
+    st_connections : int;
+    st_max_connections : int;
+  }
+
+type disk = {
+    dk_directory : string;
+    dk_use : int; (* 0 downloads, 1 finished, 2 settings, 3 log *)
+    dk_disk : int;
+    dk_total : int64;
+    dk_free : int64;
   }
 
 (* they have passwords, or can have them (the options in 10 and 28, the commands
@@ -422,6 +531,12 @@ type to_gui =
 (* New messages for protocol 44 *)
 | Accounts of accounts
 | Account_answer of account_answer
+
+(* New message for protocol 46. From the GUI, 63 is another one *)
+| Restart_pending of (string * string * string) list (* name, value in use, new one *)
+| System of system_state
+| Disks of disk list
+| Trackers of int * tracker list option (* None: it is not a torrent *)
   
   
 let string_of_from_gui t = 
@@ -504,6 +619,9 @@ let string_of_from_gui t =
 
   | GetAccounts -> "GetAccounts"
   | Account_request _ -> "Account_request"
+  | GetSystem -> "GetSystem"
+  | GetDisks -> "GetDisks"
+  | GetTrackers _ -> "GetTrackers"
 
 let string_of_to_gui t =
   match t with
@@ -577,6 +695,10 @@ let string_of_to_gui t =
   | Request_refused _ -> "Request_refused"
   | Accounts _ -> "Accounts"
   | Account_answer _ -> "Account_answer"
+  | Restart_pending _ -> "Restart_pending"
+  | System _ -> "System"
+  | Disks _ -> "Disks"
+  | Trackers _ -> "Trackers"
       
 type gui_record = {
     mutable gui_num : int;
@@ -597,6 +719,8 @@ type gui_record = {
     mutable gui_request : int; (* opcode of the last message received *)
     (* the last ones sent, without the numbers of downloads; None if it didn't ask *)
     mutable gui_accounts : accounts option;
+    (* the last list of message 63, if it is sent to this GUI *)
+    mutable gui_restart : (string * string * string) list option;
     mutable gui_identifiers : (int * int, int) Hashtbl.t;
     mutable gui_identifiers_rev : (int, int * int) Hashtbl.t;
     

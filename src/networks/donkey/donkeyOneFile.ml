@@ -114,6 +114,7 @@ let unshare_file file =
         s.server_sent_shared <- List2.removeq file s.server_sent_shared;
       ) (connected_servers ());
       file.file_shared <- None;
+      CommonShared.shared_remove s;
       decr nshared_files;
       CommonShared.shared_calculate_total_bytes ();
       (try Unix32.close  (file_fd file) with _ -> ());

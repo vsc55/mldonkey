@@ -7,6 +7,8 @@ let of_bits = string_of_bitstring
 let bits = bitstring_of_string
 
 exception Error of string
+(** the tracker says why *)
+exception Refused of string
 
 let fail fmt = Printf.ksprintf (fun s -> raise (Error s)) fmt
 
@@ -21,7 +23,7 @@ let connect_response s exp_txn =
   bitmatch bits s with
   | { 0l : 32 ; txn : 32 ; conn_id : 64 } -> 
     if txn = exp_txn then conn_id else fail "error connect_response txn %ld expected %ld" txn exp_txn
-  | { :error_response } -> fail "error connect_response txn %ld : %s" txn msg
+  | { :error_response } when txn = exp_txn -> raise (Refused msg)
   | { }  -> fail "error connect_response (expected txn %ld) : %s" exp_txn (AnyEndian.dump_hex_s s)
 
 (** announce *)
@@ -41,7 +43,8 @@ let announce_request conn txn ~info_hash ~peer_id (downloaded,left,uploaded) eve
     numwant : 32 ; (* numwant *)
     port : 16 })
 
-(** announce response *)
+(** announce response: interval, clients that are downloading, the ones that have all,
+  and the addresses of some of them *)
 let announce_response s exp_txn =
   let rec clients rest l =
     bitmatch rest with
@@ -52,8 +55,8 @@ let announce_response s exp_txn =
   | { 1l : 32 ; txn : 32 ; interval : 32 ; leechers : 32 ; seeders : 32 ;
       rest : -1 : bitstring } -> 
         if txn = exp_txn then 
-          (interval,clients rest []) 
+          (interval,leechers,seeders,clients rest [])
         else
           fail "error announce_response txn %ld expected %ld" txn exp_txn
-  | { :error_response } -> fail "error announce_response txn %ld : %s" txn msg
+  | { :error_response } when txn = exp_txn -> raise (Refused msg)
   | { } -> fail "error announce_response (expected txn %ld) : %s" exp_txn (AnyEndian.dump_hex_s s)

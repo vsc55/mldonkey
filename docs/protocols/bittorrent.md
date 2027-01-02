@@ -73,7 +73,8 @@ By HTTP, a `GET` of its address with these arguments, and a dictionary as the an
 By UDP, the same with numbers in big endian: first a *connect* (`41727101980`, 0, our number) that gives a code, and then the *announce* with that code.
 
 - Each one says when it wants to be asked again (`interval`). With less than `ask_tracker_threshold` sources (20) we ask before, but not before its `min interval` nor 300 seconds.
-- A tracker that fails `tracker_retries` times (10) is turned off.
+- A tracker that refuses the request `tracker_retries` times (10) is turned off. One that doesn't answer is asked again each minute, and if it has never answered it is put aside while there is another one. `resume` starts again with all of them.
+- `vd` says the state of each one. Its complete address is only for the owner of the download and the administrators: it can have the key of the user.
 - An address of a tracker that is this computer, also after a redirection, is not asked: a torrent can't be used to reach our own services.
 
 The core is a tracker too, in `BT-tracker_port` (6881): it is the one of the torrents that it makes, unless `default_tracker` has another one. It answers `announce` and `scrape`, for 100 torrents and 2000 peers in each one at most.
@@ -194,4 +195,4 @@ Trackers are not needed: the clients keep among all of them who has each torrent
 | Who gets the upload | `bTChooser.ml` |
 | Exchange of peers | `bTPex.ml` |
 
-Tests: `transfers`, `magnet`, `tracker`, `slow_peer`, `pex`, and with other programs `torrent_clients` and `pex_clients`, in `tools/e2e`. The DHT has its own ones in `tools/tests.ml`.
+Tests: `transfers`, `magnet`, `tracker`, `trackers`, `slow_peer`, `pex`, and with other programs `torrent_clients` and `pex_clients`, in `tools/e2e`. The DHT has its own ones in `tools/tests.ml`.

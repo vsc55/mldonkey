@@ -315,6 +315,9 @@ and tracker_info = {
     mutable tracker_id : string;
     mutable tracker_key : string;
     mutable tracker_status : tracker_status;
+    (* requests without a good answer since the last one that had it, and why *)
+    mutable tracker_failures : int;
+    mutable tracker_error : CommonTypes.tracker_error * string;
   }
 
 and file = {

@@ -28,7 +28,7 @@ let lprintf_nl fmt =
 let lprintf_n fmt =
   lprintf2 log_prefix fmt
 
-type hash_method = MD4 | MD5 | SHA1 | TIGER
+type hash_method = MD4 | MD5 | SHA1 | TIGER | SHA256
 
 type 'a job = {
     job_name : string;
@@ -41,6 +41,8 @@ type 'a job = {
   }
 
 let (fifo : string job Fifo.t) = Fifo.create ()
+(* only used when there is nothing else to do *)
+let (background : string job Fifo.t) = Fifo.create ()
 let current_job = ref None
 
 external job_done : 'a job -> bool = "ml_job_done"
@@ -56,7 +58,8 @@ let _ =
             if job_done job then begin
                 if !verbose_md4 then lprintf_nl "Finished %s job %s %Ld %Ld"
                   (match job.job_method with
-                    MD5 -> "MD5" | TIGER -> "TIGER" | SHA1 -> "SHA1" | MD4 -> "MD4")
+                    MD5 -> "MD5" | TIGER -> "TIGER" | SHA1 -> "SHA1" | MD4 -> "MD4"
+                  | SHA256 -> "SHA256")
                   job.job_name job.job_begin job.job_len;
                 current_job := None;
                 Unix.close fd;
@@ -68,7 +71,7 @@ let _ =
               end
       with _ ->
 
-          let job = try Fifo.take fifo
+          let job = try (try Fifo.take fifo with Fifo.Empty -> Fifo.take background)
 
             with e ->
 (*                lprintf "No waiting job\n"; *)
@@ -82,6 +85,13 @@ let _ =
           with e ->
               lprintf_nl "Exception %s in starting job"
                 (Printexc2.to_string e);
+              (* its handler has to know it, to continue with the next file *)
+              if job.job_method = SHA256 then begin
+                (match !current_job with
+                 | Some (_, fd) -> current_job := None; Unix.close fd
+                 | None -> ());
+                job.job_handler { job with job_error = true }
+              end
   )
 
 let compute_md4 name begin_pos len f =
@@ -131,3 +141,26 @@ let compute_tiger name begin_pos len f =
       job_error = false;
     } in
   Fifo.put fifo (Obj.magic job)
+
+external sha256_init : unit -> string = "ml_sha256_init"
+external sha256_length : string -> int64 = "ml_sha256_length"
+external sha256_end : string -> string = "ml_sha256_end"
+
+(* A file is read in parts, so that the other hashes don't wait for all of it:
+   they check what is downloaded. [f] gets the state for the next part, or None if
+   the file can't be read or is shorter *)
+let compute_sha256_part name state len f =
+  let begin_pos = sha256_length state in
+  let job = {
+      job_name = name;
+      job_begin = begin_pos;
+      job_len = len;
+      job_method = SHA256;
+      job_result = Bytes.unsafe_to_string (Bytes.of_string state);
+      job_handler = (fun job ->
+        f (if job.job_error
+            || sha256_length job.job_result <> Int64.add begin_pos len then None
+          else Some job.job_result));
+      job_error = false;
+    } in
+  Fifo.put background job

@@ -50,6 +50,8 @@ The parts are in `temp/`. When a download is complete and checked, it goes to `i
 - `temp` and the incoming directory can be in different disks. Then the core has to copy the file, and continues with its work meanwhile. If the copy fails, for example with a full disk, the download stays complete in `temp/` and the core says why. `commit` tries again.
 - With `auto_commit` off, the finished files wait for the command `commit`.
 
+The core computes the SHA-256 of the finished downloads and of the shared files, when it has no other hashes to compute. The graphical programs with the version 46 of the protocol show it, to compare it with the one that a web site publishes. It is saved in `shared_sha256.ini`, and `share_compute_sha256` turns it off. Torrents don't have it.
+
 ## Share
 
 Everything in `shared/` is shared, with its subdirectories. For other directories, as an administrator:

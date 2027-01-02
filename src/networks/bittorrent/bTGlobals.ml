@@ -142,6 +142,7 @@ let unshare_file file =
   | Some s ->
       begin
         file.file_shared <- None;
+        CommonShared.shared_remove s;
         decr CommonGlobals.nshared_files;
         CommonShared.shared_calculate_total_bytes ()
       end
@@ -280,11 +281,14 @@ let set_trackers file file_trackers =
             tracker_min_interval = 600;
             tracker_last_conn = 0;
             tracker_last_clients_num = 0;
-            tracker_torrent_downloaded = 0;
-            tracker_torrent_complete = 0;
-            tracker_torrent_incomplete = 0;
-            tracker_torrent_total_clients_count = 0;
-            tracker_torrent_last_dl_req = 0;
+            (* -1: the tracker did not say it *)
+            tracker_torrent_downloaded = -1;
+            tracker_torrent_complete = -1;
+            tracker_torrent_incomplete = -1;
+            tracker_torrent_total_clients_count = -1;
+            tracker_torrent_last_dl_req = -1;
+            tracker_failures = 0;
+            tracker_error = (Tracker_no_error, "");
             tracker_id = "";
             tracker_key = "";
             tracker_status = if can_handle_tracker url then Enabled 
@@ -943,6 +947,56 @@ let tracker_is_enabled t =
   | Disabled_failure (i,_) ->
       if !!tracker_retries = 0 || i < !!tracker_retries then true else false
   | _ -> false
+
+(** When it can be asked again. Before the usual interval if there are few sources *)
+let tracker_next_request file t =
+  if not file.file_tracker_connected then 0
+  else
+    let usual = t.tracker_last_conn + t.tracker_interval in
+    if file.file_clients_num < !!ask_tracker_threshold && file_state file = FileDownloading then
+      min usual (t.tracker_last_conn + max t.tracker_min_interval !!min_tracker_reask_interval)
+    else usual
+
+let tracker_failed t error text =
+  t.tracker_failures <- t.tracker_failures + 1;
+  t.tracker_error <- (error, text)
+
+let tracker_answered t =
+  t.tracker_failures <- 0;
+  t.tracker_error <- (Tracker_no_error, "")
+
+(** for the interfaces *)
+let tracker_info file t =
+  let error, text = t.tracker_error in
+  let state =
+    if not !!use_trackers then Trackers_off else
+    match t.tracker_status with
+    | Disabled_mld _ when is_https_tracker t.tracker_url -> Tracker_https
+    | Disabled_mld _ -> Tracker_unsupported
+    | Disabled _ -> Tracker_aside
+    | Disabled_failure _ when not (tracker_is_enabled t) -> Tracker_given_up
+    | Disabled_failure _ -> Tracker_failed
+    | Enabled -> if error = Tracker_no_error then Tracker_in_use else Tracker_failed in
+  let now = last_time () in
+  let answered = t.tracker_last_conn > 0 in
+  {
+    tr_address = show_tracker_url t.tracker_url;
+    tr_complete_address = true;
+    tr_state = state;
+    tr_error = error;
+    tr_error_text = text;
+    tr_failures = t.tracker_failures;
+    tr_last_answer = if answered then max 0 (now - t.tracker_last_conn) else -1;
+    tr_next_request =
+      (match state, file_state file with
+       | (Tracker_in_use | Tracker_failed), (FileDownloading | FileShared) ->
+           max 0 (tracker_next_request file t - now)
+       | _ -> -1);
+    tr_seeds = t.tracker_torrent_complete;
+    tr_leechers = t.tracker_torrent_incomplete;
+    tr_downloaded = t.tracker_torrent_downloaded;
+    tr_addresses = if answered then t.tracker_last_clients_num else -1;
+  }
 
 let torrents_directory = "torrents"
 let new_torrents_directory = Filename.concat torrents_directory "incoming"

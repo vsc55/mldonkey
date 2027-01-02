@@ -443,6 +443,7 @@ or getting a binary compiled with glibc %s.\n\n")
 (*  lprintf "(1) CommonComplexOptions.load\n"; *)
   CommonComplexOptions.load ();
   CommonUploads.load ();
+  CommonSha256.load ();
   CommonStats.load ();
 
 (*  lprintf "(2) CommonComplexOptions.load done\n"; *)
@@ -789,6 +790,7 @@ for config files at the end. *)
       with _ -> ()
     end;
 
+  CommonInteractive.note_options_in_use ();
   lprintf_nl (_b "Core started");
   core_included := true;
 

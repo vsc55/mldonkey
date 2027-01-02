@@ -98,6 +98,8 @@ it will happen soon. *)
     mutable op_file_files : ('a -> 'a file_impl -> file list);    
 (* added in 2.5.27 to remove use of network names in global modules *)
     mutable op_file_debug : ('a -> string);
+    (* of a torrent, with their complete addresses *)
+    mutable op_file_trackers : ('a -> CommonTypes.tracker list option);
     mutable op_file_proposed_filenames : ('a -> string list);
   }
 
@@ -239,6 +241,55 @@ let user2_allow_file_admin file user =
 
 let user2_allow_file_view file user =
   user2_can_view_file user (file_owner file) (file_group file)
+
+let tracker_host address =
+  match (try Some (Str.search_forward (Str.regexp_string "://") address 0) with Not_found -> None) with
+  | None -> ""
+  | Some pos ->
+      let start = pos + 3 in
+      let len = String.length address in
+      let rec host_end i =
+        if i = len || String.contains "/?#\\" address.[i] then i else host_end (i + 1) in
+      let host = String.sub address start (host_end start - start) in
+      (* without user and password *)
+      let host = try String2.after host (String.rindex host '@' + 1) with Not_found -> host in
+      String.sub address 0 start ^ host
+
+let file_trackers file user =
+  let impl = as_file_impl file in
+  let trackers = impl.impl_file_ops.op_file_trackers impl.impl_file_val in
+  if user2_allow_file_admin file user then trackers
+  else match trackers with
+    | None -> None
+    | Some list ->
+        Some (List.map (fun t ->
+              let host = tracker_host t.tr_address in
+              let complete = t.tr_address = host || t.tr_address = host ^ "/" in
+              { t with
+                tr_address = if complete then t.tr_address else host;
+                tr_complete_address = complete;
+                tr_error_text = if t.tr_error = Tracker_http_error then t.tr_error_text else "" }) list)
+
+let tracker_problem t =
+  let error () =
+    let text = match t.tr_error_text with "" -> "" | s -> ": " ^ s in
+    match t.tr_error with
+    | Tracker_no_error -> "unknown error"
+    | Tracker_no_host -> "its host is not found"
+    | Tracker_no_connection -> "no connection"
+    | Tracker_http_error -> "HTTP error" ^ text
+    | Tracker_empty_answer -> "empty reply"
+    | Tracker_wrong_answer -> "wrong reply"
+    | Tracker_refused -> "the tracker refuses it" ^ text
+    | Tracker_other_error -> "error" ^ text in
+  match t.tr_state with
+  | Tracker_in_use -> ""
+  | Trackers_off -> "disabled: the trackers are off (use_trackers)"
+  | Tracker_https -> "disabled: https is not supported"
+  | Tracker_unsupported -> "disabled: this type is not supported"
+  | Tracker_failed -> Printf.sprintf "failed (try %d): %s" t.tr_failures (error ())
+  | Tracker_given_up -> Printf.sprintf "disabled (try %d): %s" t.tr_failures (error ())
+  | Tracker_aside -> "disabled: " ^ error ()
 
 let file_pause (file : file) user =
   if user2_allow_file_admin file user then
@@ -1053,6 +1104,7 @@ let new_file_ops network =
       op_file_print = (fun _ _ -> ni_ok network "file_print_html");
       op_file_print_sources = (fun _ _ -> fni network "file_print_sources");
       op_file_debug = (fun _ -> "");
+      op_file_trackers = (fun _ -> None);
       op_file_proposed_filenames = (fun impl -> []);
     }
   in

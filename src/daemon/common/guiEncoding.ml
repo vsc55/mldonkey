@@ -760,7 +760,11 @@ let buf_shared_info proto buf s =
         ) s.shared_uids;
       buf_md4 buf !md4
     else
-      buf_list buf buf_uid s.shared_uids;
+      buf_list buf buf_uid
+        (if proto > 45 then s.shared_uids
+         (* they can fail with a type that they don't know *)
+         else List.filter (fun uid ->
+           match Uid.to_uid uid with Sha256 _ -> false | _ -> true) s.shared_uids);
   if proto > 36 then
     buf_sub_files proto buf s.shared_sub_files;
   if proto > 40 then
@@ -1003,6 +1007,7 @@ let rec to_gui (proto : int array) buf t =
             | "Filename" -> 2
             | _ -> 0);
         if proto > 44 then buf_int8 buf availability;
+        if proto > 45 then buf_int8 buf (if o.M.option_restart then 1 else 0);
     
     | Add_plugin_option (section, o, availability) ->
         let proto = proto.(38) in
@@ -1026,6 +1031,7 @@ let rec to_gui (proto : int array) buf t =
             | "Filename" -> 2
             | _ -> 0);
         if proto > 44 then buf_int8 buf availability;
+        if proto > 45 then buf_int8 buf (if o.M.option_restart then 1 else 0);
     
     | File_remove_source (n1,n2) ->
         buf_opcode buf 50;
@@ -1104,6 +1110,64 @@ let rec to_gui (proto : int array) buf t =
         buf_int16 buf (List.assoc r.accr_result account_results);
         buf_string buf r.accr_name;
         buf_string buf r.accr_text
+
+    | Restart_pending list ->
+        if proto.(63) < 46 then raise UnsupportedGuiMessage;
+        buf_opcode buf 63;
+        buf_list buf (fun buf (name, used, value) ->
+            buf_string buf name;
+            buf_string buf used;
+            buf_string buf value) list
+
+    | System s ->
+        if proto.(64) < 46 then raise UnsupportedGuiMessage;
+        buf_opcode buf 64;
+        buf_int buf s.st_uptime;
+        buf_int buf s.st_host_uptime;
+        buf_string buf s.st_system;
+        buf_int buf s.st_processors;
+        buf_int64 buf s.st_clock;
+        buf_int64 buf s.st_cpu;
+        buf_int64 buf s.st_host_cpu;
+        let (one, five, fifteen) = s.st_load in
+        buf_int buf one;
+        buf_int buf five;
+        buf_int buf fifteen;
+        buf_int64 buf s.st_memory;
+        buf_int64 buf s.st_host_memory;
+        buf_int64 buf s.st_host_available;
+        buf_int buf s.st_connections;
+        buf_int buf s.st_max_connections
+
+    | Disks list ->
+        if proto.(65) < 46 then raise UnsupportedGuiMessage;
+        buf_opcode buf 65;
+        buf_list buf (fun buf d ->
+            buf_string buf d.dk_directory;
+            buf_int16 buf d.dk_use;
+            buf_int buf d.dk_disk;
+            buf_int64 buf d.dk_total;
+            buf_int64 buf d.dk_free) list
+
+    | Trackers (num, trackers) ->
+        if proto.(66) < 46 then raise UnsupportedGuiMessage;
+        buf_opcode buf 66;
+        buf_int buf num;
+        buf_int16 buf (if trackers = None then 1 else 0);
+        buf_list buf (fun buf t ->
+            buf_string buf t.tr_address;
+            buf_bool buf t.tr_complete_address;
+            buf_int16 buf (List.assoc t.tr_state tracker_states);
+            buf_int16 buf (List.assoc t.tr_error tracker_errors);
+            buf_string buf t.tr_error_text;
+            buf_int buf t.tr_failures;
+            buf_int buf t.tr_last_answer;
+            buf_int buf t.tr_next_request;
+            buf_int buf t.tr_seeds;
+            buf_int buf t.tr_leechers;
+            buf_int buf t.tr_downloaded;
+            buf_int buf t.tr_addresses)
+          (match trackers with None -> [] | Some l -> l)
 
   with e ->
       lprintf "GuiEncoding.to_gui: Exception %s\n"
@@ -1324,6 +1388,14 @@ protocol version. Do not send them ? *)
 
     (* introduced with protocol 44 *)
     | GetAccounts -> buf_opcode buf 69
+
+    (* introduced with protocol 46 *)
+    | GetSystem -> buf_opcode buf 79
+    | GetDisks -> buf_opcode buf 80
+    | GetTrackers num ->
+        buf_opcode buf 81;
+        buf_int buf num
+
     | Account_request (num, request) ->
         let start opcode name =
           buf_opcode buf opcode;
@@ -1439,14 +1511,55 @@ let _ =
       end;
     assert (check_to_gui (Shared_file_upload (1, Int64.zero, 32)));
     assert (check_to_gui (Shared_file_unshared 2));
-(* Shared_file_info ??? *)
+    let shared = { shared_num = 3; shared_network = 2; shared_filename = "name";
+        shared_size = 1L; shared_uploaded = 2L; shared_requests = 4;
+        shared_uids = [Uid.create (Ed2k Md4.one)]; shared_sub_files = []; shared_magic = None } in
+    if best_gui_version > 40 then begin
+      let sha256 = { shared with shared_magic = Some "text";
+          shared_uids = shared.shared_uids @ [Uid.create (Sha256 (String.make 64 'a'))] } in
+      let encoded m = let buf = Buffer.create 100 in to_gui buf m; Buffer.contents buf in
+      let shared = { shared with shared_magic = Some "text" } in
+      assert (check_to_gui (Shared_file_info shared));
+      if best_gui_version > 45 then assert (check_to_gui (Shared_file_info sha256))
+      else assert (encoded (Shared_file_info sha256) = encoded (Shared_file_info shared))
+    end;
+    if best_gui_version > 45 then begin
+      List.iter (fun l -> assert (check_to_gui (Restart_pending l)))
+        [[]; ["BT-client_port", "6882", "6883"; "option", "", "a \"b\""]];
+      let state = { st_uptime = 1; st_host_uptime = 2; st_system = "Linux"; st_processors = 4;
+          st_clock = 5L; st_cpu = 6L; st_host_cpu = 1_000_000_000_000L; st_load = (7, 8, 9);
+          st_memory = 10L; st_host_memory = 11L; st_host_available = 12L; st_connections = 13;
+          st_max_connections = 200 } in
+      assert (check_to_gui (System state));
+      assert (check_to_gui (System { state with st_host_uptime = -1; st_processors = -1;
+          st_host_cpu = -1L; st_load = (-1, -1, -1); st_memory = -1L }));
+      List.iter (fun l -> assert (check_to_gui (Disks l)))
+        [[]; [{ dk_directory = "/temp"; dk_use = 0; dk_disk = 0; dk_total = 5_000_000_000L; dk_free = 1L };
+            { dk_directory = "/log"; dk_use = 3; dk_disk = 1; dk_total = -1L; dk_free = -1L }]];
+      let tracker = { tr_address = "udp://tracker.example:80"; tr_complete_address = true;
+          tr_state = Tracker_in_use; tr_error = Tracker_no_error; tr_error_text = "";
+          tr_failures = 0; tr_last_answer = 5; tr_next_request = 1795; tr_seeds = 0;
+          tr_leechers = 3; tr_downloaded = -1; tr_addresses = 50 } in
+      assert (check_to_gui (Trackers (7, None)));
+      assert (check_to_gui (Trackers (7, Some [])));
+      assert (check_to_gui (Trackers (7, Some (tracker
+        :: List.map (fun (state, _) -> { tracker with tr_state = state;
+              tr_complete_address = false; tr_last_answer = -1 }) tracker_states
+        @ List.map (fun (error, _) -> { tracker with tr_error = error; tr_failures = 2;
+              tr_error_text = "text" }) tracker_errors))))
+    end;
     let option = { Options.option_name = "option"; option_shortname = "option";
         option_desc = "message"; option_value = "false"; option_default = "true";
         option_advanced = true; option_restart = false; option_public = false;
         option_internal = false; option_help = "help"; option_type = "Bool" } in
     List.iter (fun availability ->
         assert (check_to_gui (Add_section_option ("section", option, availability)));
-        assert (check_to_gui (Add_plugin_option ("section", option, availability))))
+        assert (check_to_gui (Add_plugin_option ("section", option, availability)));
+        if best_gui_version > 45 then begin
+            let option = { option with Options.option_restart = true } in
+            assert (check_to_gui (Add_section_option ("section", option, availability)));
+            assert (check_to_gui (Add_plugin_option ("section", option, availability)))
+          end)
       (if best_gui_version > 44 then [0; 1] else [0]);
     let check_from_gui = 
       check (from_gui proto)  (GuiDecoding.from_gui proto) in
@@ -1461,6 +1574,11 @@ let _ =
     assert (check_from_gui (Password ("mldonkey", "toto")));
     if best_gui_version > 43 then begin
         assert (check_from_gui GetAccounts);
+        if best_gui_version > 45 then begin
+            assert (check_from_gui GetSystem);
+            assert (check_from_gui GetDisks);
+            assert (check_from_gui (GetTrackers 7))
+          end;
         List.iter (fun request -> assert (check_from_gui (Account_request (-7, request))))
           [Account_add ("u", "p", fields); Account_edit ("u", fields);
            Account_password ("u", "p", "q"); Account_rename ("u", "v");

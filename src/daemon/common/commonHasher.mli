@@ -1,4 +1,4 @@
-type hash_method = MD4 | MD5 | SHA1 | TIGER
+type hash_method = MD4 | MD5 | SHA1 | TIGER | SHA256
 and 'a job = {
   job_name : string;
   job_begin : int64;
@@ -18,3 +18,13 @@ val compute_sha1 :
 val compute_md5 : string -> int64 -> int64 -> (Md4.Md5.t job -> unit) -> unit
 val compute_tiger :
   string -> int64 -> int64 -> (Md4.TigerTree.t job -> unit) -> unit
+
+(** of a file that is read in parts: the state before the first one, the bytes that a
+    state has, and the hash (32 bytes) *)
+val sha256_init : unit -> string
+val sha256_length : string -> int64
+val sha256_end : string -> string
+
+(** [compute_sha256_part name state len f]: the next [len] bytes, when there are no other
+    hashes to compute. [f] gets the new state, or None if they can't be read *)
+val compute_sha256_part : string -> string -> int64 -> (string option -> unit) -> unit

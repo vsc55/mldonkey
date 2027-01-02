@@ -421,6 +421,7 @@ Its branch is `release-3.4.0`.
 Assigned to this version by the user on 2027-01-01, nothing is written yet. First, the small ones:
 
 - BitTorrent: encrypted connections.
+- Direct Connect: check a finished download with its TTH. Now only its size is checked. Added on 2027-01-02.
 - Gnutella2: check by parts the files of more than 256 MB. The tigertree of Shareaza has 256 parts at most: in these
   files they are bigger than our blocks, so they are only checked at the end.
 
@@ -580,7 +581,9 @@ How (proposal):
 
 For 3.4.0. Until 2027-01-01 it was called 45: that number is now for the availability of the options, in 3.3.0.
 It has four parts. The first two were approved on 2026-12-31 and the others on 2027-01-01. All of them
-are agreed with Sancho. Nothing of them is written yet, and it starts only when the user asks for it:
+are agreed with Sancho. Started on 2027-01-02, when the user asked for it. The four parts are done, and
+since that day in `release-3.4.0`. Tested with the real Sancho on 2027-01-02, without any change of format: the version
+is closed. The formats below are the ones of the code:
 
 | Part | What changes in the protocol |
 | --- | --- |
@@ -626,7 +629,8 @@ some intervals. They have a mark in the code (`option_restart`), but only the we
   don't use the GUI protocol. The web interface shows a warning if the list is not empty.
 - Known limit: turning a network off and on can already use its new port, but the option stays in the list until the
   restart.
-- First, check the marks: they are put by hand, and nobody has checked that no option lacks it.
+- The marks were checked. `save_options_delay`, `download_sample_rate` and `remove_old_servers_delay` had it and didn't
+  need it. `create_mlsubmit` and the port of Direct Connect needed it and didn't have it.
 - With older cores Sancho uses its own list. It knows that the core was started again by its uptime in the message 59
   (`BasicSocket.start_time`): tell its developers before changing it.
 

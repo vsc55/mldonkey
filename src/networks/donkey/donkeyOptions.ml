@@ -214,7 +214,6 @@ let max_server_age = define_expert_option donkey_section ["max_server_age"]
     int_option 2
 
 let remove_old_servers_delay = define_expert_option donkey_section ["remove_old_servers_delay"]
-  ~restart: true
   "How often should remove old donkey servers (see max_server_age) be called
   (in seconds, 0 to disable)"
     float_option 900.

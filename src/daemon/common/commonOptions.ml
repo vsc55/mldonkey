@@ -1623,7 +1623,14 @@ let () =
       Unix32.create_dir_mode := Misc.int_of_octal_string !!create_dir_mode
   )
 
+let share_compute_sha256 = define_expert_option current_section ["share_compute_sha256"]
+  "Compute the SHA-256 of the shared files and of the finished downloads, to compare
+  them with the one that a web site publishes. Each file is read once, when there are
+  no other hashes to compute. Without it, the ones that are already computed are kept"
+    bool_option true
+
 let create_mlsubmit = define_expert_option current_section ["create_mlsubmit"]
+  ~restart: true
   "Should the MLSUBMIT.REG file be created"
     bool_option true
 
@@ -1653,12 +1660,10 @@ For high-volume links raise this value to 1.000.000 or higher."
     int_option 500000
 
 let save_options_delay = define_expert_option current_section ["save_options_delay"]
-  ~restart: true
   "The delay between two saves of all the files of options (default is 15 minutes).
   The ones that change are saved before, some seconds later: the options, and the
   lists of downloads, servers, friends and shared files. This is for the rest, such
-  as the statistics.
-  Changes to this option require a core restart."
+  as the statistics"
     float_option 900.0
 
 let save_progress_delay = define_expert_option current_section ["save_progress_delay"]
@@ -1675,7 +1680,6 @@ let server_connection_timeout = define_expert_option current_section ["server_co
     float_option 30.
 
 let download_sample_rate = define_expert_option current_section ["download_sample_rate"]
-  ~restart: true
   "The delay between one glance at a file and another"
     float_option 1.
 
