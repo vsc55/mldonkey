@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/images/logo.png" alt="Logo of MLDonkey" width="160"></p>
+
 # MLDonkey
 
 [![Build](https://github.com/vsc55/mldonkey/actions/workflows/workflow.yml/badge.svg)](https://github.com/vsc55/mldonkey/actions/workflows/workflow.yml)
