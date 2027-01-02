@@ -1369,6 +1369,7 @@ let from_gui (proto : int array) opcode s =
     (* introduced with protocol 46 *)
     | 79 when proto > 45 -> GetSystem
     | 80 when proto > 45 -> GetDisks
+    | 81 when proto > 45 -> GetTrackers (get_int s 2)
 
     | _ -> 
         lprintf_nl "FROM GUI:Unknown message %d" opcode; 
@@ -1915,6 +1916,21 @@ let to_gui (proto : int array)  opcode s =
                 dk_disk = get_signed_int s (pos+2); dk_total = get_int64 s (pos+6);
                 dk_free = get_int64 s (pos+14) }, pos + 22) s 2 in
         Disks list
+
+    | 66 ->
+        let of_number list n default =
+          try fst (List.find (fun (_, m) -> m = n) list) with Not_found -> default in
+        let list, _ = get_list (fun s pos ->
+              let address, pos = get_string s pos in
+              let text, next = get_string s (pos+5) in
+              let int n = get_signed_int s (next + 4 * n) in
+              { tr_address = address; tr_complete_address = get_bool s pos;
+                tr_state = of_number tracker_states (get_int16 s (pos+1)) Tracker_failed;
+                tr_error = of_number tracker_errors (get_int16 s (pos+3)) Tracker_other_error;
+                tr_error_text = text; tr_failures = int 0; tr_last_answer = int 1;
+                tr_next_request = int 2; tr_seeds = int 3; tr_leechers = int 4;
+                tr_downloaded = int 5; tr_addresses = int 6 }, next + 28) s 8 in
+        Trackers (get_int s 2, if get_int16 s 6 = 0 then Some list else None)
 
     | 62 ->
         let result = get_int16 s 8 in

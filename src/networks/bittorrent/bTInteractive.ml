@@ -306,6 +306,10 @@ let op_file_print file o =
     h
   in
   let buf = o.conn_buf in
+  let user = o.conn_user.ui_user in
+  let trackers = match file_trackers (as_file file) user with None -> [] | Some l -> l in
+  (* the id and key that the tracker gave are only for who can see its address *)
+  let own = user2_allow_file_admin (as_file file) user in
   if use_html_mods o then
   begin
   let emit_tds l =
@@ -331,25 +335,17 @@ let op_file_print file o =
   let tracker_header_printed = ref false in
   List.iter (fun tracker ->
     (* the URL comes from the torrent, the errors from the tracker *)
-    let tracker_url = Http_server.html_text (show_tracker_url tracker.tracker_url) in
+    let tracker_url = Http_server.html_text tracker.tr_address in
     let tracker_text =
-      if not !!use_trackers then
-        Printf.sprintf "disabled: %s" tracker_url
-      else
-      match tracker.tracker_status with
-      | Disabled s | Disabled_mld s ->
-         Printf.sprintf "\\<font color=\\\"red\\\"\\>disabled: %s\\<br\\>\\--error: %s\\</font\\>"
+      match tracker_problem tracker with
+      | "" -> Printf.sprintf "enabled: %s" tracker_url
+      | s -> Printf.sprintf "\\<font color=\\\"red\\\"\\>%s\\<br\\>\\--%s\\</font\\>"
            tracker_url (Http_server.html_text s)
-      | Disabled_failure (i,s) -> 
-         Printf.sprintf "\\<font color=\\\"red\\\"\\>disabled: %s\\<br\\>\\--error: %s (try %d)\\</font\\>"
-           tracker_url (Http_server.html_text s) i
-      | _ ->
-         Printf.sprintf "enabled: %s" tracker_url
     in
     let text = if not !tracker_header_printed then _s"Tracker(s)" else "" in
     emit text tracker_text;
     tracker_header_printed := true;
-  ) file.file_trackers;
+  ) trackers;
 
   emit (_s"Torrent filename") (Http_server.html_text file.file_torrent_diskname);
   emit (_s"Comment") (match file.file_comment with "" -> "-" | s -> auto_links (Http_server.html_text s));
@@ -404,10 +400,10 @@ let op_file_print file o =
             if t.tracker_torrent_last_dl_req > 0 then
               emit (_s"Latest request") (Printf.sprintf "%ds" t.tracker_torrent_last_dl_req);
 
-            if String.length t.tracker_id > 0 then
+            if own && String.length t.tracker_id > 0 then
               emit (_s"Tracker id") (Http_server.html_text t.tracker_id);
 
-            if String.length t.tracker_key > 0 then
+            if own && String.length t.tracker_key > 0 then
               emit (_s"Tracker key") (Http_server.html_text t.tracker_key);
           end
   in
@@ -497,14 +493,10 @@ let op_file_print file o =
 
   Printf.bprintf buf "Trackers:\n";
   List.iter (fun tracker ->
-    let tracker_url = show_tracker_url tracker.tracker_url in
-    match tracker.tracker_status with
-    | Disabled s | Disabled_mld s ->
-        Printf.bprintf buf "%s, disabled: %s\n" tracker_url s
-    | Disabled_failure (i,s) -> 
-        Printf.bprintf buf "%s, disabled (try %d): %s\n" tracker_url i s
-    | _ -> Printf.bprintf buf "%s\n" tracker_url
-  ) file.file_trackers;
+    match tracker_problem tracker with
+    | "" -> Printf.bprintf buf "%s\n" tracker.tr_address
+    | s -> Printf.bprintf buf "%s, %s\n" tracker.tr_address s
+  ) trackers;
   if file.file_torrent_diskname <> "" then
     Printf.bprintf buf "Torrent diskname: %s\n" file.file_torrent_diskname;
   if file.file_comment <> "" then Printf.bprintf buf "Comment: %s\n" file.file_comment;
@@ -1528,6 +1520,7 @@ let _ =
   file_ops.op_file_files <- op_file_files;
   file_ops.op_file_active_sources <- op_file_active_sources;
   file_ops.op_file_debug <- op_file_debug;
+  file_ops.op_file_trackers <- (fun file -> Some (List.map (tracker_info file) file.file_trackers));
   file_ops.op_file_commit <- op_file_commit;
   file_ops.op_file_print <- op_file_print;
   file_ops.op_file_print_sources <- op_file_print_sources;

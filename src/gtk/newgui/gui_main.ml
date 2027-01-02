@@ -459,7 +459,7 @@ let value_reader gui t =
     | Version _
     | Stats (_, _)
     (* the same text comes in a Console message *)
-    | Request_refused _ | Accounts _ | Account_answer _ | Restart_pending _ | System _ | Disks _
+    | Request_refused _ | Accounts _ | Account_answer _ | Restart_pending _ | System _ | Disks _ | Trackers _
     | Search _ -> ()
         
   with e ->

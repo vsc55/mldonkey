@@ -518,7 +518,7 @@ fichier selectionne. Si ca marche toujours dans ton interface, pas de
     | Version _ -> ()
     | Stats (_, _) -> ()
     (* the same text comes in a Console message *)
-    | Request_refused _ | Accounts _ | Account_answer _ | Restart_pending _ | System _ | Disks _ -> ()
+    | Request_refused _ | Accounts _ | Account_answer _ | Restart_pending _ | System _ | Disks _ | Trackers _ -> ()
 
   with e ->
       lprintf "Exception %s in reader\n" (Printexc2.to_string e)

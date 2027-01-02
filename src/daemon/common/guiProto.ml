@@ -29,8 +29,8 @@ type gift_command =
   
 let gui_extension_poll = 1
   
-let to_gui_last_opcode = 65
-let from_gui_last_opcode = 80
+let to_gui_last_opcode = 66
+let from_gui_last_opcode = 81
 let best_gui_version = 46
   
 (* I will try to report all changes to the protocol here: send me patches
@@ -190,6 +190,24 @@ Version 46: integers are int32 if nothing else is said.
         number of its disk: two directories with the same one are in the same disk.
           It is only valid in this message
         total and free bytes (two int64), -1 if the disk does not answer
+  GUI -> Core: message 81 [GET_TRACKERS]: number of a download. The answer is a 66. A
+    user who can't see it gets a message 60 with reason 1, also if it doesn't exist.
+  Core -> GUI: new message 66 [TRACKERS]. What is not known is -1. Fields:
+      number of the download
+      result (int16): 0 right, 1 it is not a torrent, and the list is empty
+      list (int16 with the number of elements) of the trackers:
+        address (string), and if it is complete (int8): 1 yes, 0 only protocol, host
+          and port. The rest can have the personal key of the owner of the download:
+          only the owner and the admins get it
+        state (int16): see tracker_states
+        why the last request failed (int16): see tracker_errors, and its text (string,
+          or ""). The users who don't get the complete address don't get the text of the
+          tracker either
+        failures in a row
+        seconds since the last answer, and until the next request, 0 if it can be now
+        seeds, clients that are not complete, and times completed, as the tracker says
+        addresses of clients in the last answer
+      There can be more states and reasons in the future.
 
   *)
   
@@ -300,6 +318,7 @@ the messages (it will use the version specified in CoreProtocol instead
 (* Understood by core protocol 46 *)
 | GetSystem
 | GetDisks
+| GetTrackers of int
 
 and account_request =
 | Account_add of string * string * account_fields (* name, password *)
@@ -381,6 +400,19 @@ type account_answer = {
     accr_name : string;
     accr_text : string;
   }
+
+(* numbers in message 66: they can't change. 7 is for a certificate that is not
+   accepted, when there is TLS *)
+let tracker_states = [
+    Tracker_in_use, 0; Trackers_off, 1; Tracker_https, 2; Tracker_unsupported, 3;
+    Tracker_failed, 4; Tracker_given_up, 5; Tracker_aside, 6;
+  ]
+
+let tracker_errors = [
+    Tracker_no_error, 0; Tracker_no_host, 1; Tracker_no_connection, 2;
+    Tracker_http_error, 3; Tracker_empty_answer, 4; Tracker_wrong_answer, 5;
+    Tracker_refused, 6; Tracker_other_error, 7;
+  ]
 
 (* message 64: see version 46 above *)
 type system_state = {
@@ -504,6 +536,7 @@ type to_gui =
 | Restart_pending of (string * string * string) list (* name, value in use, new one *)
 | System of system_state
 | Disks of disk list
+| Trackers of int * tracker list option (* None: it is not a torrent *)
   
   
 let string_of_from_gui t = 
@@ -588,6 +621,7 @@ let string_of_from_gui t =
   | Account_request _ -> "Account_request"
   | GetSystem -> "GetSystem"
   | GetDisks -> "GetDisks"
+  | GetTrackers _ -> "GetTrackers"
 
 let string_of_to_gui t =
   match t with
@@ -664,6 +698,7 @@ let string_of_to_gui t =
   | Restart_pending _ -> "Restart_pending"
   | System _ -> "System"
   | Disks _ -> "Disks"
+  | Trackers _ -> "Trackers"
       
 type gui_record = {
     mutable gui_num : int;

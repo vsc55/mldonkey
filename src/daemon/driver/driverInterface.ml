@@ -1264,6 +1264,10 @@ let gui_reader (gui: gui_record) t _ =
           | P.GetSystem ->
               if_admin gui "see the state of the server" (fun () ->
                   gui_send gui (P.System (DriverSystem.state ())))
+          | P.GetTrackers num ->
+              with_visible_file gui num (fun file ->
+                  gui_send gui (P.Trackers (num,
+                      file_trackers file gui.gui_conn.conn_user.ui_user)))
           | P.GetDisks ->
               if_admin gui "see the state of the server" (fun () ->
                   DriverSystem.disks (fun disks ->

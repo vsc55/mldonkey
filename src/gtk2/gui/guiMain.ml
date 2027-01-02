@@ -455,7 +455,7 @@ let value_reader gui t =
     | Version v -> ()
     | Stats (_, _) -> ()
     (* the same text comes in a Console message *)
-    | Request_refused _ | Accounts _ | Account_answer _ | Restart_pending _ | System _ | Disks _ -> ()
+    | Request_refused _ | Accounts _ | Account_answer _ | Restart_pending _ | System _ | Disks _ | Trackers _ -> ()
         
   with e ->
       Printf2.lprintf "Exception %s in reader\n" (Printexc2.to_string e)

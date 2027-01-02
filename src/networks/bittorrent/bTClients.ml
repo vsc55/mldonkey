@@ -122,15 +122,24 @@ let string_of_event = function
   tracker requests and distinguish trackers by txn? FIXME?
   *)
 
-let talk_to_udp_tracker host port args file t need_sources =
+let tracker_in_this_host = "its address is the one of this computer"
+
+let talk_to_udp_tracker host port args file t need_sources failed =
   let interact ip =
+    (* there is a result, good or bad: how the socket is closed says nothing *)
+    let finished = ref false in
+    let failed error text =
+      if not !finished then begin
+          finished := true;
+          failed error text
+        end in
     let socket = create (Ip.to_inet_addr !!client_bind_addr) 0 (fun sock event ->
 (*       lprintf_nl "udpt got event %s for %s" (string_of_event event) host; *)
       match event with
       | WRITE_DONE | CAN_REFILL -> ()
       | READ_DONE -> assert false (* set_reader prevents this *)
       | BASIC_EVENT x -> match x with
-        | CLOSED _ -> ()
+        | CLOSED _ -> failed Tracker_no_connection ""
         | CAN_READ | CAN_WRITE -> assert false (* udpSocket implementation prevents this *)
         | LTIMEOUT | WTIMEOUT | RTIMEOUT -> close sock (Closed_for_error "udpt timeout"))
     in
@@ -138,6 +147,11 @@ let talk_to_udp_tracker host port args file t need_sources =
       set_reader socket begin fun _ -> 
         try f () with exn ->
           lprintf_nl ~exn "udpt interact with %s" host;
+          (match exn with
+           | Refused s ->
+               failed Tracker_refused (Charset.Locale.to_utf8 (fst (String2.cut_at s '\000')))
+           | Error _ -> failed Tracker_wrong_answer ""
+           | _ -> failed Tracker_other_error (Printexc2.to_string exn));
           close socket (Closed_for_exception exn)
       end
     in
@@ -175,9 +189,15 @@ let talk_to_udp_tracker host port args file t need_sources =
         file.file_tracker_connected <- true;
         t.tracker_interval <- 600;
         t.tracker_min_interval <- 600;
-        if need_sources then t.tracker_last_clients_num <- 0;
 
-        let (interval,clients) = announce_response (Bytes.unsafe_to_string p.udp_content) txn in
+        let (interval,leechers,seeders,clients) =
+          announce_response (Bytes.unsafe_to_string p.udp_content) txn in
+        finished := true;
+        tracker_answered t;
+        t.tracker_last_clients_num <- List.length clients;
+        t.tracker_torrent_incomplete <- Int32.to_int leechers;
+        t.tracker_torrent_complete <- Int32.to_int seeders;
+        t.tracker_torrent_total_clients_count <- Int32.to_int leechers + Int32.to_int seeders;
         if !verbose_msg_servers then
           lprintf_nl "udpt got interval %ld clients %d for host %s" interval (List.length clients) host;
         if interval > 0l then
@@ -190,7 +210,6 @@ let talk_to_udp_tracker host port args file t need_sources =
         List.iter (fun (ip',port) ->
           let ip = Ip.of_int64 (Int64.logand 0xFFFFFFFFL (Int64.of_int32 ip')) in 
 (*           lprintf_nl "udpt got %s:%d" (Ip.to_string ip) port; *)
-          t.tracker_last_clients_num <- t.tracker_last_clients_num + 1;
           maybe_new_client file Sha1.null ip port
         ) clients;
         close socket Closed_by_user;
@@ -206,15 +225,22 @@ let talk_to_udp_tracker host port args file t need_sources =
 (*         lprintf_nl "udpt resolved %s to ip %s" host (Ip.to_string ip); *)
         (* a torrent must not make us send packets to our own services *)
         if Ip.other_host ip then
-          try interact ip with exn -> lprintf_nl ~exn "udpt interact with %s" host
-        else if !verbose_msg_servers then
-          lprintf_nl "udpt ignoring tracker %s (resolves to %s)" host (Ip.to_string ip))
+          try interact ip with exn ->
+            lprintf_nl ~exn "udpt interact with %s" host;
+            failed Tracker_other_error (Printexc2.to_string exn)
+        else begin
+          if !verbose_msg_servers then
+            lprintf_nl "udpt ignoring tracker %s (resolves to %s)" host (Ip.to_string ip);
+          failed Tracker_other_error tracker_in_this_host
+        end)
       (fun () -> 
         if !verbose_msg_servers then
-          lprintf_nl "udpt failed to resolve %s" host)
+          lprintf_nl "udpt failed to resolve %s" host;
+        failed Tracker_no_host "")
   with
   exn -> 
-    lprintf_nl ~exn "udpt start"
+    lprintf_nl ~exn "udpt start";
+    failed Tracker_other_error (Printexc2.to_string exn)
 
 end (* include *)
 
@@ -290,10 +316,13 @@ let connect_trackers file event need_sources f =
     args
   in
 
+  (* there is no other: they are asked, and not put aside again *)
+  let used_again = ref false in
   let enabled_trackers =
     let enabled_trackers = List.filter (fun t -> tracker_is_enabled t) file.file_trackers in
     if enabled_trackers <> [] then enabled_trackers
     else begin
+      used_again := true;
       (* if there is no tracker left, do something ? *)
       if !verbose_msg_servers then
         lprintf_nl "No trackers left for %s, reenabling all of them..." (file_best_name (as_file file));
@@ -310,18 +339,13 @@ let connect_trackers file event need_sources f =
       (* if we have too few sources we may ask the tracker before the interval *)
       if not must_check_delay
         || not file.file_tracker_connected
-        || t.tracker_last_conn + t.tracker_interval < last_time()
-        || ( file.file_clients_num < !!ask_tracker_threshold
-            && (file_state file) == FileDownloading
-            && (if t.tracker_min_interval > !!min_tracker_reask_interval then
-                t.tracker_last_conn + t.tracker_min_interval < last_time()
-              else
-                t.tracker_last_conn + !!min_tracker_reask_interval < last_time() ))
+        || tracker_next_request file t < last_time ()
       then
         begin
           (* if we already tried to connect but failed, disable tracker, but allow re-enabling *)
           (* FIXME t.tracker_last_conn < 1 only at first connect, so later failures will stay undetected! *)
-          if file.file_tracker_connected && t.tracker_last_clients_num = 0 && t.tracker_last_conn < 1 then 
+          if file.file_tracker_connected && t.tracker_failures > 0 && t.tracker_last_conn < 1
+            && not !used_again then
             begin
               if !verbose_msg_servers then
                 lprintf_nl "Request error from tracker: disabling %s" (show_tracker_url t.tracker_url);
@@ -329,6 +353,9 @@ let connect_trackers file event need_sources f =
             end
           (* Send request to tracker *)
           else 
+            (* of a download that stops, nothing else is asked *)
+            let failed error text =
+              if event <> "stopped" then tracker_failed t error text in
             let args = if String.length t.tracker_id > 0 then
                 ("trackerid", t.tracker_id) :: args else args
             in
@@ -361,13 +388,28 @@ let connect_trackers file event need_sources f =
               if !verbose_msg_servers then
                   lprintf_nl "Request sent to tracker %s for file: %s"
                     url file.file_name;
-              H.wget r
-                (fun fileres ->
-                  t.tracker_last_conn <- last_time ();
-                  file.file_tracker_connected <- true;
-                  f t fileres)
+              (* one that can't be used doesn't stop the others *)
+              (try
+                H.wget r
+                  (fun fileres ->
+                    t.tracker_last_conn <- last_time ();
+                    file.file_tracker_connected <- true;
+                    f t fileres)
+                  ~ferr:(fun e ->
+                    if !verbose_msg_servers then
+                      lprintf_nl "No answer from tracker %s: %s" url (H.show_error e);
+                    match e with
+                    | `DNS -> failed Tracker_no_host ""
+                    | `RST _ -> failed Tracker_no_connection ""
+                    | `HTTP code -> failed Tracker_http_error (string_of_int code)
+                    | `Block _ -> failed Tracker_other_error tracker_in_this_host
+                    | `Not_supported reason -> failed Tracker_other_error reason)
+              with exn ->
+                lprintf_nl ~exn "tracker %s" url;
+                failed Tracker_other_error
+                  (match exn with Failure s -> s | _ -> Printexc2.to_string exn))
             | `Other url -> assert false (* should have been disabled *)
-            | `Udp (host,port) -> talk_to_udp_tracker host port args file t need_sources
+            | `Udp (host,port) -> talk_to_udp_tracker host port args file t need_sources failed
         end
 
       else
@@ -1894,7 +1936,7 @@ let () =
   @param url Url of the tracker
   @param name the name of the file
 *)
-let chk_keyval key n url name =
+let chk_keyval ?(wrong = 0) key n url name =
   let int_n = (Int64.to_int n) in
   if !verbose_msg_clients then
     lprintf_nl "Reply from %s in file: %s has %s: %d" (show_tracker_url url) name key int_n;
@@ -1902,7 +1944,7 @@ let chk_keyval key n url name =
     int_n
   else begin
      lprintf_nl "Reply from %s in file: %s has an invalid %s value: %d" (show_tracker_url url) name key int_n;
-     0
+     wrong
    end
 
 let exn_catch f x = try `Ok (f x) with exn -> `Exn exn
@@ -1915,7 +1957,8 @@ let talk_to_tracker file need_sources =
   (* This is the function which will be called by the http client for parsing the response *)
   let f t filename =
     let tracker_url = show_tracker_url t.tracker_url in
-    let tracker_failed reason =
+    let tracker_failed error ?(text = "") reason =
+      tracker_failed t error text;
       (* On failure, disable the tracker and count attempts (@see is_tracker_enabled) *)
       let num = match t.tracker_status with | Disabled_failure (i,_) -> i + 1 | _ -> 1 in
       t.tracker_status <- Disabled_failure (num, intern reason);
@@ -1925,14 +1968,15 @@ let talk_to_tracker file need_sources =
         tracker_url file.file_name (Charset.Locale.to_utf8 reason)
     in
     match exn_catch File.to_string filename with
-    | `Exn _ | `Ok "" -> tracker_failed "empty reply"
+    | `Exn _ | `Ok "" -> tracker_failed Tracker_empty_answer "empty reply"
     | `Ok s ->
     match exn_catch Bencode.decode s with
-    | `Exn exn -> tracker_failed (Printf.sprintf "wrong reply (%s)" (Printexc2.to_string exn))
+    | `Exn exn -> tracker_failed Tracker_wrong_answer (Printf.sprintf "wrong reply (%s)" (Printexc2.to_string exn))
     | `Ok (Dictionary list) ->
         t.tracker_interval <- 600;
         t.tracker_min_interval <- 600;
-        if need_sources then t.tracker_last_clients_num <- 0;
+        t.tracker_last_clients_num <- 0;
+        let counter key n = chk_keyval ~wrong:(-1) key n t.tracker_url file.file_name in
         let chk_keyval key n = chk_keyval key n t.tracker_url file.file_name in
         if not (List.mem_assoc "failure reason" list) then
         begin
@@ -1943,10 +1987,17 @@ let talk_to_tracker file need_sources =
           | _ -> () end;
           (* Received good message from tracker after failures, re-enable tracker *)
           t.tracker_status <- Enabled;
+          tracker_answered t;
+          (* the ones of this answer, if it has them *)
+          t.tracker_torrent_downloaded <- -1;
+          t.tracker_torrent_complete <- -1;
+          t.tracker_torrent_incomplete <- -1;
+          t.tracker_torrent_total_clients_count <- -1;
         end;
         List.iter (fun (key,value) ->
             match (key,value) with
-            | "failure reason", String failure -> tracker_failed failure
+            | "failure reason", String failure ->
+                tracker_failed Tracker_refused ~text:(Charset.Locale.to_utf8 failure) failure
             | "warning message", String warning ->
                 lprintf_file_nl (as_file file) "Warning from Tracker %s in file: %s Reason: %s" 
                   tracker_url file.file_name warning
@@ -1961,19 +2012,19 @@ let talk_to_tracker file need_sources =
                 if t.tracker_min_interval > t.tracker_interval then
                   t.tracker_min_interval <- t.tracker_interval
             | "downloaded", Int n ->
-                t.tracker_torrent_downloaded <- chk_keyval key n
+                t.tracker_torrent_downloaded <- counter key n
             | "complete", Int n
             | "done peers", Int n ->
-                t.tracker_torrent_complete <- chk_keyval key n
+                t.tracker_torrent_complete <- counter key n
             | "incomplete", Int n ->
-                t.tracker_torrent_incomplete <- chk_keyval key n;
+                t.tracker_torrent_incomplete <- counter key n;
                 (* if complete > 0 and we receive incomplete we probably won't receive num_peers so we simulate it below *)
-                if t.tracker_torrent_complete > 0 then
+                if t.tracker_torrent_complete >= 0 then
                   t.tracker_torrent_total_clients_count <- (t.tracker_torrent_complete + t.tracker_torrent_incomplete);
             | "num peers", Int n ->
-                t.tracker_torrent_total_clients_count <- chk_keyval key n;
+                t.tracker_torrent_total_clients_count <- counter key n;
                 (* if complete > 0 and we receive num_peers we probably won't receive incomplete so we simulate it below *)
-                if t.tracker_torrent_complete > 0 then
+                if t.tracker_torrent_complete >= 0 then
                   t.tracker_torrent_incomplete <- (t.tracker_torrent_total_clients_count - t.tracker_torrent_complete);
             | "last", Int n ->
                 t.tracker_torrent_last_dl_req <- chk_keyval key n
@@ -1987,6 +2038,7 @@ let talk_to_tracker file need_sources =
                   lprintf_file_nl (as_file file) "%s in file: %s has tracker id %s" tracker_url file.file_name n
 
             | "peers", List list ->
+                t.tracker_last_clients_num <- List.length list;
                 if need_sources then
                 List.iter (fun v ->
                     match v with
@@ -2007,7 +2059,6 @@ let talk_to_tracker file need_sources =
                             | _ -> ()
                         ) list;
 
-                        t.tracker_last_clients_num <- t.tracker_last_clients_num + 1;
                         maybe_new_client file !peer_id !peer_ip !port
 
                     | _ -> ()
@@ -2019,11 +2070,11 @@ let talk_to_tracker file need_sources =
                         get_uint8 s (pos+2),get_uint8 s (pos+3))
                     and port = get_int16 s (pos+4)
                     in
-                    t.tracker_last_clients_num <- t.tracker_last_clients_num + 1;
                     maybe_new_client file Sha1.null ip port;
 
                     iter_comp s (pos+6) l
                 in
+                t.tracker_last_clients_num <- String.length p / 6;
                 if need_sources then 
                   iter_comp p 0 (String.length p)
             | "private", Int n -> ()
@@ -2039,7 +2090,7 @@ let talk_to_tracker file need_sources =
             t.tracker_last_clients_num file.file_name;
         if need_sources then resume_clients file
 
-    | _ -> tracker_failed "wrong reply (value)" 
+    | _ -> tracker_failed Tracker_wrong_answer "wrong reply (value)" 
   in
   let event =
     if file.file_tracker_connected then ""
@@ -2185,6 +2236,8 @@ let file_resume file =
     | Enabled | Disabled_mld _ -> ()
     | Disabled_failure _ | Disabled _ -> t.tracker_status <- Enabled
   ) file.file_trackers;
+  (* as new: the ones without an answer are asked too *)
+  List.iter tracker_answered file.file_trackers;
   (try talk_to_tracker file true with _ -> ())
 
 

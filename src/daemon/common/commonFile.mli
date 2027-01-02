@@ -64,6 +64,7 @@ and 'a file_ops = {
     mutable op_file_print_sources : 'a -> CommonTypes.ui_conn -> unit;
     mutable op_file_files : ('a -> 'a file_impl -> CommonTypes.file list);    
     mutable op_file_debug : 'a -> string;
+    mutable op_file_trackers : 'a -> CommonTypes.tracker list option;
     mutable op_file_proposed_filenames : 'a -> string list;
 } 
 val as_file : 'a file_impl -> CommonTypes.file
@@ -151,6 +152,17 @@ val user2_filter_files : CommonTypes.file list -> CommonTypes.userdb -> CommonTy
 val user2_num_user_dls : CommonTypes.userdb -> int
 val user2_num_group_dls : CommonTypes.groupdb -> int
 val user2_allow_file_admin : CommonTypes.file -> CommonTypes.userdb -> bool
+
+(** protocol, host and port of the address of a tracker *)
+val tracker_host : string -> string
+
+(** What this user can know of the trackers of a torrent, None for other downloads.
+    The address and the texts of a private tracker can have the key of the owner of
+    the download: only the owner and the admins see them *)
+val file_trackers : CommonTypes.file -> CommonTypes.userdb -> CommonTypes.tracker list option
+
+(** "" if it is in use. Otherwise why it is not, in English *)
+val tracker_problem : CommonTypes.tracker -> string
 val user2_allow_file_view : CommonTypes.file -> CommonTypes.userdb -> bool
 val set_file_owner : CommonTypes.file -> CommonTypes.userdb -> unit
 val file_owner : CommonTypes.file -> CommonTypes.userdb

@@ -1149,6 +1149,26 @@ let rec to_gui (proto : int array) buf t =
             buf_int64 buf d.dk_total;
             buf_int64 buf d.dk_free) list
 
+    | Trackers (num, trackers) ->
+        if proto.(66) < 46 then raise UnsupportedGuiMessage;
+        buf_opcode buf 66;
+        buf_int buf num;
+        buf_int16 buf (if trackers = None then 1 else 0);
+        buf_list buf (fun buf t ->
+            buf_string buf t.tr_address;
+            buf_bool buf t.tr_complete_address;
+            buf_int16 buf (List.assoc t.tr_state tracker_states);
+            buf_int16 buf (List.assoc t.tr_error tracker_errors);
+            buf_string buf t.tr_error_text;
+            buf_int buf t.tr_failures;
+            buf_int buf t.tr_last_answer;
+            buf_int buf t.tr_next_request;
+            buf_int buf t.tr_seeds;
+            buf_int buf t.tr_leechers;
+            buf_int buf t.tr_downloaded;
+            buf_int buf t.tr_addresses)
+          (match trackers with None -> [] | Some l -> l)
+
   with e ->
       lprintf "GuiEncoding.to_gui: Exception %s\n"
         (Printexc2.to_string e)
@@ -1372,6 +1392,9 @@ protocol version. Do not send them ? *)
     (* introduced with protocol 46 *)
     | GetSystem -> buf_opcode buf 79
     | GetDisks -> buf_opcode buf 80
+    | GetTrackers num ->
+        buf_opcode buf 81;
+        buf_int buf num
 
     | Account_request (num, request) ->
         let start opcode name =
@@ -1512,7 +1535,18 @@ let _ =
           st_host_cpu = -1L; st_load = (-1, -1, -1); st_memory = -1L }));
       List.iter (fun l -> assert (check_to_gui (Disks l)))
         [[]; [{ dk_directory = "/temp"; dk_use = 0; dk_disk = 0; dk_total = 5_000_000_000L; dk_free = 1L };
-            { dk_directory = "/log"; dk_use = 3; dk_disk = 1; dk_total = -1L; dk_free = -1L }]]
+            { dk_directory = "/log"; dk_use = 3; dk_disk = 1; dk_total = -1L; dk_free = -1L }]];
+      let tracker = { tr_address = "udp://tracker.example:80"; tr_complete_address = true;
+          tr_state = Tracker_in_use; tr_error = Tracker_no_error; tr_error_text = "";
+          tr_failures = 0; tr_last_answer = 5; tr_next_request = 1795; tr_seeds = 0;
+          tr_leechers = 3; tr_downloaded = -1; tr_addresses = 50 } in
+      assert (check_to_gui (Trackers (7, None)));
+      assert (check_to_gui (Trackers (7, Some [])));
+      assert (check_to_gui (Trackers (7, Some (tracker
+        :: List.map (fun (state, _) -> { tracker with tr_state = state;
+              tr_complete_address = false; tr_last_answer = -1 }) tracker_states
+        @ List.map (fun (error, _) -> { tracker with tr_error = error; tr_failures = 2;
+              tr_error_text = "text" }) tracker_errors))))
     end;
     let option = { Options.option_name = "option"; option_shortname = "option";
         option_desc = "message"; option_value = "false"; option_default = "true";
@@ -1542,7 +1576,8 @@ let _ =
         assert (check_from_gui GetAccounts);
         if best_gui_version > 45 then begin
             assert (check_from_gui GetSystem);
-            assert (check_from_gui GetDisks)
+            assert (check_from_gui GetDisks);
+            assert (check_from_gui (GetTrackers 7))
           end;
         List.iter (fun request -> assert (check_from_gui (Account_request (-7, request))))
           [Account_add ("u", "p", fields); Account_edit ("u", fields);
