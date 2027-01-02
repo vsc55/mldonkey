@@ -1,23 +1,130 @@
-# MLDonkey: cross-platform multi-network peer-to-peer daemon
+# MLDonkey
 
-[![Build](https://github.com/ygrek/mldonkey/actions/workflows/workflow.yml/badge.svg)](https://github.com/ygrek/mldonkey/actions/workflows/workflow.yml)
+[![Build](https://github.com/vsc55/mldonkey/actions/workflows/workflow.yml/badge.svg)](https://github.com/vsc55/mldonkey/actions/workflows/workflow.yml)
+[![Release](https://img.shields.io/github/v/release/vsc55/mldonkey?label=release)](https://github.com/vsc55/mldonkey/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/vsc55/mldonkey/total?label=downloads)](https://github.com/vsc55/mldonkey/releases)
+[![Docker](https://img.shields.io/badge/docker-ghcr.io-2496ED?logo=docker&logoColor=white)](docs/Docker.md)
+[![OCaml](https://img.shields.io/badge/OCaml-4.03%20--%204.14-EC6813?logo=ocaml&logoColor=white)](#build)
+[![License](https://img.shields.io/badge/license-GPL--2.0-blue)](Copying.txt)
 
-A lot of documentation (wiki) and user forums were previously hosted at http://mldonkey.sourceforge.net, but were shut down on August 21, 2023,
-see [issue #90](https://github.com/ygrek/mldonkey/issues/90) for the details and links to the data dumps (help needed to restore them to the usable form).
+MLDonkey is a peer-to-peer program for several networks. Its core, `mlnet`, runs in the background, on a server or on your computer, and you control it from a browser, a terminal or a graphical program. Several users can share one core, each one with their own downloads.
 
-[GitHub Discussions](https://github.com/ygrek/mldonkey/discussions) serves as a replacement for the forum for the time being.
+[Install](#install) · [First start](#first-start) · [Interfaces](#interfaces) · [Build](#build) · [Documentation](#documentation) · [Changes](CHANGES.md)
 
-Build
-=====
+## Networks
 
-Supported OCaml versions are >= 4.03 and < 5.0, see mldonkey.opam for canonical information.
+| Network | State |
+| --- | --- |
+| BitTorrent | with DHT, magnet links, exchange of peers (PEX) and its own tracker. Without encrypted connections |
+| eDonkey | Overnet and Kademlia are off; Kademlia works only in part |
+| Direct Connect | works |
+| HTTP, FTP and SSH | downloads from an address. Without HTTPS |
+| Gnutella and Gnutella2 | off in a new installation: `enable_gnutella` and `enable_gnutella2` turn them on |
+| FastTrack | obsolete, only built with `--enable-fasttrack` |
 
-GTK2 GUI (`./configure --enable-gui=newgui2`) builds only in specific configuration when lablgtk2 packages
-are installed in `$(ocamlc -where)/lablgtk2`. This happens to be true on Debian when building with packaged (system) ocaml :
+## Install
 
-    sudo apt install ocaml camlp4 libnum-ocaml-dev liblablgtk2-gnome-ocaml-dev
+The [releases](https://github.com/vsc55/mldonkey/releases) have packages for `amd64`, and the sources.
 
-It is known to not work with opam - this is the goal for the next release (only gui is affected, core itself builds fine in opam).
+**Debian 13 and Ubuntu 26.04**
 
-`./configure --enable-batch --enable-gui=newgui2` (ie download and build lablgtk2 locally) only works with old OCaml versions (e.g. 4.05.0)
-because it is using very old lablgtk2.  Upgrading to the newer lablgtk2 is the goal for the next release
+```sh
+sudo apt install ./mldonkey-X.Y.Z-debian-13-amd64.deb      # or ubuntu-26.04
+sudo -u mldonkey MLDONKEY_DIR=/var/lib/mldonkey mlnet -useradd "admin <password>"
+sudo systemctl enable --now mldonkey
+```
+
+The configuration and the downloads are in `/var/lib/mldonkey`.
+
+**Docker**
+
+```sh
+docker run -d --name mldonkey --restart unless-stopped --stop-timeout 120 \
+  -e MLDONKEY_ADMIN_PASSWORD=<password> \
+  -v mldonkey:/var/lib/mldonkey \
+  -p 127.0.0.1:4080:4080 -p 127.0.0.1:4001:4001 \
+  ghcr.io/vsc55/mldonkey:latest
+```
+
+The ports of the networks and the other options are in [docs/Docker.md](docs/Docker.md).
+
+**Gentoo**
+
+Each release has an overlay, `mldonkey-X.Y.Z-gentoo-overlay.tar.bz2`. Extract it in `/var/db/repos` and add it to `/etc/portage/repos.conf`.
+
+**Other systems**
+
+[Build it](#build). Windows and macOS are not tested now.
+
+## First start
+
+This is for a core that you built or started by hand; the packages have their own steps above.
+
+```sh
+./mlnet -useradd "admin <password>"     # admin has no password until you set it
+./mlnet
+```
+
+Then open <http://127.0.0.1:4080/>.
+
+- The configuration is in `~/.mldonkey`. The variable `MLDONKEY_DIR` chooses another directory, with an absolute path.
+- Only the same computer can connect to the core. To allow others, add their addresses to `allowed_ips`.
+- To download faster, open the ports of the networks in your router. The command `portinfo` shows them.
+
+## Interfaces
+
+| Interface | Port | |
+| --- | --- | --- |
+| Web | 4080 | any browser |
+| Telnet | 4000 | `?` shows the commands |
+| GUI protocol | 4001 | for graphical programs, like [Sancho](https://github.com/vsc55/sancho-p2p) |
+
+**They have no encryption: don't open these ports to the Internet.** From outside, use a VPN or an SSH tunnel.
+
+## Build
+
+It needs OCaml 4.03 or newer, but not OCaml 5, and also camlp4, ocamlfind, m4 and zlib. `num` is for BitTorrent, and Crypto++ for the secure identification of eDonkey. In Debian or Ubuntu, with [opam](https://opam.ocaml.org/):
+
+```sh
+sudo apt install build-essential git m4 pkg-config opam \
+  zlib1g-dev libbz2-dev libcrypto++-dev libgd-dev libminiupnpc-dev libnatpmp-dev
+opam init --bare
+opam switch create mldonkey 4.14.2
+eval $(opam env --switch mldonkey --set-switch)
+opam install camlp4 num ocamlfind
+
+./configure --enable-upnp-natpmp
+make                # don't use -j
+make check          # the unit tests
+make utils          # mld_hash, make_torrent, get_range...
+```
+
+`./configure --help` has the other options. `make install` copies `mlnet` to `/usr/local/bin`, or to the directory of `--prefix`; it also works from any other place.
+
+The GTK 2 interface (`--enable-gui=newgui2`) is not built by default. It needs the packages of OCaml 4 and lablgtk2 of the system, not the ones of opam, and the new systems, like Ubuntu 26.04, don't have them. The change to GTK 3 is for a later version.
+
+## Documentation
+
+- [CHANGES.md](CHANGES.md): what is new in each version
+- [docs/Docker.md](docs/Docker.md): the Docker image
+- [docs/BitTorrent-PEX.md](docs/BitTorrent-PEX.md): the addresses and ports that the exchange of peers refuses
+- [distrib/multiuser.txt](distrib/multiuser.txt): users and groups
+- [docs/](docs/): the protocols of the networks
+
+For developers:
+
+- [CLAUDE.md](CLAUDE.md): how the sources are organized, and how to build and test them
+- [tools/e2e/README.md](tools/e2e/README.md): the tests with running cores
+- [docs/developers/Release.md](docs/developers/Release.md): how a version is published
+- [TODO.md](TODO.md): what is left to do
+
+The old web site, with its wiki and forum, closed in August 2023. [Issue #90](https://github.com/ygrek/mldonkey/issues/90) has the details and the copies of its data.
+
+## Help and bugs
+
+- Questions: [discussions](https://github.com/ygrek/mldonkey/discussions)
+- Bugs: [issues](https://github.com/ygrek/mldonkey/issues), with the version (`mlnet -stdout -v`), the system, and what the log says
+
+## License
+
+[GNU General Public License, version 2](Copying.txt). The authors are in [distrib/Authors.txt](distrib/Authors.txt).
