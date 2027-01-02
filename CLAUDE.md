@@ -6,7 +6,7 @@ MLDonkey is a multi-network peer-to-peer daemon (`mlnet`) written in OCaml with 
 
 ## Build
 
-Requires OCaml >= 4.03 and < 5.0, camlp4, ocamlfind, m4 and zlib. `num` is needed for BitTorrent and Crypto++ for eDonkey SecureUserIdent. CI builds with the last 4.14 (and with 5, which fails for now); versions from 4.03 are accepted but not tested, so avoid stdlib functions added after 4.03.
+Requires OCaml >= 4.03 and < 5.0, camlp4, ocamlfind, m4 and zlib. `num` is needed for BitTorrent and Crypto++ for eDonkey SecureUserIdent. CI builds with the last 4.14 (Windows, macOS and OCaml 5 are comments in `workflow.yml` until they work); versions from 4.03 are accepted but not tested, so avoid stdlib functions added after 4.03.
 
 ```sh
 opam install . --deps-only                          # dependencies
@@ -127,6 +127,7 @@ Settings are declared with `define_option` (`src/utils/lib/options.ml4`) and sav
 - `docs/developers/Unbuilt-modules.md`: networks that are in the sources but are not built.
 - `docs/developers/Developers.txt`: original architecture notes; some file and directory names are outdated.
 - `docs/developers/Gnutella2.md`: how Gnutella2 works, and what of it is done.
+- `docs/developers/Release.md`: how to publish a version; only the tags `vX.Y.Z` make a release.
 - `docs/BitTorrent-PEX.md`: the addresses, ports and limits of the exchange of peers.
 - `docs/`: specifications of the network protocols.
 - `CHANGES.md`: changelog; `#N` refers to GitHub issues.

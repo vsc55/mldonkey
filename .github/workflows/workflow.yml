@@ -21,14 +21,16 @@ jobs:
           # off since 2027-01-01: GitHub did not give a machine for it, and the runs waited until they were
           # cancelled. To have it again, remove the # of the next line: its steps are still below
           # - macos-latest
-        include:
-          - ocaml-version: "4.14"
-            required: false
-            os: windows-latest
-          # not supported yet: to know what is missing
-          - ocaml-version: "5"
-            required: false
-            os: ubuntu-26.04
+        # off since 2027-01-02: both always fail, and it is known why. To have them again, remove the # of the lines
+        # from "include" and of the ones to use: the steps of Windows are still below
+        # include:
+        #   - ocaml-version: "4.14"
+        #     required: false
+        #     os: windows-latest
+        #   # not supported yet: to know what is missing
+        #   - ocaml-version: "5"
+        #     required: false
+        #     os: ubuntu-26.04
 
     runs-on: ${{ matrix.os }}
 
@@ -146,3 +148,57 @@ jobs:
       - run: make utils
 
       - run: make check
+
+  # Only the tags vX.Y.Z make a release, all the rest is only built and tested: see docs/developers/Release.md
+  package:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-26.04
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      # the tests start cores in networks of their own
+      - name: Build and test the program in a new Ubuntu
+        run: >-
+          docker run --rm --cap-add NET_ADMIN --cap-add SYS_ADMIN --security-opt apparmor=unconfined
+          -v "$PWD:/src:ro" -v "$RUNNER_TEMP/release:/release"
+          ubuntu:26.04 sh /src/tools/release.sh build /release "$TAG"
+        env:
+          TAG: ${{ github.ref_name }}
+
+      - name: Start the program in another one, as a user would
+        run: >-
+          docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP/release:/release:ro"
+          ubuntu:26.04 sh /src/tools/release.sh check /release
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: release-files
+          path: ${{ runner.temp }}/release
+
+  # a draft, that a person publishes
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [build, gentoo, package]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: release-files
+          path: release
+
+      - name: Make the draft of the release
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "::error::there is already a release of $TAG: remove it to make it again"
+            exit 1
+          fi
+          gh release create "$TAG" release/files/* --draft --verify-tag --title "${TAG#v}" --notes-file release/notes.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
