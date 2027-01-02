@@ -225,6 +225,8 @@ let add_download file c url =
       c.client_downloads <- c.client_downloads @ [{
           download_file = file;
           download_url = url;
+          download_first = None;
+          download_hops = 0;
           download_chunks = chunks;
           download_uploader = None;
           download_ranges = [];

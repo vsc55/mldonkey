@@ -53,7 +53,12 @@ and file = {
 
 and download = {
     download_file : file;
-    download_url : Url.url;
+    mutable download_url : Url.url;
+    (* the address and the referer that the user gave, if that one redirects to
+       download_url. It is the one that is saved: the other one can be only for a time *)
+    mutable download_first : (Url.url * string) option;
+    (* redirections since the last data *)
+    mutable download_hops : int;
     mutable download_chunks : (int64 * int64) list;
     mutable download_uploader : CommonSwarming.uploader option;
     mutable download_ranges : (int64 * int64 * CommonSwarming.range) list;
@@ -65,7 +70,8 @@ and tp_proto = {
         TcpBufferedSocket.t -> download -> unit);
     proto_set_sock_handler : (client -> TcpBufferedSocket.t -> unit);
     proto_string : string;
-    proto_check_size : file -> Url.url -> (int64 -> unit) -> unit;
+    (* the address is another one after a redirection *)
+    proto_check_size : file -> Url.url -> (Url.url -> int64 -> unit) -> unit;
     proto_connect : TcpBufferedSocket.token ->
       client -> (TcpBufferedSocket.t -> unit) -> TcpBufferedSocket.t;
   }

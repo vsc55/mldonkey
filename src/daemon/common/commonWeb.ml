@@ -191,7 +191,7 @@ let mldonkey_wget_url w f =
               lprintf_nl (_b "local file %s not found, HTTP request failed (error %d)") file x;
               w.state <- None
             end
-          | `Not_supported _ | `Certificate _ -> w.state <- None
+          | `Not_supported _ | `Certificate _ | `Redirection _ -> w.state <- None
           | _ -> ()
       )
     with e -> 

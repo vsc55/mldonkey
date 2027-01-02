@@ -432,7 +432,10 @@ let _ =
                       Some (CommonSwarming.get_strategy s))
   );
   file_ops.op_file_queue <- file_ops.op_file_pause;
-  file_ops.op_file_resume <- (fun file -> ());
+  file_ops.op_file_resume <- (fun file ->
+      List.iter (fun c ->
+          try FileTPClients.forget_redirection c (find_download file c.client_downloads) 0
+          with _ -> ()) file.file_clients);
   file_ops.op_file_print <- (fun file buf -> ());
   network.op_network_close_search <- (fun s -> ());
   network.op_network_forget_search <- (fun s -> ());

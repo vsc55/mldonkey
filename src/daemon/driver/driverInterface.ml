@@ -923,7 +923,7 @@ let gui_reader (gui: gui_record) t _ =
                     | `Not_supported reason ->
                         gui_send gui (P.Console (Printf.sprintf "Failure: %s redirects to https: %s\n"
                           (Url.to_string u) reason))
-                    | `Certificate _ as e ->
+                    | (`Certificate _ | `Redirection _) as e ->
                         gui_send gui (P.Console (Printf.sprintf "Failure: %s: %s\n"
                           (Url.to_string u) (H.show_error e)))
                     | _ -> ());

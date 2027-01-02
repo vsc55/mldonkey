@@ -156,6 +156,10 @@ let create proto user passwd server port full_file =
   { url with string = to_string url }
     *)
 
+let with_login url user passwd =
+  let url = { url with user = user; passwd = passwd } in
+  { url with string = to_string url }
+
 let put_args s args =
   if args = [] then s else
   let res = Buffer.create 256 in

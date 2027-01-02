@@ -49,6 +49,9 @@ val to_string : url -> string
 val to_string_no_args : url -> string
 (*d [to_string u] returns a string representing u.  *)
 
+(** the same address, with another user and password *)
+val with_login : url -> string -> string -> url
+
 val cut_args : string -> (string * string) list
 val put_args : string -> (string * string) list -> string
 
