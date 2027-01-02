@@ -7,21 +7,15 @@ Changelog
 3.3.0 - 2027/01/02
 ------------------
 
-The details, and what is left for later, are in docs/developers/Plan-3.3.0.md.
-
-Changes that may need your attention
-
-* the passwords of the users have a new hash in users.ini, from the next login of each one. Keep a copy of users.ini before updating: if you go back to an older version, those users can't log in without it. Or set their passwords again with `mlnet -useradd "<user> <passwd>"`
-* scripts that use the web interface must send the header X-MLDonkey-Request (`curl -H 'X-MLDonkey-Request: 1' ...`), the Referer of 3.2.2 is not enough now. The option `http_check_token` turns this off
-* a bookmark of a command of the web interface asks for a confirmation
-* FastTrack is not built by default, the network doesn't exist anymore: build with `--enable-fasttrack` to have it. The next version will not have it. Old configurations continue to work: `enable_fasttrack` is turned off, its other options are not used, and its downloads are not loaded but stay in files.ini and in the temp directory
-* Gnutella and Gnutella2 are built by default, and turned off: `enable_gnutella` and `enable_gnutella2` turn them on, also from the interfaces. If one of these options was already on, in a core that was built without the network, the network starts now. To build without them: `--disable-gnutella`, `--disable-gnutella2`
+Important: If you have 3.2.1 or older, update as soon as you can: 3.2.2 fixed security problems, some of them can be used from the network, and it had no packages. Read its changes too, in CHANGES.md. Before updating, keep a copy of users.ini: an older version can't read the new passwords.
 
 Security
 
 * the links and forms of the web interface have a token of the user, and a request without it asks for a confirmation: another site can't do anything with the login of the browser
+* scripts that use the web interface must send the header X-MLDonkey-Request (`curl -H 'X-MLDonkey-Request: 1' ...`), the Referer of 3.2.2 is not enough now. The option `http_check_token` turns this off
+* a bookmark of a command of the web interface asks for a confirmation
 * another site can't load the scripts of the web interface (`i.js`, `di.js`), that have that token
-* the passwords of the users are saved with PBKDF2-SHA256 and a salt instead of MD4
+* the passwords of the users are saved with PBKDF2-SHA256 and a salt instead of MD4, from the next login of each one. Keep a copy of users.ini before updating: if you go back to an older version, those users can't log in without it. Or set their passwords again with `mlnet -useradd "<user> <passwd>"`
 * a download that is redirected to another host doesn't tell it the complete first address, only its site
 * `sysinfo` and `diskinfo` only show the paths of the directories to admins
 * the console of the GUIs: users who are not admins don't get the directory of a full disk, the name of a download of another user that stops after an error, the addresses of other clients, nor the warning that `admin` has no password. `message_log`, and `dcmsglog` with the name of a user, are only for admins: they show the private messages
@@ -68,6 +62,8 @@ Core
 * an error while a finished download is copied to an incoming directory that is in another disk or mount (a full disk, a network disk that fails) doesn't lose it: the download stays in the list, the users know why, and it is tried again. Until now the core said that it was done. With a torrent of several files, the one that failed was lost
 * Direct Connect: with a system of 32 bits, downloads of more than 1 GB never ended (since 3.2.2)
 * with a system of 32 bits, the core didn't start if the limit of open files was huge (more than 14 million, as in some containers)
+* FastTrack is not built by default, the network doesn't exist anymore: build with `--enable-fasttrack` to have it. The next version will not have it. Old configurations continue to work: `enable_fasttrack` is turned off, its other options are not used, and its downloads are not loaded but stay in files.ini and in the temp directory
+* Gnutella and Gnutella2 are built by default, and turned off: `enable_gnutella` and `enable_gnutella2` turn them on, also from the interfaces. If one of these options was already on, in a core that was built without the network, the network starts now. To build without them: `--disable-gnutella`, `--disable-gnutella2`
 * OpenFT and OpenNap were removed: they could not be built. Their options are not used anymore
 * Direct Connect: the links in the list of files of a user with `/`, `\` or `:` in the nick work
 * the unused modules `commonBitzi` and `donkeySupernode` were removed
