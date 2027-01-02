@@ -55,16 +55,21 @@ def near(a, b, difference):
     return abs(a - b) <= difference
 
 gui = core.gui('admin', 46)
+def loads():
+    return [float(n) * 100 for n in open('/proc/loadavg').read().split()[:3]]
+before = loads()
 first = state(gui)
 started = time.monotonic()
-load = [float(n) * 100 for n in open('/proc/loadavg').read().split()[:3]]
+load = loads()
 uptime = float(open('/proc/uptime').read().split()[0])
 status = open('/proc/%d/status' % core.process.pid).read()
 memory = int(re.search(r'VmRSS:\s+(\d+)', status).group(1)) * 1024
 check('the time of the core and of the computer', 0 <= first['uptime'] < 60 and near(first['host_uptime'], uptime, 3), first)
 check('the system and its processors', first['system'].startswith('Linux') and
       first['processors'] == len(re.findall(r'^cpu\d', open('/proc/stat').read(), re.M)), first)
-check('the load', all(near(first[n], l, 60) for n, l in zip(('load1', 'load5', 'load15'), load)), (first, load))
+# it can change between the three
+check('the load', all(min(b, l) - 2 <= first[n] <= max(b, l) + 2 for n, b, l in zip(('load1', 'load5', 'load15'), before, load)),
+      (first, before, load))
 check('the memory of the core', near(first['memory'], memory, 20 << 20), (first['memory'], memory))
 check('the memory of the computer', first['total'] == meminfo('MemTotal')
       and near(first['available'], meminfo('MemAvailable'), 500 << 20), first)
