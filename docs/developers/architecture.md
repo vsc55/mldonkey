@@ -16,11 +16,37 @@ Each layer only uses the ones above it. It is also the order in which their modu
 | Driver | `src/daemon/driver/` | the start, the command line, and the interfaces: telnet, web and GUI |
 | Main | `src/daemon/common/commonMain.ml` | runs the hooks of the start, and enters the event loop |
 
+```mermaid
+flowchart TB
+    M[commonMain.ml: start] --> D
+    D[Driver: telnet, web, GUI, command line] --> C
+    subgraph N [Networks]
+        direction LR
+        N1[bittorrent]
+        N2[donkey]
+        N3[fileTP]
+        N4[...]
+    end
+    N --> C[Common: files, clients, searches, users, GUI protocol]
+    C -.->|tables of functions<br>that each network fills| N
+    C --> U[Libraries: event loop, sockets, files, hashes]
+```
+
 A network doesn't know the others, and the common layer doesn't know which networks there are.
 
 ## The event loop
 
 `BasicSocket.loop` waits with select or poll until there is something to do, and calls the function that was given for it:
+
+```mermaid
+flowchart LR
+    W[Wait: select or poll] -->|data arrive,<br>or it can write| S[Handler of<br>that connection]
+    W -->|time is over| T[Handler of<br>that timer]
+    S --> W
+    T --> W
+    T -.->|long work| TH[Thread of C]
+    TH -.->|result, that a<br>timer looks for| T
+```
 
 - **Sockets**: `TcpBufferedSocket` and `UdpSocket` call the handler of each connection when data arrive, when it can write, or when it closes.
 - **Timers**: `add_timer` for once, `add_infinite_timer` for always, and `add_session_timer` while a network is on.
@@ -54,6 +80,18 @@ Most of `gnutella2/` is made from `gnutella/` with other names (the `.mlt` files
 ## Downloads
 
 Several networks can download the same file at the same time. `CommonSwarming` joins them:
+
+```mermaid
+flowchart LR
+    S1[Sources of<br>BitTorrent] --> F1[Chunks: the pieces<br>of the torrent]
+    S2[Sources of<br>eDonkey] --> F2[Chunks of<br>9,728,000 bytes]
+    F1 <--> SW[Swarmer:<br>blocks that are missing]
+    F2 <--> SW
+    SW --> F[(One file, Unix32)]
+    F -->|complete chunk| V{Right hash?}
+    V -->|yes| OK[It is given to others]
+    V -->|no| SW
+```
 
 - Each network sees the file in its own *chunks*, all of the same size: the pieces of a torrent, the 9,728,000 bytes of eDonkey.
 - The common part (*swarmer*) cuts it in *blocks*, so that each block is in only one chunk of each network.

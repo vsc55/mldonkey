@@ -38,6 +38,29 @@ Downloads, clients, servers, networks... have a number (int32), that is theirs w
 3. The program sends `Password` (52): the password first, and then the user.
 4. If they are right, the core sends its networks, a welcome text, the options, the servers, the downloads... and then the changes as they happen. If not, `BadPassword` (47), and it closes the connection.
 
+```mermaid
+sequenceDiagram
+    participant P as Program
+    participant C as Core
+    P->>C: TCP connection to the port 4001
+    C->>P: CoreProtocol (0): I speak 45
+    P->>C: GuiProtocol (0): I speak 45
+    opt
+        P->>C: GuiExtensions (47), InterestedInSources (64)
+    end
+    P->>C: Password (52)
+    alt they are right
+        C->>P: networks, options, servers, downloads...
+        loop while it is connected
+            C->>P: what changes
+            P->>C: requests
+        end
+    else they are wrong
+        C->>P: BadPassword (47)
+        Note over P,C: the core closes the connection
+    end
+```
+
 An example with the version 45, in hexadecimal. The first line is the core, that says 45, 62 and 78:
 
 ```

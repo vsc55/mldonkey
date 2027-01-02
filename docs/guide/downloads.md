@@ -16,6 +16,25 @@ With `dllink`, or the box at the top of the web interface:
 
 The core downloads 50 files at a time (`max_concurrent_downloads`), and the others wait. `priority <priority> <num>` changes the order.
 
+## From the link to the file
+
+```mermaid
+stateDiagram-v2
+    [*] --> Downloading: dllink, startbt, d
+    Downloading --> Waiting: there are too many at a time
+    Waiting --> Downloading: its turn
+    Downloading --> Paused: pause
+    Waiting --> Paused: pause
+    Paused --> Downloading: resume
+    Downloading --> Stopped: error, for example a full disk
+    Stopped --> Downloading: resume
+    Downloading --> Finished: all the parts are checked
+    Finished --> Shared: moved to incoming
+    Shared --> [*]
+```
+
+`cancel` ends it at any moment before it is finished, and removes its parts.
+
 ## Where it goes
 
 The parts are in `temp/`. When a download is complete and checked, it goes to `incoming/files/`, or to `incoming/directories/` if it is a torrent with several files, and it is shared from there.

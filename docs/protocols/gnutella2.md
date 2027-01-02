@@ -17,6 +17,16 @@ Roles
 - **Leaf**: connected to a few hubs. It shares, searches and downloads. MLDonkey is always a leaf
   (`max_ultrapeers`, 5 hubs by default). `g2Supernode.ml` is only an experiment.
 
+```mermaid
+flowchart LR
+    L1[Leaf: our core] --- H1((Hub))
+    L2[Leaf] --- H1
+    H1 <--> H2((Hub))
+    H2 --- L3[Leaf]
+    H2 --- L4[Leaf]
+    L1 <-.->|the files, by HTTP| L3
+```
+
 The files don't go through the hubs: the clients connect to each other.
 
 Entering the network
@@ -106,6 +116,22 @@ searches by hash have their word too: `urn:sha1:<SHA1>`.
 Searching
 ---------
 
+```mermaid
+sequenceDiagram
+    participant C as Our core
+    participant H as Our hub
+    participant O as Other hubs
+    participant S as Leaf with the file
+    C->>H: Q2, the search
+    H->>C: QA: where it has searched
+    H->>O: Q2
+    Note over H,S: only to the leaves whose QHT has those words
+    H->>S: Q2
+    S->>H: QH2, its files
+    H->>C: QH2
+    C->>S: GET, a direct connection
+```
+
 `Q2`, with the 16 bytes of the search as data, and these children:
 
 | Child | Content |
@@ -168,11 +194,17 @@ Push
 
 Many of the clients can't receive connections. They can connect to us, if somebody tells them to:
 
-```
-1. we    -> hub     PUSH, with our address, and the child TO with the GUID of the source
-2. hub   -> source  the same packet, because it knows where that GUID is
-3. source -> we     TCP connection to our address: "GIV 0:<its GUID>/" and an empty line
-4. we    -> source  the GET, in that connection
+```mermaid
+sequenceDiagram
+    participant C as Our core
+    participant H as Hub
+    participant S as Source, closed port
+    C-xS: a connection doesn't arrive
+    C->>H: PUSH: our address, and TO with the GUID of the source
+    H->>S: the same packet, it knows where that GUID is
+    S->>C: TCP connection: "GIV 0:(its GUID)/" and an empty line
+    C->>S: GET, in that connection
+    S->>C: the file
 ```
 
 - The packet goes by TCP to our hubs, and by UDP to the hubs of the source (`NH`, 4 at most). The

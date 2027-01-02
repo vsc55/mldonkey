@@ -131,7 +131,7 @@ Settings are declared with `define_option` (`src/utils/lib/options.ml4`) and sav
 - `docs/developers/Release.md`: how to publish a version; only the tags `vX.Y.Z` make a release, with `.github/workflows/release.yml`. The files of its packages are in `packages/deb`, `packages/docker` and `packages/gentoo`.
 - `docs/guide/`: how to install and use the core. `docker.md`: how to use the image.
 - `docs/protocols/bittorrent-pex.md`: the addresses, ports and limits of the exchange of peers.
-- `docs/protocols/README.md`: the protocols, and which of their pages are still to be written.
+- `docs/protocols/`: a page for each network, with the format of the messages, their order, the limits of ours and what is missing. Keep the page in step when a protocol changes. The drawings are Mermaid, that GitHub and the site show.
 - `docs/pending/`: old notes, kept as they were and out of date. They are only a source for the new pages.
 - `mkdocs.yml`, `tools/docs/` and `.github/workflows/docs.yml`: the site of the documentation, published only with a version (`release.yml` calls `docs.yml`), or in `/preview/` with the tag `gendoc`. A new page goes in the `nav` of `mkdocs.yml`; check it with `mkdocs build --strict`.
 - `CHANGES.md`: changelog; `#N` refers to GitHub issues.
