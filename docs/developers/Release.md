@@ -21,6 +21,7 @@ GitHub Actions makes the release when a tag `vX.Y.Z` is pushed, with `.github/wo
     5. `Docker image · amd64`: makes the image and tries it, without publishing it.
     6. `Publish the release`: **nobody reviews it before**, so read the part of the version in `CHANGES.md` before pushing the tag.
     7. `Docker image`, with `.github/workflows/docker.yml`: publishes the image in `ghcr.io`, with the version and with `latest`. The first time, make that package public in its settings if it is not.
+    8. `Documentation`, with `.github/workflows/docs.yml`: publishes the site of `docs/`, if the tag has no `-`. Until then the site has the one of the previous version; the branches only check that it can be made and that no link is broken.
 
 The release has:
 
@@ -52,6 +53,7 @@ Nothing is published in the first three cases.
 - The tag is not the one of the version, or `CHANGES.md` has no date: `Sources` says it at the start. Remove the tag, correct it and make the tag again.
 - There is already a release with that tag. If it is a draft, the new one takes its place. If it is published, it is not touched: remove it by hand to make it again.
 - The image fails after the release: run that failed job again, it uses the files of the release.
+- The documentation fails after the release: run that failed job again. Or start `Documentation` by hand in Actions, with the tag in the place of the branch. The first time, the settings of the repository need *Pages > Source: GitHub Actions*, and the tags `v*` in *Environments > github-pages*.
 
 ## Without GitHub
 

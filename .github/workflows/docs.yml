@@ -1,8 +1,10 @@
 name: Documentation
 
 # The site of docs/: https://vsc55.github.io/mldonkey/
-# All the branches check it, and only master publishes it. It needs in the settings of the repository:
-# Pages > Build and deployment > Source: GitHub Actions
+# It is the one of the last published version: release.yml calls this one when it publishes a release. The branches
+# only check it. By hand, with a tag, it is published again. It needs in the settings of the repository:
+#   Pages > Build and deployment > Source: GitHub Actions
+#   Environments > github-pages > Deployment branches and tags: the tags v*
 on:
   push:
     branches: ["**"]
@@ -14,6 +16,7 @@ on:
       - .github/workflows/docs.yml
   pull_request:
     paths: *paths
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -34,13 +37,13 @@ jobs:
       - run: mkdocs build --strict
         env:
           NO_MKDOCS_2_WARNING: 1
-      - if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+      - if: startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
   publish:
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-26.04
     permissions:
