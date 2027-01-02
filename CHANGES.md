@@ -9,6 +9,10 @@ Changelog
 
 What is planned is in "Next version" of docs/developers/Plan-3.3.0.md.
 
+Build
+
+* a tag `vX.Y.Z` makes the release in GitHub, with the sources and `mlnet` for Ubuntu: see docs/developers/Release.md
+
 3.3.0 - 2027/01/02
 ------------------
 
