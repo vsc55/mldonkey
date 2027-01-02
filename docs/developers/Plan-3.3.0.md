@@ -427,8 +427,8 @@ Assigned to this version by the user on 2027-01-01, nothing is written yet. Firs
 
 Then TLS, one library for all of it:
 
-- HTTPS: in the trackers of BitTorrent, in the downloads of FileTP and in `web_infos`, and in the web interface. See
-  below.
+- HTTPS: in the trackers of BitTorrent, in the downloads of FileTP and in `web_infos`, and in the web interface.
+  Done on 2027-01-02, in the branch `https-tls`, see below.
 - The exceptions of certificates, with HTTPS: see below. They need messages for the GUIs, to agree with Sancho.
 - Direct Connect: TLS for NMDC.
 
@@ -497,10 +497,13 @@ changes the packages of the distribution would be enough.
   (`http_proxy_server`) gets them, and it can use TLS by itself. The download of an `http` address (command
   `http`) that redirects to `https` stays paused, and only the log says why.
 
-With TLS, the proposed order is the trackers first, then the downloads and `web_infos`, and the web interface.
+Since 3.4.0 it has TLS, with GnuTLS: OpenSSL 3 has a licence that is not compatible with version 2 of the GPL. It is
+one module, `src/utils/net/tls.ml`, inside of `TcpBufferedSocket`, so the rest of the core doesn't see it, and Direct
+Connect can use the same. `configure --disable-tls` leaves the core as in 3.3.0, and the test `no_tls` checks that.
+The trackers, the downloads, the torrents by their address, `web_infos` and the web interface (`https_port`) use it.
 
-Certificates that are not trusted: internal services use self-signed ones. The rules were decided by the user on
-2027-01-01, and they are written together with TLS, not before:
+Certificates that are not trusted: internal services use self-signed ones. Now they are always rejected, with the
+reason. The other rules were decided by the user on 2027-01-01, and they come after this, in their own branch:
 
 - They are rejected by default.
 - A list of allowed sites, by host and port, each one with the SHA-256 of its certificate. The core only accepts
@@ -695,7 +698,7 @@ For the details of a torrent, only when a GUI asks. Today only the command `vd` 
 | 4 | it failed, and will be tried again | 4 | empty answer |
 | 5 | it failed too many times (`tracker_retries`) | 5 | the answer is not understood |
 | 6 | put aside without a good answer; used again if there is no other | 6 | the tracker says it, in the text |
-| 7 | certificate rejected: not used until there is TLS | 7 | another one, in the text |
+| 7 | certificate rejected, since 3.4.0 | 7 | another one, in the text |
 
 - The address of a private tracker can have the personal key of the user. It is only complete for the owner of the
   download and the admins. The other users of its group get the protocol, host and port, and no text of the tracker,

@@ -318,6 +318,7 @@ and tracker_info = {
     (* requests without a good answer since the last one that had it, and why *)
     mutable tracker_failures : int;
     mutable tracker_error : CommonTypes.tracker_error * string;
+    mutable tracker_bad_certificate : bool; (* the last error was this *)
   }
 
 and file = {

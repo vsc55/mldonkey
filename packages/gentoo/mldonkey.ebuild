@@ -15,7 +15,7 @@ LICENSE="GPL-2"
 SLOT="0"
 KEYWORDS="~amd64"
 
-IUSE="+bittorrent gd gnutella magic upnp"
+IUSE="+bittorrent gd gnutella magic +tls upnp"
 
 RDEPEND="
 	acct-user/p2p
@@ -24,6 +24,10 @@ RDEPEND="
 	virtual/zlib:=
 	gd? ( media-libs/gd:2=[truetype] )
 	magic? ( sys-apps/file )
+	tls? (
+		app-misc/ca-certificates
+		>=net-libs/gnutls-3.6.3:=
+	)
 	upnp? (
 		net-libs/libnatpmp
 		net-libs/miniupnpc:=
@@ -55,6 +59,7 @@ src_configure() {
 		$(use_enable gnutella gnutella2) \
 		$(use_enable gd) \
 		$(use_enable magic) \
+		$(use_enable tls) \
 		$(use_enable upnp upnp-natpmp)
 }
 

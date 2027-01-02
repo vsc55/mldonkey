@@ -268,7 +268,10 @@ let file_trackers file user =
               { t with
                 tr_address = if complete then t.tr_address else host;
                 tr_complete_address = complete;
-                tr_error_text = if t.tr_error = Tracker_http_error then t.tr_error_text else "" }) list)
+                tr_error_text =
+                  (* these ones are ours *)
+                  if t.tr_error = Tracker_http_error || t.tr_state = Tracker_bad_certificate
+                  then t.tr_error_text else "" }) list)
 
 let tracker_problem t =
   let error () =
@@ -288,6 +291,9 @@ let tracker_problem t =
   | Tracker_https -> "disabled: https is not supported"
   | Tracker_unsupported -> "disabled: this type is not supported"
   | Tracker_failed -> Printf.sprintf "failed (try %d): %s" t.tr_failures (error ())
+  | Tracker_bad_certificate ->
+      Printf.sprintf "failed (try %d): its certificate is not accepted%s" t.tr_failures
+        (match t.tr_error_text with "" -> "" | s -> ": " ^ s)
   | Tracker_given_up -> Printf.sprintf "disabled (try %d): %s" t.tr_failures (error ())
   | Tracker_aside -> "disabled: " ^ error ()
 

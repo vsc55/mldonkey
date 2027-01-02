@@ -42,7 +42,16 @@ Authorization: Basic ...          if the address has user and password
 
 - The next part is only asked for when the last one has arrived: some servers close the connection after each answer, and then the end of the file would be lost.
 - The part has to be inside of the file and have the length that the headers say, or the connection is closed.
-- HTTPS doesn't work, also after a redirection. Planned with TLS. Through a proxy it does.
+
+### HTTPS
+
+The same messages, inside of TLS 1.2 or 1.3 (GnuTLS, in `tls.ml`). The name of the site goes in the SNI, but never an address.
+
+- The certificate has to be signed by an authority of the system, and be for that name or address, and for today. If not, the connection ends in the handshake, before the request.
+- Some servers close the connection without the end of TLS. If the answer had `Content-Length` and it is all there, it is good; if not, it was cut, and it is an error.
+- Through a proxy, first `CONNECT host:port`, with the password of the proxy, and then TLS with the site.
+- A redirection can go from HTTP to HTTPS, and back. From HTTPS to HTTP it loses the password and the cookies, as with another host.
+- The limits of speed count the encrypted bytes.
 
 ## FTP
 
@@ -99,4 +108,4 @@ get_range range 0 1048576 12 './file.iso'        [SEGMENT 12 0 10240 13656]
 
 Another protocol is a record with five functions, as the one at the end of each of those files, and a line in `fileTPMain.ml`.
 
-Tests: `http_downloads`, `https`, `transfers` and `ftp_ssh`, in `tools/e2e`.
+Tests: `http_downloads`, `https`, `https_trackers`, `no_tls`, `redirections`, `transfers` and `ftp_ssh`, in `tools/e2e`.

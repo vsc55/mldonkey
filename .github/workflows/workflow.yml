@@ -49,7 +49,7 @@ jobs:
       # refresh the package index first: a stale one gives 404s
       - run: |
           sudo apt-get update
-          sudo apt-get install -y libcrypto++-dev libminiupnpc-dev libnatpmp-dev libgd-dev
+          sudo apt-get install -y libcrypto++-dev libminiupnpc-dev libnatpmp-dev libgd-dev libgnutls28-dev
         if: matrix.os == 'ubuntu-26.04'
 
       - run: brew install cryptopp miniupnpc libnatpmp gd
@@ -135,7 +135,7 @@ jobs:
           echo '>=dev-lang/ocaml-5' > /etc/portage/package.mask/ocaml
           emerge --quiet-build --getbinpkg --noreplace --jobs=4 \
             dev-lang/ocaml dev-ml/camlp4 dev-ml/findlib dev-ml/num \
-            dev-libs/crypto++ net-libs/miniupnpc net-libs/libnatpmp
+            dev-libs/crypto++ net-libs/gnutls net-libs/miniupnpc net-libs/libnatpmp
 
       - name: show build environment
         run: |

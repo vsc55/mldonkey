@@ -115,7 +115,7 @@ check('it can be cancelled', 'Files to be cancelled' in answer and 'Downloaded 0
       answer)
 check('its data is gone', not [f for f in os.listdir(buyer.path('temp')) if f != 'web_infos'],
       os.listdir(buyer.path('temp')))
-for url in 'https://%s:8099/web.bin' % IP, 'nothing':
+for url in 'gopher://%s:8099/web.bin' % IP, 'nothing':
     answer = buyer.admin('http ' + url)
     check('%s: refused' % url.split(':')[0], 'Unknown URL protocol' in answer and 'started' not in answer, answer)
 answer = buyer.admin('vd')

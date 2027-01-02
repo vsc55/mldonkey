@@ -128,7 +128,25 @@ type t = {
       buf (* write buffer before decompression *)
     ) option;
 
+    mutable tls : tls option;
   }
+
+(* rbuf and wbuf have the data without encryption, and the connection of Tls has
+   the encrypted data that waits to be sent. The limits of bandwidth count the
+   encrypted data. *)
+and tls = {
+    conn : Tls.t;
+    mutable tls_state : tls_state;
+    tls_server : bool;
+    mutable tls_cut : bool;
+    mutable tls_problems : Tls.problem list;
+  }
+
+and tls_state =
+  | Tls_waits     (* for the connection, or for the answer of the proxy *)
+  | Tls_handshake
+  | Tls_ready
+  | Tls_ended
 
 and handler = t -> event -> unit
 
@@ -413,10 +431,14 @@ let setsock_iptos_throughput t =
 let closed t = closed t.sock_out
 let error t = t.error
 let sock_used t nused = buf_used t.rbuf nused
-let remaining_to_write t =  t.wbuf.len
+(* also what is already encrypted *)
+let remaining_to_write t =
+  match t.tls with
+  | Some s when not t.closing -> t.wbuf.len + Tls.to_send s.conn
+  | _ -> t.wbuf.len
 let nread t = t.nread
 let nwritten t = t.nwrite
-let can_write t =  t.wbuf.len = 0
+let can_write t = remaining_to_write t = 0
 let can_write_len t len =
   let b = t.wbuf.max_buf_size > t.wbuf.len + len in
 (*  if not b then
@@ -427,6 +449,21 @@ let not_buffer_more t max =  t.wbuf.len < max
 let get_rtimeout t = get_rtimeout t.sock_in
 let max_refill t = t.wbuf.max_buf_size - t.wbuf.len
 
+(* The other side has to know that it has everything. Only what fits now: nobody
+   waits for it *)
+let tls_bye t =
+  match t.tls with
+  | Some ({ tls_state = Tls_ready } as s) when not t.closing ->
+      s.tls_state <- Tls_ended;
+      if remaining_to_write t = 0 && not (closed t) then begin
+          try
+            Tls.bye s.conn;
+            let len = Tls.output s.conn big_buffer 0 big_buffer_len in
+            ignore (MlUnix.write (fd t.sock_out) big_buffer 0 len)
+          with _ -> ()
+        end
+  | _ -> ()
+
 let close t s =
 (*
   if t.monitored then begin
@@ -435,6 +472,7 @@ end;
 *)
   if not t.closing then
     begin
+      tls_bye t;
       try
         t.token.connection_manager.nestablished_connections <-
           t.token.connection_manager.nestablished_connections - 1;
@@ -444,6 +482,7 @@ end;
         delete_string t.wbuf.buf;
         t.rbuf.buf <- Bytes.empty;
         t.wbuf.buf <- Bytes.empty;
+        (match t.tls with Some s -> Tls.free s.conn | None -> ());
         if t.nread > 0 then begin
             register_upload t 0;
             forecast_download t 0;
@@ -464,6 +503,7 @@ let shutdown t s =
       lprintf "shutdown\n";
 end;
   *)
+  tls_bye t;
   (try
       BasicSocket.shutdown t.sock_out s;
       if t.sock_in != t.sock_out then
@@ -543,7 +583,7 @@ let write t s pos1 len =
     let pos2 = pos1 + len in
     let b = t.wbuf in
     let pos1 =
-      if b.len = 0 && not t.connecting && (match t.write_control with
+      if b.len = 0 && not t.connecting && t.tls = None && (match t.write_control with
             None ->
 (*              lprintf "NO CONTROL\n"; *)
               true
@@ -597,6 +637,194 @@ end; *)
       let sock = t.sock_out in
       must_write sock true;
       buf_add t b s pos1 (pos2 - pos1)
+
+(*************************************************************************)
+(*                                                                       *)
+(*                         TLS                                           *)
+(*                                                                       *)
+(*************************************************************************)
+
+(* the largest record of TLS *)
+let tls_buffer = Bytes.create 16384
+
+let tls_close t s text =
+  (* the other side wants to know why: only what fits now *)
+  (try
+      let len = Tls.output s.conn big_buffer 0 big_buffer_len in
+      if len > 0 then ignore (MlUnix.write (fd t.sock_out) big_buffer 0 len)
+    with _ -> ());
+  s.tls_state <- Tls_ended;
+  t.error <- Closed_for_error ("TLS: " ^ text);
+  close t t.error
+
+let tls_failed t s =
+  s.tls_problems <- Tls.problems s.conn;
+  tls_close t s
+    (if s.tls_problems <> [] then
+        "the certificate is not accepted: " ^ Tls.string_of_problems s.tls_problems
+      else if s.tls_cut then "the connection was closed during the handshake"
+      else Tls.error s.conn)
+
+(* what there is to do after the connection, or after data arrives *)
+let tls_step t s =
+  if s.tls_state = Tls_handshake then begin
+      match Tls.handshake s.conn with
+      | Tls.Failed -> tls_failed t s
+      | Tls.More -> must_write t.sock_out (Tls.to_send s.conn > 0)
+      | Tls.Done ->
+          s.tls_state <- Tls_ready;
+          if remaining_to_write t > 0 then must_write t.sock_out true;
+          if not s.tls_server then t.event_handler t CONNECTED
+    end
+
+(* It can be used now: with TLS, after the handshake *)
+let now_connected t =
+  t.connecting <- false;
+  match t.tls with
+  | Some ({ tls_state = Tls_waits } as s) ->
+      s.tls_state <- Tls_handshake;
+      tls_step t s
+  | _ -> t.event_handler t CONNECTED
+
+let start_tls t server conn =
+  if t.tls <> None || t.closing then failwith "TLS: already started, or closed";
+  let s = {
+      conn = conn;
+      tls_state = Tls_waits;
+      tls_server = server;
+      tls_cut = false;
+      tls_problems = [];
+    } in
+  (* what arrived with the last message in clear *)
+  if t.rbuf.len > 0 then begin
+      Tls.feed conn t.rbuf.buf t.rbuf.pos t.rbuf.len;
+      buf_used t.rbuf t.rbuf.len
+    end;
+  t.tls <- Some s;
+  if not t.connecting then begin
+      s.tls_state <- Tls_handshake;
+      tls_step t s
+    end
+
+let tls_client t host = start_tls t false (Tls.client host)
+let tls_server t credentials = start_tls t true (Tls.server credentials)
+
+let has_tls t = t.tls <> None
+let tls_was_cut t = match t.tls with Some s -> s.tls_cut | None -> false
+let tls_problems t = match t.tls with Some s -> s.tls_problems | None -> []
+
+(* decrypts everything that arrived *)
+let rec tls_decrypt t s total =
+  if t.closing then total, Tls.Nothing else
+  match Tls.read s.conn tls_buffer 0 (Bytes.length tls_buffer) with
+  | Tls.Read n ->
+      let b = t.rbuf in
+      (* a record that had arrived in part: it can be more than what was read now *)
+      let max_size = b.max_buf_size in
+      b.max_buf_size <- max_size + Bytes.length tls_buffer;
+      buf_add t b tls_buffer 0 n;
+      b.max_buf_size <- max_size;
+      tls_decrypt t s (total + n)
+  | r -> total, r
+
+let tls_read_handler t s sock max_len =
+  let b = t.rbuf in
+  let room = b.max_buf_size - b.len in
+  if room <= 0 then begin
+      t.event_handler t BUFFER_OVERFLOW;
+      lprintf "[OVERFLOW] in %s" (info sock);
+      close t Closed_for_overflow;
+      raise exn_exit
+    end;
+  let can_read = min max_len (min big_buffer_len room) in
+  if can_read > 0 then begin
+      let nread =
+        try Unix.read (fd sock) big_buffer 0 can_read with
+        | Unix.Unix_error((Unix.EWOULDBLOCK | Unix.EAGAIN), _,_) as e -> raise e
+        | e ->
+            t.error <- Closed_for_error (Printf.sprintf "Can Read Error: %s" (Printexc2.to_string e));
+            close t t.error;
+            raise e in
+      if !verbose_bandwidth > 1 then
+        lprintf_nl "[BW2 %6d] TLS read %d/%d on %s:%d" (last_time ())
+          nread max_len t.name (sock_num t.sock_in);
+      if nread = 0 then begin
+          s.tls_cut <- true;
+          Tls.eof s.conn
+        end else begin
+          tcp_downloaded_bytes := !tcp_downloaded_bytes ++ (Int64.of_int nread);
+          (match t.read_control with
+              None -> ()
+            | Some bc -> bc.moved_bytes <- bc.moved_bytes ++ (Int64.of_int nread));
+          register_download t nread;
+          register_upload t 0;
+          Tls.feed s.conn big_buffer 0 nread
+        end;
+      tls_step t s;
+      if s.tls_state = Tls_ready && not t.closing then begin
+          let n, last = tls_decrypt t s 0 in
+          (* the answers of TLS itself *)
+          if not t.closing && Tls.to_send s.conn > 0 then must_write t.sock_out true;
+          if n > 0 && not t.closing then begin
+              t.nread <- t.nread + n;
+              try
+                t.event_handler t (READ_DONE n)
+              with e ->
+                  t.error <- Closed_for_error (Printf.sprintf "READ_DONE Error: %s" (Printexc2.to_string e));
+                  close t t.error;
+                  raise e
+            end;
+          if not t.closing then
+            match last with
+            | Tls.Read _ | Tls.Nothing -> ()
+            | Tls.End -> s.tls_cut <- false; close t Closed_by_peer
+            | Tls.Read_failed when s.tls_cut -> close t Closed_by_peer
+            | Tls.Read_failed -> tls_failed t s
+        end
+    end
+
+let tls_write_handler t s sock max_len =
+  if not t.connecting then begin
+      let b = t.wbuf in
+      let len = min (min max_len b.len) big_buffer_len in
+      if s.tls_state = Tls_ready && Tls.to_send s.conn = 0 && len > 0 then begin
+          if Tls.write s.conn b.buf b.pos len then buf_used b len
+          else tls_failed t s
+        end;
+      if not t.closing then begin
+          let len = Tls.output s.conn big_buffer 0 big_buffer_len in
+          if len > 0 then begin
+              let nw =
+                try MlUnix.write (fd sock) big_buffer 0 len with
+                | Unix.Unix_error((Unix.EWOULDBLOCK | Unix.EAGAIN), _, _) as e -> raise e
+                | e ->
+                    t.error <- Closed_for_error (Printf.sprintf "Can Write Error: %s" (Printexc2.to_string e));
+                    close t t.error;
+                    raise e in
+              if !verbose_bandwidth > 1 then
+                lprintf_nl "[BW2 %6d] TLS write %d/%d on %s:%d"
+                  (last_time ()) nw len t.name (sock_num t.sock_out);
+              tcp_uploaded_bytes := !tcp_uploaded_bytes ++ (Int64.of_int nw);
+              (match t.write_control with
+                  None -> ()
+                | Some bc -> bc.moved_bytes <- bc.moved_bytes ++ (Int64.of_int nw));
+              if t.nwrite = 0 then add_connect_latency t.host t.connect_time;
+              t.nwrite <- t.nwrite + nw;
+              if nw = 0 then close t Closed_by_peer
+              else Tls.sent s.conn nw
+            end
+        end;
+      if not t.closing then
+        if s.tls_state <> Tls_ready then
+          must_write t.sock_out (Tls.to_send s.conn > 0)
+        else begin
+            t.event_handler t CAN_REFILL;
+            if not t.closing && remaining_to_write t = 0 then begin
+                must_write t.sock_out false;
+                t.event_handler t WRITE_DONE
+              end
+          end
+    end
 
 (*************************************************************************)
 (*                                                                       *)
@@ -750,6 +978,11 @@ let can_read_handler t sock max_len =
           raise e
     end
 
+let can_read_handler t sock max_len =
+  match t.tls with
+  | Some s when s.tls_state <> Tls_waits -> tls_read_handler t s sock max_len
+  | _ -> can_read_handler t sock max_len
+
 (*************************************************************************)
 (*                                                                       *)
 (*                         can_write_handler                             *)
@@ -816,6 +1049,11 @@ let can_write_handler t sock max_len =
     end
   )
 
+let can_write_handler t sock max_len =
+  match t.tls with
+  | Some s -> tls_write_handler t s sock max_len
+  | None -> can_write_handler t sock max_len
+
 (*************************************************************************)
 (*                                                                       *)
 (*                         tcp_handler                                   *)
@@ -826,10 +1064,10 @@ let tcp_handler_write t sock =
   begin
     match t.write_control with
       None ->
-        can_write_handler t sock t.wbuf.len
+        can_write_handler t sock (remaining_to_write t)
     | Some bc ->
         if bc.total_bytes = 0 then
-          can_write_handler t sock t.wbuf.len
+          can_write_handler t sock (remaining_to_write t)
         else begin
             bc.connections <- t :: bc.connections;
             bc.nconnections <- t.write_power + bc.nconnections
@@ -876,9 +1114,8 @@ let tcp_handler t event =
 (*      lprintf "CAN_WRITE\n";   *)
       let can_write =
         if t.nwrite = 0 && t.noproxy && t.connecting then  begin
-            t.connecting <- false;
-            t.event_handler t CONNECTED;
-            t.nwrite = 0
+            now_connected t;
+            t.nwrite = 0 && not t.closing
           end else true
       in
       if can_write then tcp_handler_write t t.sock_out
@@ -949,7 +1186,7 @@ let bandwidth_controler t sock =
       None -> ()
     | Some bc ->
         must_write sock ((bc.total_bytes = 0 || bc.remaining_bytes > 0)
-          && t.wbuf.len > 0))
+          && remaining_to_write t > 0))
 
 let reset_bandwidth_controlers _ =
   List.iter (fun bc ->
@@ -1044,7 +1281,7 @@ let set_refill t f =
   (try f t with _ -> ())
 
 let close_after_write t =
-  if t.wbuf.len = 0 then begin
+  if remaining_to_write t = 0 then begin
 (*    lprintf "close_after_write: CLOSE\n";  - log output removed  *)
       shutdown t Closed_by_user
     end
@@ -1088,6 +1325,10 @@ let set_reader t f =
                 sock_used sock used;
                 if nread != used then
                   f sock (nread - used)
+            | _ when sock.tls <> None ->
+(* nothing can be sent nor read without encryption *)
+                close sock (Closed_for_error "the proxy refuses the connection");
+                raise exn_exit
             | _ ->
 (* fall back to user handler *)
                 f sock nread);
@@ -1097,9 +1338,8 @@ let set_reader t f =
             |_ -> old_handler t ev
           in
           t.event_handler <- handler;
-          t.connecting <- false;
-          t.event_handler t CONNECTED;
-          if t.nwrite = 0 then tcp_handler t CAN_WRITE;
+          now_connected t;
+          if t.nwrite = 0 && not t.closing then tcp_handler t CAN_WRITE;
           lprintf "old handler set\n"
   in
   let handler t ev =
@@ -1211,6 +1451,7 @@ let create token name fd handler =
       connecting = false;
       host = Ip.null;
       compression = None;
+      tls = None;
     } in
   let sock = BasicSocket.create name fd (fun _ event ->
         tcp_handler t event) in
@@ -1262,6 +1503,7 @@ let create_pipe token name fd_in fd_out handler =
       host = Ip.null;
       connect_time = 0.;
       compression = None;
+      tls = None;
     } in
 
   let fname = (fun _ ->
@@ -1323,6 +1565,7 @@ let create_blocking token name fd handler =
       host = Ip.null;
       connect_time = 0.;
       compression = None;
+      tls = None;
     } in
   let sock = create_blocking name fd (fun sock event ->
         tcp_handler t event) in
@@ -1779,7 +2022,7 @@ to an option 'packet_unit' (default 250). Ask Simon if it makes sense.
                     let old_nwrite = t.nwrite in
                     (try
 (*                    lprintf "WRITE\n";  *)
-                        can_write_handler t t.sock_out (min can_write t.wbuf.len)
+                        can_write_handler t t.sock_out (min can_write (remaining_to_write t))
                       with _ -> ());
                     bc.remaining_bytes <- bc.remaining_bytes -
                     t.nwrite + old_nwrite;
@@ -1818,7 +2061,7 @@ let prevent_close t =
   prevent_close t.sock_out
 
 let must_write t bool = must_write t.sock_out bool
-let output_buffered t = t.wbuf.len
+let output_buffered t = remaining_to_write t
 
 let _ =
   Heap.add_memstat "tcpBufferedSocket" (fun level buf ->

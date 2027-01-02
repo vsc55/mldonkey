@@ -401,11 +401,12 @@ type account_answer = {
     accr_text : string;
   }
 
-(* numbers in message 66: they can't change. 7 is for a certificate that is not
-   accepted, when there is TLS *)
+(* numbers in message 66: they can't change. The reason of a certificate that is
+   not accepted is in the text, with the error 7. 7 is only used since 3.4.0 *)
 let tracker_states = [
     Tracker_in_use, 0; Trackers_off, 1; Tracker_https, 2; Tracker_unsupported, 3;
     Tracker_failed, 4; Tracker_given_up, 5; Tracker_aside, 6;
+    Tracker_bad_certificate, 7;
   ]
 
 let tracker_errors = [

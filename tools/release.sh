@@ -149,6 +149,7 @@ Architecture: $arch
 Maintainer: MLDonkey <https://github.com/$REPOSITORY/issues>
 Installed-Size: $(du -sk "$deb/usr" | cut -f 1)
 Depends: $depends, adduser
+Recommends: ca-certificates
 Section: net
 Priority: optional
 Homepage: https://github.com/ygrek/mldonkey
@@ -168,8 +169,8 @@ END
 build () {
   read_system
   out=$1
-  install build-essential ca-certificates curl bubblewrap dpkg-dev git unzip bzip2 m4 pkg-config opam python3 iproute2 \
-    libbz2-dev libcrypto++-dev libgd-dev libminiupnpc-dev libnatpmp-dev zlib1g-dev
+  install build-essential ca-certificates curl bubblewrap dpkg-dev git unzip bzip2 m4 pkg-config opam python3 iproute2 openssl \
+    libbz2-dev libcrypto++-dev libgd-dev libgnutls28-dev libminiupnpc-dev libnatpmp-dev zlib1g-dev
 
   own_repository
   # the sources that people download. Without .git: with it the program says that it is $version.git

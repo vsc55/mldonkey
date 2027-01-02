@@ -68,6 +68,7 @@ let enable () =
 let _ =
 
   Hashtbl.add protos_by_name "http" FileTPHTTP.proto;
+  Hashtbl.add protos_by_name "https" FileTPHTTP.proto_https;
   Hashtbl.add protos_by_name "ftp" FileTPFTP.proto;
   Hashtbl.add protos_by_name "ssh" FileTPSSH.proto;
 

@@ -501,6 +501,27 @@ let http_port = define_option current_section ["http_port"]
   "The port used to connect to your client with a web browser, 0 to deactivate web interface"
     port_option 4080
 
+let https_port = define_option current_section ["https_port"]
+  ~desc: "The port to connect via HTTPS"
+  ~public: true
+  ~restart: true
+  "The port of the web interface with encryption (https), 0 to deactivate it. The
+  other one (http_port) stays open: set it to 0 to have only this one. Without
+  https_certificate the core creates its own certificate, in the file https.pem,
+  and the browser asks if you trust it"
+    port_option 0
+
+let https_certificate = define_expert_option current_section ["https_certificate"]
+  "The file with the certificate of the web interface (https_port), in format PEM,
+  followed by the ones of its authorities. It can also have the key. It is read
+  again when it changes. Empty: https.pem, that the core creates"
+    string_option ""
+
+let https_key = define_expert_option current_section ["https_key"]
+  "The file with the key of https_certificate, in format PEM and without password.
+  Empty: it is in the same file"
+    string_option ""
+
 let telnet_port = define_option current_section ["telnet_port"]
   ~desc: "The port to connect via telnet"
   ~restart: true
@@ -2007,6 +2028,7 @@ let () =
   register_port ~address:gui_bind_addr gui_port [TCP, 0];
   register_port ~address:gui_bind_addr gift_port [TCP, 0];
   register_port ~address:http_bind_addr http_port [TCP, 0];
+  register_port ~address:http_bind_addr https_port [TCP, 0];
   register_port ~address:telnet_bind_addr telnet_port [TCP, 0]
 
 let filter_search_delay = 5.0

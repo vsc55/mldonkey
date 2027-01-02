@@ -66,6 +66,21 @@ curl -u "admin:<password>" -H 'X-MLDonkey-Request: 1' \
 
 `file_started_cmd` is the same for the start of a download. The help of the two options, in the web interface, has all the variables.
 
+## HTTPS
+
+`set https_port 4443`, and restart the core: the web interface is then also in `https://<address>:4443/`. `http_port` stays open, for the programs that use it; `set http_port 0` leaves only the one with HTTPS. `allowed_ips` and `http_bind_addr` are for both.
+
+The core creates its own certificate, `https.pem` in its directory, for `localhost`, `127.0.0.1` and the name of the computer. The browser doesn't know who signs it, and asks the first time. To use another one:
+
+| Option | |
+| --- | --- |
+| `https_certificate` | file with the certificate, followed by the ones of its authorities, in format PEM |
+| `https_key` | file with its key, without password. Empty: it is in the same file |
+
+The user of the core must be able to read them. They are read again when they change, without a restart. If the new ones are not right, the core says it in the log and continues with the last ones.
+
+The telnet and GUI ports have no encryption.
+
 ## Behind a proxy
 
-With a web server in front of the core, `http_root_url` is the path where it is, and `http_allowed_hosts` the name that the browser shows. The core refuses names that it doesn't know, to protect against DNS rebinding; the addresses, `localhost` and the name of the computer always work. This is also the way to have HTTPS in the web interface, which the core doesn't have.
+With a web server in front of the core, `http_root_url` is the path where it is, and `http_allowed_hosts` the name that the browser shows. The core refuses names that it doesn't know, to protect against DNS rebinding; the addresses, `localhost` and the name of the computer always work.

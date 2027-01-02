@@ -974,14 +974,19 @@ let retry_all_ft () =
 let load_torrent_from_web r user group ft =
   let module H = Http_client in
   let cancel () = file_cancel (as_ft ft) (CommonUserDb.admin_user ()) in
+  (* it would stay there, and get the torrent again *)
+  let refused text =
+    CommonEvent.add_event (File_warning_event (as_ft ft, text)) in
   let ferr = function
     | `Not_supported _ -> if ft_state ft = FileDownloading then cancel ()
+    | `Certificate _ as e ->
+        if ft_state ft = FileDownloading then begin
+            refused (H.show_error e);
+            cancel ()
+          end
     | _ -> () in
   H.wget ~ferr r (fun filename ->
       if ft_state ft = FileDownloading then begin
-          (* it would stay there, and get the torrent again *)
-          let refused text =
-            CommonEvent.add_event (File_warning_event (as_ft ft, text)) in
           (try ignore (load_torrent_file filename user group) with
            | Torrent_refused text -> refused text
            | Torrent_already_exists _ ->
@@ -1454,7 +1459,7 @@ let commands =
             let answer =
               if List.for_all (fun url -> can_handle_tracker (make_tracker_url url)) !urls
               then "tracker added"
-              else "tracker added, but only http and udp trackers are used" in
+              else Printf.sprintf "tracker added, but only %s trackers are used" supported_trackers in
             if o.conn_output = HTML then
               html_mods_table_one_row buf "serversTable" "servers" [
                 ("", "srh", answer); ]

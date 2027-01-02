@@ -236,6 +236,7 @@ and config = {
     use_ip_block_list : bool;
     base_ref : string;
     default : handler;
+    credentials : (unit -> Tls.credentials) option;
   }
 
 
@@ -946,19 +947,29 @@ let handler config t event =
         TcpBufferedSocket.set_lifetime sock request_timeout;
         TcpBufferedSocket.set_handler sock TcpBufferedSocket.BUFFER_OVERFLOW
           (fun _ -> TcpBufferedSocket.close sock Closed_for_overflow;
-         lprintf_nl "BUFFER OVERFLOW" );  ()
+         lprintf_nl "BUFFER OVERFLOW" );
+        (match config.credentials with
+         | None -> ()
+         | Some f ->
+             try TcpBufferedSocket.tls_server sock (f ())
+             with e ->
+               lprintf_nl "https: %s"
+                 (match e with Failure s -> s | e -> Printexc2.to_string e);
+               TcpBufferedSocket.close sock (Closed_for_exception e))
       else begin
         lprintf_nl "connection from %s rejected (%s)"
           (Ip.to_string from_ip)
           (if ip_is_blocked from_ip then "IP is blocked" else "see allowed_ips setting");
         let token = create_token unlimited_connection_manager in
         let sock = TcpBufferedSocket.create_simple token "http connection" s in
+        if config.credentials = None then begin
         let s1,s2,_ = error_page
       (if not (ip_is_allowed from_ip) then Not_allowed from_ip else Blocked from_ip)
             (TcpBufferedSocket.my_ip sock)
             config.port
         in
-        TcpBufferedSocket.write_string sock (Printf.sprintf "%s\n%s" s1 s2);
+        TcpBufferedSocket.write_string sock (Printf.sprintf "%s\n%s" s1 s2)
+        end;
         shutdown sock Closed_connect_failed
       end
   | _ -> ()

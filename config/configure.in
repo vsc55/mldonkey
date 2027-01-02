@@ -246,6 +246,7 @@ DONKEY_SUI_FILE=DonkeySui2
 GD=yes
 BZIP2=yes
 MAGIC=yes
+TLS=yes
 ICONV=yes
 UPNP_NATPMP=no
 UPNP_NATPMP_FORCE=no
@@ -292,6 +293,7 @@ if [ test "$MINIMUM" = "yes" ] || [ test "$MINIMUM" = "all" ]; then
 fi
 if [ test "$MINIMUM" = "all" ]; then
   ICONV=no
+  TLS=no
 fi
 
 #AC_ARG_ENABLE(soulseek,      [  --disable-soulseek      disable support for SoulSeek], [SOULSEEK="$enableval"])
@@ -382,6 +384,9 @@ AC_ARG_ENABLE(bzip2,
 AC_ARG_ENABLE(magic,
   AS_HELP_STRING([--disable-magic], [disable the use of libmagic (GNU file)]),
   [MAGIC="$enableval"])
+AC_ARG_ENABLE(tls,
+  AS_HELP_STRING([--disable-tls], [disable the use of GnuTLS: no https]),
+  [TLS="$enableval"])
 AC_ARG_ENABLE(upnp-natpmp,
   AS_HELP_STRING([--enable-upnp-natpmp], [enable the use of libminiupnpc and libnatpmp]),
   [UPNP_NATPMP="$enableval"])
@@ -692,6 +697,23 @@ if test "$MAGIC" != "no"; then
       [AC_CHECK_DECL([MAGIC_ERROR], [MAGIC=yes], [MAGIC=no],[#include <magic.h>])],
       [MAGIC=no])],
     [MAGIC=no])
+fi
+
+if test "$TLS" != "no"; then
+  echo "----- checking GnuTLS >= 3.6.3 (optional, for https)"
+  AC_CHECK_HEADERS(gnutls/gnutls.h,
+    [AC_CHECK_LIB(gnutls,gnutls_set_default_priority_append,[TLS=yes],[TLS=no])],
+    [TLS=no])
+fi
+
+TLS_STATIC_LIBS=
+if test "$TLS" = "yes"; then
+  AC_DEFINE(HAVE_GNUTLS, 1, [Define to 1 if you have GnuTLS, for https.])
+  # only for the static targets. Most of the systems don't have all of these ones as
+  # static libraries: there, build them with --disable-tls
+  TLS_STATIC_LIBS=`pkg-config --static --libs gnutls 2>/dev/null`
+else
+  AC_MSG_NOTICE([GnuTLS not available: https addresses can not be used])
 fi
 
 MAGIC_STATIC_LIBS=
@@ -1408,6 +1430,8 @@ AC_SUBST(BZIP2)
 AC_SUBST(MAGIC)
 AC_SUBST(MAGICLIB)
 AC_SUBST(MAGIC_STATIC_LIBS)
+AC_SUBST(TLS)
+AC_SUBST(TLS_STATIC_LIBS)
 AC_SUBST(UPNP_NATPMP)
 AC_SUBST(UPNP_NATPMP_LIBS)
 AC_SUBST(UPNP_NATPMP_STATIC_LIBS)
@@ -1540,6 +1564,13 @@ fi
 
 printf " - libmagic          "
 if test "$MAGIC" = "yes"; then
+  echo "enabled"
+else
+  echo "        disabled"
+fi
+
+printf " - TLS (https)       "
+if test "$TLS" = "yes"; then
   echo "enabled"
 else
   echo "        disabled"

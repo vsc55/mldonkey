@@ -113,7 +113,10 @@ is_('a page', by[PAGE], state=4, error=5, text='', failures=1, **NEVER)
 is_('a closed port', by[CLOSED], state=4, error=2, text='', failures=1, last=-1)
 is_('a host that is not found', by[UNKNOWN], state=4, error=1, text='', failures=1, last=-1)
 is_('the address of the core itself', by[HERE], state=4, error=7, text=lambda s: 'this computer' in s, last=-1)
-is_('https', by[TLS], state=2, error=0, failures=0, last=-1, next=-1, addresses=-1, **NEVER)
+if core.has_tls():
+    is_('https: its host is not found either', by[TLS], state=4, error=1, failures=1, last=-1, addresses=-1, **NEVER)
+else:
+    is_('https', by[TLS], state=2, error=0, failures=0, last=-1, next=-1, addresses=-1, **NEVER)
 is_('another type', by[SOCKET], state=3, error=0, next=-1)
 is_('UDP: one that says nothing, yet', by[UDP_SILENT], state=0, error=0, last=-1)
 
@@ -141,7 +144,7 @@ messages = old.send(gui_message(81, int32(number)))
 check('GUI 45: nothing', not {60, 66} & {op for op, _ in messages}, messages)
 
 out = core.telnet('owner', 'vd %d' % number)
-for address, text in ((MISSING, 'failed (try 1): HTTP error: 404'), (TLS, 'disabled: https is not supported'),
+for address, text in ((MISSING, 'failed (try 1): HTTP error: 404'), (TLS, 'its host is not found' if core.has_tls() else 'disabled: https is not supported'),
                       (REFUSES, 'the tracker refuses it: bad key ' + KEY), (CLOSED, 'no connection'),
                       (UNKNOWN, 'its host is not found')):
     check('vd: ' + text, re.search(re.escape(address) + '.*, .*' + re.escape(text), out), out)

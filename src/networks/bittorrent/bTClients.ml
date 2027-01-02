@@ -400,7 +400,9 @@ let connect_trackers file event need_sources f =
                       lprintf_nl "No answer from tracker %s: %s" url (H.show_error e);
                     match e with
                     | `DNS -> failed Tracker_no_host ""
-                    | `RST _ -> failed Tracker_no_connection ""
+                    | `RST _ | `Cut -> failed Tracker_no_connection ""
+                    | `Certificate why ->
+                        if event <> "stopped" then tracker_rejected t why
                     | `HTTP code -> failed Tracker_http_error (string_of_int code)
                     | `Block _ -> failed Tracker_other_error tracker_in_this_host
                     | `Not_supported reason -> failed Tracker_other_error reason)

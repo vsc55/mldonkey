@@ -237,7 +237,8 @@ let create_temp_file file_temp file_files file_state =
   file_fd
 
 let make_tracker_url url =
-  if String2.check_prefix (String.lowercase url) "http://" then 
+  if String2.check_prefix (String.lowercase url) "http://"
+    || Tls.available && String2.check_prefix (String.lowercase url) "https://" then
     `Http url (* do not change the case of the url *)
   else
     try Scanf.sscanf (String.lowercase url) "udp://%s@:%d" (fun host port -> `Udp (host,port))
@@ -253,6 +254,10 @@ let can_handle_tracker = function
   | `Udp _ -> true
   | `Other _ -> false
 
+(** for the messages *)
+let supported_trackers = if Tls.available then "http, https and udp" else "http and udp"
+
+(** only in a core that was built without TLS *)
 let is_https_tracker = function
   | `Other url -> String2.starts_with (String.lowercase url) "https:"
   | _ -> false
@@ -265,7 +270,7 @@ let trackers_warning file =
   else Some (Printf.sprintf "%s. %s"
     (if List.for_all is_https_tracker trackers
      then "all its trackers are https, and only http and udp are supported"
-     else "none of its trackers is http or udp, the only ones supported")
+     else Printf.sprintf "none of its trackers can be used: only %s are supported" supported_trackers)
     (if file.file_private
      then "It is private, so it will hardly find sources"
      else if (match !bt_dht with Some _ -> true | None -> false) then "It can only find sources with DHT"
@@ -289,6 +294,7 @@ let set_trackers file file_trackers =
             tracker_torrent_last_dl_req = -1;
             tracker_failures = 0;
             tracker_error = (Tracker_no_error, "");
+            tracker_bad_certificate = false;
             tracker_id = "";
             tracker_key = "";
             tracker_status = if can_handle_tracker url then Enabled 
@@ -959,7 +965,12 @@ let tracker_next_request file t =
 
 let tracker_failed t error text =
   t.tracker_failures <- t.tracker_failures + 1;
+  t.tracker_bad_certificate <- false;
   t.tracker_error <- (error, text)
+
+let tracker_rejected t why =
+  tracker_failed t Tracker_other_error why;
+  t.tracker_bad_certificate <- true
 
 let tracker_answered t =
   t.tracker_failures <- 0;
@@ -975,6 +986,8 @@ let tracker_info file t =
     | Disabled_mld _ -> Tracker_unsupported
     | Disabled _ -> Tracker_aside
     | Disabled_failure _ when not (tracker_is_enabled t) -> Tracker_given_up
+    | Disabled_failure _ | Enabled when error <> Tracker_no_error && t.tracker_bad_certificate ->
+        Tracker_bad_certificate
     | Disabled_failure _ -> Tracker_failed
     | Enabled -> if error = Tracker_no_error then Tracker_in_use else Tracker_failed in
   let now = last_time () in
@@ -989,7 +1002,7 @@ let tracker_info file t =
     tr_last_answer = if answered then max 0 (now - t.tracker_last_conn) else -1;
     tr_next_request =
       (match state, file_state file with
-       | (Tracker_in_use | Tracker_failed), (FileDownloading | FileShared) ->
+       | (Tracker_in_use | Tracker_failed | Tracker_bad_certificate), (FileDownloading | FileShared) ->
            max 0 (tracker_next_request file t - now)
        | _ -> -1);
     tr_seeds = t.tracker_torrent_complete;

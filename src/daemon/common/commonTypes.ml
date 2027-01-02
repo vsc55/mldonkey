@@ -1055,11 +1055,12 @@ type swarming_strategy =
 type tracker_state =
 | Tracker_in_use
 | Trackers_off         (* by the user *)
-| Tracker_https        (* https is not supported *)
+| Tracker_https        (* https is not supported: a core without TLS *)
 | Tracker_unsupported  (* nor this type *)
 | Tracker_failed       (* and it will be asked again *)
 | Tracker_given_up     (* it failed too many times *)
 | Tracker_aside        (* without an answer: only used if there is no other *)
+| Tracker_bad_certificate (* it failed, and will be asked again: why is in the text *)
 
 type tracker_error =
 | Tracker_no_error
