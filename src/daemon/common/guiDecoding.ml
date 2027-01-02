@@ -1366,6 +1366,10 @@ let from_gui (proto : int array) opcode s =
           | 77 -> Account_group_delete name
           | _ -> Account_group_rename (name, fst (get_string s pos)))
 
+    (* introduced with protocol 46 *)
+    | 79 when proto > 45 -> GetSystem
+    | 80 when proto > 45 -> GetDisks
+
     | _ -> 
         lprintf_nl "FROM GUI:Unknown message %d" opcode; 
         raise FromGuiMessageNotImplemented
@@ -1884,6 +1888,33 @@ let to_gui (proto : int array)  opcode s =
               let value, pos = get_string s pos in
               (name, used, value), pos) s 2 in
         Restart_pending list
+
+    | 64 ->
+        let system, pos = get_string s 10 in
+        let int n = get_signed_int s (pos + n) and int64 n = get_int64 s (pos + n) in
+        System {
+          st_uptime = get_signed_int s 2;
+          st_host_uptime = get_signed_int s 6;
+          st_system = system;
+          st_processors = int 0;
+          st_clock = int64 4;
+          st_cpu = int64 12;
+          st_host_cpu = int64 20;
+          st_load = (int 28, int 32, int 36);
+          st_memory = int64 40;
+          st_host_memory = int64 48;
+          st_host_available = int64 56;
+          st_connections = int 64;
+          st_max_connections = int 68;
+        }
+
+    | 65 ->
+        let list, _ = get_list (fun s pos ->
+              let directory, pos = get_string s pos in
+              { dk_directory = directory; dk_use = get_int16 s pos;
+                dk_disk = get_signed_int s (pos+2); dk_total = get_int64 s (pos+6);
+                dk_free = get_int64 s (pos+14) }, pos + 22) s 2 in
+        Disks list
 
     | 62 ->
         let result = get_int16 s 8 in

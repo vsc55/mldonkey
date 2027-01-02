@@ -29,8 +29,8 @@ type gift_command =
   
 let gui_extension_poll = 1
   
-let to_gui_last_opcode = 63
-let from_gui_last_opcode = 78
+let to_gui_last_opcode = 65
+let from_gui_last_opcode = 80
 let best_gui_version = 46
   
 (* I will try to report all changes to the protocol here: send me patches
@@ -165,6 +165,31 @@ Version 46: integers are int32 if nothing else is said.
     login, after all the messages 36 and 38 and also if it is empty, and each time
     that it changes. The message 1 with the new value of the option goes before. An
     option that gets its old value again leaves the list.
+  GUI -> Core: message 79 [GET_SYSTEM], without fields. The answer is a 64.
+  GUI -> Core: message 80 [GET_DISKS], without fields. The answer is a 65, that can
+    take 10 seconds.
+    Both are only for admins: the others get a message 60 with reason 1 and number -1.
+  Core -> GUI: new message 64 [SYSTEM]. The core and its computer now. What the core
+    can't know is -1. New fields can only be added at the end. Fields:
+      seconds since the core started, and since the computer started (two int32)
+      system (string), "" if it is not known
+      number of processors
+      milliseconds of a clock that only goes forward (int64)
+      milliseconds of processor that the core has used since it started (int64)
+      milliseconds that all the processors have worked since the computer started
+        (int64)
+      load of 1, 5 and 15 minutes, by 100 (three int32)
+      bytes of memory of the core (int64)
+      bytes of memory of the computer: total and available (two int64)
+      open connections, and their maximum (two int32)
+    There are no percentages: the GUI subtracts two answers.
+  Core -> GUI: new message 65 [DISKS]. Fields:
+      list (int16 with the number of elements) of the directories of the core:
+        path (string)
+        use (int16): 0 downloads, 1 finished, 2 settings, 3 log
+        number of its disk: two directories with the same one are in the same disk.
+          It is only valid in this message
+        total and free bytes (two int64), -1 if the disk does not answer
 
   *)
   
@@ -272,6 +297,10 @@ the messages (it will use the version specified in CoreProtocol instead
 | GetAccounts
 | Account_request of int * account_request
 
+(* Understood by core protocol 46 *)
+| GetSystem
+| GetDisks
+
 and account_request =
 | Account_add of string * string * account_fields (* name, password *)
 | Account_edit of string * account_fields
@@ -351,6 +380,31 @@ type account_answer = {
     accr_result : account_result;
     accr_name : string;
     accr_text : string;
+  }
+
+(* message 64: see version 46 above *)
+type system_state = {
+    st_uptime : int;
+    st_host_uptime : int;
+    st_system : string;
+    st_processors : int;
+    st_clock : int64;
+    st_cpu : int64;
+    st_host_cpu : int64;
+    st_load : int * int * int;
+    st_memory : int64;
+    st_host_memory : int64;
+    st_host_available : int64;
+    st_connections : int;
+    st_max_connections : int;
+  }
+
+type disk = {
+    dk_directory : string;
+    dk_use : int; (* 0 downloads, 1 finished, 2 settings, 3 log *)
+    dk_disk : int;
+    dk_total : int64;
+    dk_free : int64;
   }
 
 (* they have passwords, or can have them (the options in 10 and 28, the commands
@@ -448,6 +502,8 @@ type to_gui =
 
 (* New message for protocol 46. From the GUI, 63 is another one *)
 | Restart_pending of (string * string * string) list (* name, value in use, new one *)
+| System of system_state
+| Disks of disk list
   
   
 let string_of_from_gui t = 
@@ -530,6 +586,8 @@ let string_of_from_gui t =
 
   | GetAccounts -> "GetAccounts"
   | Account_request _ -> "Account_request"
+  | GetSystem -> "GetSystem"
+  | GetDisks -> "GetDisks"
 
 let string_of_to_gui t =
   match t with
@@ -604,6 +662,8 @@ let string_of_to_gui t =
   | Accounts _ -> "Accounts"
   | Account_answer _ -> "Account_answer"
   | Restart_pending _ -> "Restart_pending"
+  | System _ -> "System"
+  | Disks _ -> "Disks"
       
 type gui_record = {
     mutable gui_num : int;

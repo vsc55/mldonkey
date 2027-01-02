@@ -25,6 +25,7 @@ GUI protocol 46 (docs/protocols/gui.md)
 * a shared file has its SHA-256 (message 48), and it is sent again when it is known
 * message 35: a file is not shared anymore. Until now a GUI only knew it after connecting again
 * each option says if it needs a restart (messages 36 and 38), and message 63 has the list of the ones that wait for it. Only for admins
+* messages 79 and 64: the processor, the memory, the load and the connections of the core and of its computer, and messages 80 and 65: its directories with the size of their disks. Only for admins, and complete only in Linux. A disk that does not answer does not stop the core
 
 3.3.0 - 2027/01/02
 ------------------

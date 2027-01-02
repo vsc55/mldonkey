@@ -1119,6 +1119,36 @@ let rec to_gui (proto : int array) buf t =
             buf_string buf used;
             buf_string buf value) list
 
+    | System s ->
+        if proto.(64) < 46 then raise UnsupportedGuiMessage;
+        buf_opcode buf 64;
+        buf_int buf s.st_uptime;
+        buf_int buf s.st_host_uptime;
+        buf_string buf s.st_system;
+        buf_int buf s.st_processors;
+        buf_int64 buf s.st_clock;
+        buf_int64 buf s.st_cpu;
+        buf_int64 buf s.st_host_cpu;
+        let (one, five, fifteen) = s.st_load in
+        buf_int buf one;
+        buf_int buf five;
+        buf_int buf fifteen;
+        buf_int64 buf s.st_memory;
+        buf_int64 buf s.st_host_memory;
+        buf_int64 buf s.st_host_available;
+        buf_int buf s.st_connections;
+        buf_int buf s.st_max_connections
+
+    | Disks list ->
+        if proto.(65) < 46 then raise UnsupportedGuiMessage;
+        buf_opcode buf 65;
+        buf_list buf (fun buf d ->
+            buf_string buf d.dk_directory;
+            buf_int16 buf d.dk_use;
+            buf_int buf d.dk_disk;
+            buf_int64 buf d.dk_total;
+            buf_int64 buf d.dk_free) list
+
   with e ->
       lprintf "GuiEncoding.to_gui: Exception %s\n"
         (Printexc2.to_string e)
@@ -1338,6 +1368,11 @@ protocol version. Do not send them ? *)
 
     (* introduced with protocol 44 *)
     | GetAccounts -> buf_opcode buf 69
+
+    (* introduced with protocol 46 *)
+    | GetSystem -> buf_opcode buf 79
+    | GetDisks -> buf_opcode buf 80
+
     | Account_request (num, request) ->
         let start opcode name =
           buf_opcode buf opcode;
@@ -1465,9 +1500,20 @@ let _ =
       if best_gui_version > 45 then assert (check_to_gui (Shared_file_info sha256))
       else assert (encoded (Shared_file_info sha256) = encoded (Shared_file_info shared))
     end;
-    if best_gui_version > 45 then
+    if best_gui_version > 45 then begin
       List.iter (fun l -> assert (check_to_gui (Restart_pending l)))
         [[]; ["BT-client_port", "6882", "6883"; "option", "", "a \"b\""]];
+      let state = { st_uptime = 1; st_host_uptime = 2; st_system = "Linux"; st_processors = 4;
+          st_clock = 5L; st_cpu = 6L; st_host_cpu = 1_000_000_000_000L; st_load = (7, 8, 9);
+          st_memory = 10L; st_host_memory = 11L; st_host_available = 12L; st_connections = 13;
+          st_max_connections = 200 } in
+      assert (check_to_gui (System state));
+      assert (check_to_gui (System { state with st_host_uptime = -1; st_processors = -1;
+          st_host_cpu = -1L; st_load = (-1, -1, -1); st_memory = -1L }));
+      List.iter (fun l -> assert (check_to_gui (Disks l)))
+        [[]; [{ dk_directory = "/temp"; dk_use = 0; dk_disk = 0; dk_total = 5_000_000_000L; dk_free = 1L };
+            { dk_directory = "/log"; dk_use = 3; dk_disk = 1; dk_total = -1L; dk_free = -1L }]]
+    end;
     let option = { Options.option_name = "option"; option_shortname = "option";
         option_desc = "message"; option_value = "false"; option_default = "true";
         option_advanced = true; option_restart = false; option_public = false;
@@ -1494,6 +1540,10 @@ let _ =
     assert (check_from_gui (Password ("mldonkey", "toto")));
     if best_gui_version > 43 then begin
         assert (check_from_gui GetAccounts);
+        if best_gui_version > 45 then begin
+            assert (check_from_gui GetSystem);
+            assert (check_from_gui GetDisks)
+          end;
         List.iter (fun request -> assert (check_from_gui (Account_request (-7, request))))
           [Account_add ("u", "p", fields); Account_edit ("u", fields);
            Account_password ("u", "p", "q"); Account_rename ("u", "v");

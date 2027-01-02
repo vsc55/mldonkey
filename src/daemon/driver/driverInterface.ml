@@ -1261,6 +1261,16 @@ let gui_reader (gui: gui_record) t _ =
 
           | P.GetAccounts -> send_accounts gui true
 
+          | P.GetSystem ->
+              if_admin gui "see the state of the server" (fun () ->
+                  gui_send gui (P.System (DriverSystem.state ())))
+          | P.GetDisks ->
+              if_admin gui "see the state of the server" (fun () ->
+                  DriverSystem.disks (fun disks ->
+                      (* they can take some seconds *)
+                      if user2_is_admin gui.gui_conn.conn_user.ui_user then
+                        gui_send gui (P.Disks disks)))
+
           | P.Account_request (num, request) ->
               let ip = match gui.gui_conn.conn_info with
                 | Some (_, (ip, _)) -> ip | None -> Ip.null in
