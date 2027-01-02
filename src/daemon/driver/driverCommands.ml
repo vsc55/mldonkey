@@ -1955,6 +1955,7 @@ let _ =
                 strings_of_option telnet_port;
                 strings_of_option gui_port;
                 strings_of_option http_port;
+                strings_of_option https_port;
                 strings_of_option global_login;
                 strings_of_option allowed_ips;
                 strings_of_option set_client_ip;
@@ -1980,6 +1981,7 @@ let _ =
               strings_of_option telnet_port;
               strings_of_option gui_port;
               strings_of_option http_port;
+              strings_of_option https_port;
               strings_of_option global_login;
               strings_of_option allowed_ips;
               strings_of_option set_client_ip;
@@ -2127,6 +2129,9 @@ action=\\\"javascript:pluginSubmit();\\\"\\>";
                         strings_of_option gui_port;
                         strings_of_option telnet_port;
                         strings_of_option http_port;
+                        strings_of_option https_port;
+                        strings_of_option https_certificate;
+                        strings_of_option https_key;
                         strings_of_option http_root_url;
                         strings_of_option http_realm;
                         strings_of_option allowed_ips;

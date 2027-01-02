@@ -596,6 +596,7 @@ let start_tracker tracked =
           requests = [];
           addrs = Ip_set.of_list [ Ip.RangeCIDR (Ip.null, 0) ];
           base_ref = "";
+          credentials = None;
 (* limit access to MLDonkey BT tracker based on IP blocklist *)
           use_ip_block_list = true;
           default = http_handler;

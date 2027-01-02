@@ -24,6 +24,12 @@ val eval : bool ref -> string -> CommonTypes.ui_conn -> unit
 val telnet_handler : TcpServerSocket.t -> TcpServerSocket.event -> unit
 (* closes the telnet sessions of removed users, and of old passwords *)
 val check_telnet_users : unit -> unit
-val create_http_handler : unit -> unit
+(** name for the messages, and its port. With the credentials, it is https *)
+val create_http_handler :
+  ?credentials:(unit -> Tls.credentials) ->
+  string -> int Options.option_record -> unit
+
+(** the certificate of https_port: it is created if there is none *)
+val https_credentials : unit -> Tls.credentials
 
 val check_calendar : unit -> unit

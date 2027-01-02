@@ -1957,6 +1957,7 @@ let buildinfo html buf =
        | true, true -> " magic(active)"
        | true, false -> " magic(inactive)"
        | false, _ -> " no-magic") ^
+      (if Tls.available then " tls" else " no-tls") ^
       (if Autoconf.upnp_natpmp then " upnp natpmp" else " no-upnp no-natpmp") ^
       (if Autoconf.check_bounds then " check-bounds" else " no-check-bounds")
     );

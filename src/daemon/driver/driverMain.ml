@@ -98,10 +98,22 @@ let start_interfaces () =
 
   if !!http_port <> 0 then begin 
       try
-        ignore (DriverControlers.create_http_handler ());
+        DriverControlers.create_http_handler "http server" http_port;
       with e ->
           lprintf_nl (_b "Exception %s while starting HTTP interface")
             (Printexc2.to_string e);
+    end;
+
+  if !!https_port <> 0 then begin
+      try
+        if not Tls.available then failwith "this core was built without TLS";
+        (* without a certificate it is better to know it now *)
+        ignore (DriverControlers.https_credentials ());
+        DriverControlers.create_http_handler ~credentials:DriverControlers.https_credentials
+          "https server" https_port;
+      with e ->
+          lprintf_nl (_b "The web interface with https (https_port) is not started: %s")
+            (match e with Failure s -> s | e -> Printexc2.to_string e);
     end;
 
   if !!telnet_port <> 0 then begin 
@@ -593,6 +605,10 @@ or getting a binary compiled with glibc %s.\n\n")
                 else Ip.to_string !!http_bind_addr)  !!http_port;
     lprintf_nl  (_b "For a GUI check out http://sancho-gui.sourceforge.net")
   end;
+  if !!https_port <> 0 && Tls.available then
+    lprintf_nl  (_b "Or with browser: https://%s:%d")
+        (if !!http_bind_addr = Ip.any then "127.0.0.1"
+                else Ip.to_string !!http_bind_addr)  !!https_port;
   if !!gui_port <> 0 then lprintf_nl  (_b "Connect to IP %s, port %d")
         (if !!gui_bind_addr = Ip.any then "127.0.0.1"
                 else Ip.to_string !!gui_bind_addr)  !!gui_port;

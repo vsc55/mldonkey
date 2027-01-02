@@ -242,6 +242,7 @@ let _ =
   network.op_network_ports <- (fun _ ->
     [
     !!http_port, "http_port";
+    !!https_port, "https_port";
     !!telnet_port, "telnet_port";
     !!gui_port, "gui_port";
     !!gift_port, "gift_port GUI";

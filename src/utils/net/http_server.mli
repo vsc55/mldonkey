@@ -69,6 +69,7 @@ and config = {
     use_ip_block_list : bool;
     base_ref : string;
     default : handler;
+    credentials : (unit -> Tls.credentials) option; (** https *)
   } 
 
 val create : config -> TcpServerSocket.t

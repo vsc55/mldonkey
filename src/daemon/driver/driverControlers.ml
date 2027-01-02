@@ -1755,19 +1755,62 @@ let http_options = {
     conn_info = Some (WEB, (Ip.null, 0));
   }
 
-let create_http_handler () =
+(* The certificate of https_port. The files are looked at with each connection: a
+   certificate is renewed while the core runs *)
+let https_credentials =
+  let loaded = ref None in
+  fun () ->
+    let certificate = match !!https_certificate with
+      | "" -> Filename.concat file_basedir "https.pem"
+      | file -> file in
+    let key = if !!https_key = "" then certificate else !!https_key in
+    if !!https_certificate = "" && not (Sys.file_exists certificate) then begin
+        let host = try Unix.gethostname () with _ -> "" in
+        let is_name = host <> "" && host <> "localhost" in
+        let pem = Tls.self_signed
+            ((if is_name then [host] else []) @ ["localhost"; "127.0.0.1"]) 3650 in
+        let temp = certificate ^ ".tmp" in
+        (try Sys.remove temp with _ -> ());
+        (* it has the key: only for this user *)
+        let fd = Unix.openfile temp [Unix.O_WRONLY; Unix.O_CREAT; Unix.O_EXCL] 0o600 in
+        let oc = Unix.out_channel_of_descr fd in
+        (try output_string oc pem; close_out oc with e -> close_out_noerr oc; raise e);
+        Sys.rename temp certificate;
+        lprintf_nl "https: a new certificate was created, %s" certificate
+      end;
+    let time file = (Unix.stat file).Unix.st_mtime in
+    let state = try certificate, key, time certificate, time key with _ -> certificate, key, 0., 0. in
+    match !loaded with
+    | Some (s, credentials) when s = state -> credentials
+    | before ->
+        try
+          let credentials = Tls.credentials certificate key in
+          loaded := Some (state, credentials);
+          credentials
+        with e ->
+            let reason = match e with Failure s -> s | e -> Printexc2.to_string e in
+            lprintf_nl "https: %s: %s" certificate reason;
+            match before with
+            | Some (_, credentials) ->
+                (* the two files don't change at the same time *)
+                loaded := Some (state, credentials);
+                credentials
+            | None -> raise e
+
+let create_http_handler ?credentials server_name port_option =
   let config = {
       bind_addr = Ip.to_inet_addr !!http_bind_addr ;
-      port = !!http_port;
+      port = !!port_option;
       requests = [];
       addrs = Ip_set.of_list !!allowed_ips;
 (* do not limit access to MLDonkey web interface by IP blocklist *)
       use_ip_block_list = false;
       base_ref = "";
       default = http_handler http_options;
+      credentials = credentials;
     } in
   option_hook allowed_ips (fun _ ->
     config.addrs <- Ip_set.of_list !!allowed_ips);
-  ignore(find_port "http server" !!http_bind_addr http_port
+  ignore(find_port server_name !!http_bind_addr port_option
       (Http_server.handler config));
-  config.port <- !!http_port
+  config.port <- !!port_option
