@@ -62,8 +62,10 @@ type content_handler =
 val basic_request : request
 
 (** either HTTP error code or low-level network error or DNS, or a redirection
-    to an address that is not supported *)
-type error = [ `Not_supported of string | `HTTP of int | `RST of BasicSocket.close_reason | `DNS | `Block of Ip.t ]
+    to an address that is not supported. [`Certificate]: why the one of an https
+    server is not accepted. [`Cut]: an https answer without its end *)
+type error = [ `Not_supported of string | `HTTP of int | `RST of BasicSocket.close_reason | `DNS | `Block of Ip.t
+  | `Certificate of string | `Cut ]
 val show_error : error -> string
 
 (** [not_supported proxy url]: why this address can't be used, or None. The

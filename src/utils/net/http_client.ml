@@ -37,7 +37,8 @@ type http_request =
 | DELETE
 | TRACE
 
-type error = [ `Not_supported of string | `HTTP of int | `RST of BasicSocket.close_reason | `DNS | `Block of Ip.t ]
+type error = [ `Not_supported of string | `HTTP of int | `RST of BasicSocket.close_reason | `DNS | `Block of Ip.t
+  | `Certificate of string | `Cut ]
 
 let show_error = function
 | `Not_supported reason -> reason
@@ -45,6 +46,8 @@ let show_error = function
 | `RST reason -> Printf.sprintf "Connection closed : %s" (BasicSocket.string_of_reason reason)
 | `DNS -> Printf.sprintf "DNS resolution failed"
 | `Block ip -> Printf.sprintf "Blocked connection to %s" (Ip.to_string ip)
+| `Certificate why -> "The certificate of the server is not accepted: " ^ why
+| `Cut -> "The connection was cut before the end"
 
 let verbose = ref false
 
@@ -92,12 +95,12 @@ let basic_request = {
     req_max_size = 256 * 1024 * 1024;
   }
 
-(* Why an address can't be used, or None. There is no TLS here, and without this
-   an https address with a port would get the request without encryption. A proxy
-   receives the complete address, and can use TLS by itself. *)
+(* Why an address can't be used, or None. Without TLS an https address with a port
+   would get the request without encryption. A proxy receives the complete address
+   then, and can use TLS by itself. *)
 let not_supported proxy url =
-  if proxy = None && String2.starts_with (String.lowercase url) "https:" then
-    Some "https addresses are not supported, only http"
+  if not Tls.available && proxy = None && String2.starts_with (String.lowercase url) "https:" then
+    Some "https addresses are not supported, only http: this core was built without TLS"
   else None
 
 let check_supported r =
@@ -136,9 +139,30 @@ let request_for_log s =
     (String2.split s '\n') in
   String.escaped (String.concat "\n" lines)
 
+let is_https url = url.Url.proto = "https"
+
+(* The proxy only connects with the server, and TLS goes through it *)
+let uses_tunnel r = Tls.available && r.req_proxy <> None && is_https r.req_url
+
+let host_header url =
+  let host = check_host url.Url.server in
+  let default = if is_https url then 443 else 80 in
+  if url.port <> default then Printf.sprintf "%s:%d" host url.port else host
+
+let proxy_authorization r =
+  match r.req_proxy with
+  | Some (_,_,Some (login,password)) ->
+      Printf.sprintf "Proxy-Authorization: Basic %s\r\n" (Base64.encode (login ^ ":" ^ password))
+  | _ -> ""
+
+let make_connect_request r =
+  Printf.sprintf "CONNECT %s:%d HTTP/1.0\r\nHost: %s:%d\r\nUser-Agent: %s\r\n%s\r\n"
+    (check_host r.req_url.server) r.req_url.port r.req_url.server r.req_url.port
+    r.req_user_agent (proxy_authorization r)
+
 let make_full_request r =
   let url = r.req_url in
-  ignore (check_host url.server);
+  let to_proxy = r.req_proxy <> None && not (uses_tunnel r) in
   let args = url.args in
   let res = Buffer.create 80 in
   let is_real_post = r.req_request = POST && args <> [] in
@@ -148,7 +172,7 @@ let make_full_request r =
     Buffer.add_string res (if r.req_request = HEAD then "HEAD " else "GET ");
   Buffer.add_string res (
     let url = 
-      if r.req_proxy <> None
+      if to_proxy
       then  Url.to_string_no_args url
       else url.short_file
     in
@@ -158,7 +182,7 @@ let make_full_request r =
         Url.put_args url args
     in
     url);
-  Printf.bprintf res " HTTP/1.0\r\nHost: %s%s\r\n" url.server (if url.port != 80 then Printf.sprintf ":%d" url.port else "");
+  Printf.bprintf res " HTTP/1.0\r\nHost: %s\r\n" (host_header url);
   List.iter (fun (a,b) ->
       Printf.bprintf res "%s: %s\r\n" (clean_header a) (clean_header b)
   ) r.req_headers;
@@ -170,11 +194,7 @@ let make_full_request r =
   | None -> ()
   | Some url -> Printf.bprintf res "Referer: %s\r\n" (escape_path (Url.to_string_no_args url))
   end;
-  begin match r.req_proxy with
-  | Some (_,_,Some (login,password)) ->
-      Printf.bprintf res "Proxy-Authorization: Basic %s\r\n" (Base64.encode (login ^ ":" ^ password))
-  | _ -> ()
-  end;
+  if to_proxy then Buffer.add_string res (proxy_authorization r);
   if url.user <> "" then begin
     let userpass = Printf.sprintf "%s:%s" url.user url.passwd in
     Printf.bprintf res "Authorization: Basic %s\r\n" (Base64.encode userpass)
@@ -284,6 +304,8 @@ let request_timeout = 120.
 let rec get_page r content_handler f ferr =
   check_supported r;
   let ok = ref false in
+  (* what is still to come, if the server says it *)
+  let missing = ref (-1L) in
   (* another request does the job now: the end of this one is not the result *)
   let replaced = ref false in
   let ferr =
@@ -317,7 +339,14 @@ let rec get_page r content_handler f ferr =
 (*             if !verbose then lprintf_nl "Event %s" (string_of_event e); *)
             match e with (* FIXME content-length check *)
             | BASIC_EVENT (CLOSED _) when !replaced -> ()
+            | BASIC_EVENT (CLOSED Closed_by_peer) when !ok && !missing <> 0L && tls_was_cut sock ->
+                ferr `Cut
             | BASIC_EVENT (CLOSED (Closed_by_user | Closed_by_peer)) when !ok -> f ()
+            | BASIC_EVENT (CLOSED _) when tls_problems sock <> [] ->
+                let why = Tls.string_of_problems (tls_problems sock) in
+                lprintf_nl "%s: the certificate is not accepted: %s"
+                  (Url.to_string_no_args url) why;
+                ferr (`Certificate why)
             | BASIC_EVENT (CLOSED reason) -> ferr (`RST reason)
             | BASIC_EVENT LTIMEOUT -> close sock Closed_for_lifetime
             | BASIC_EVENT RTIMEOUT -> close sock Closed_for_timeout
@@ -327,9 +356,26 @@ let rec get_page r content_handler f ferr =
         let nread = ref false in
         if !verbose then 
           lprintf_nl "get_page: %s" (request_for_log request);
-        TcpBufferedSocket.write_string sock request;
-        TcpBufferedSocket.set_reader sock (http_reply_handler nread
-            (default_headers_handler url level));
+        let send () =
+          if is_https url && Tls.available then tls_client sock url.server;
+          TcpBufferedSocket.write_string sock request;
+          TcpBufferedSocket.set_reader sock (http_reply_handler nread
+              (default_headers_handler url level)) in
+        (try
+          if uses_tunnel r then begin
+              TcpBufferedSocket.write_string sock (make_connect_request r);
+              TcpBufferedSocket.set_reader sock (read_header
+                  (parse_header (fun sock code _ ->
+                        if code >= 200 && code < 300 then send ()
+                        else begin
+                            lprintf_nl "the proxy refuses the connection with %s: %d" url.server code;
+                            ferr (`HTTP code);
+                            close sock Closed_by_user
+                          end)))
+            end else send ()
+        with e ->
+            ferr (`RST (Closed_for_exception e));
+            close sock (Closed_for_exception e));
         set_rtimeout sock request_timeout;
         set_lifetime sock r.req_max_total_time;
     )
@@ -362,6 +408,11 @@ let rec get_page r content_handler f ferr =
         ) headers;
         let location = "Location", Url.to_string old_url in
         let content_handler = content_handler !content_length (location::headers) in
+        (* the answer to HEAD has the length, but never the data *)
+        missing := if r.req_request = HEAD then 0L else !content_length;
+        let content_handler sock nread =
+          if !missing > 0L then missing := max 0L (!missing -- Int64.of_int nread);
+          content_handler sock nread in
         set_reader sock content_handler;
         let buf = TcpBufferedSocket.buf sock in
         if buf.len > 0 then
@@ -391,10 +442,8 @@ let rec get_page r content_handler f ferr =
                 if String2.check_prefix !url "." then url := String2.after !url 1;
               if String.length !url > 0 && !url.[0] <> '/' 
                 then !url
-                else Printf.sprintf "http://%s%s%s"
-                    old_url.Url.server
-                    (if old_url.Url.port = 80 then "" else Printf.sprintf ":%d" old_url.Url.port)
-                    !url
+                else Printf.sprintf "%s://%s%s"
+                    (if is_https old_url then "https" else "http") (host_header old_url) !url
               in
 
               if !verbose then lprintf_nl "Redirected to %s" url;
@@ -402,7 +451,9 @@ let rec get_page r content_handler f ferr =
               let new_url = Url.of_string url in
               (* credentials were meant for the first host only *)
               let same_host =
-                String.lowercase new_url.Url.server = String.lowercase old_url.Url.server in
+                String.lowercase new_url.Url.server = String.lowercase old_url.Url.server
+                (* nor without the encryption that they had *)
+                && (is_https new_url || not (is_https old_url)) in
               let headers =
                 if same_host then r.req_headers
                 else List.filter (fun (name, _) ->

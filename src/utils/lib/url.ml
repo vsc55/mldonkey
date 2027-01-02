@@ -99,9 +99,10 @@ let to_string url =
   add_string res url.server;
     (match url.proto, url.port with
       "http", 80 
+    | "https", 443
     | "ftp", 21
     | "ssh", 22 -> ()
-    | ("http" | "ftp" | "ssh"), _ ->
+    | ("http" | "https" | "ftp" | "ssh"), _ ->
         (add_char res ':'; add_string res (string_of_int url.port));
     | _, port when port <> 0 ->
         (add_char res ':'; add_string res (string_of_int url.port));
@@ -228,8 +229,11 @@ let of_string ?(args=[]) s =
         s.[colon+1] = '/' &&
         s.[colon+2] = '/' then
         let proto =  String.sub s 0 colon in
+        (* as the browsers do *)
+        let proto = if String.lowercase proto = "https" then "https" else proto in
         let port = match proto with
             "http" -> 80
+          | "https" -> 443
           | "ftp" -> 21
           | "ssh" -> 22
           | _ -> 0
@@ -291,9 +295,10 @@ let to_string_no_args url =
   add_string res url.server;
   (match url.proto, url.port with
       "http", 80 
+    | "https", 443
     | "ftp", 21
     | "ssh", 22 -> ()
-    | ("http" | "ftp" | "ssh"), _ ->
+    | ("http" | "https" | "ftp" | "ssh"), _ ->
         (add_char res ':'; add_string res (string_of_int url.port));
     | _, port when port <> 0 ->
         (add_char res ':'; add_string res (string_of_int url.port));

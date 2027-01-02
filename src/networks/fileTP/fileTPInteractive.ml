@@ -192,10 +192,12 @@ let _ =
 let proto_of_url u =
   match u.Url.proto with
   | "http" -> FileTPHTTP.proto
+  | "https" when Tls.available -> FileTPHTTP.proto_https
   | "ftp" -> FileTPFTP.proto
   | "ssh" -> FileTPSSH.proto
   | s -> failwith
-      (Printf.sprintf "Unknown URL protocol [%s]: only http, ftp and ssh can be downloaded" s)
+      (Printf.sprintf "Unknown URL protocol [%s]: only http, %sftp and ssh can be downloaded" s
+        (if Tls.available then "https, " else ""))
 
 let rec download_file_from_mirror file u referer =
 
@@ -287,7 +289,8 @@ let op_network_parse_url url user group =
   if (is_http_torrent url real_url) && !!enable_bittorrent then
     "this seems to be a torrent, ignoring...", false
   else
-    if (String2.check_prefix real_url "http://") then (
+    if String2.check_prefix real_url "http://"
+      || Tls.available && String2.check_prefix (String.lowercase real_url) "https://" then (
       let length_regexp = "Content-Length: \\(.*\\)" in
        try let length = get_regexp_int url (Str.regexp length_regexp) in
          if (length > 0L) then begin

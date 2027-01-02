@@ -390,13 +390,20 @@ let http_check_size file url start_download_file =
 (*                                                                       *)
 (*************************************************************************)
 
-let http_connect token c f =
+let http_connect ?(tls = false) token c f =
   let ip = Ip.from_name c.client_hostname in
-  connect token "fileTP download"
+  let sock = connect token "fileTP download"
       (Ip.to_inet_addr ip) c.client_port
       (fun sock event ->
         match event with
-          BASIC_EVENT (RTIMEOUT|LTIMEOUT) ->
+        | BASIC_EVENT (CLOSED s) when tls_problems sock <> [] ->
+            (* it would be the same each time *)
+            List.iter (fun d ->
+                pause_for_cause d.download_file ("The certificate of the server is not accepted: "
+                  ^ Tls.string_of_problems (tls_problems sock)) (CommonUserDb.admin_user ())
+            ) c.client_downloads;
+            disconnect_client c s
+        | BASIC_EVENT (RTIMEOUT|LTIMEOUT) ->
             disconnect_client c Closed_for_timeout
         | BASIC_EVENT (CLOSED s) ->
             disconnect_client c s
@@ -408,7 +415,11 @@ by the bandwidth manager... 2004/02/03: Normally, not true anymore, it should no
         | CONNECTED ->
           f sock
         | _ -> ()
-    )
+    ) in
+  (try
+      if tls then tls_client sock c.client_hostname
+    with e -> close sock (Closed_for_exception e); raise e);
+  sock
 
 let proto =
   {
@@ -416,5 +427,11 @@ let proto =
     proto_set_sock_handler = http_set_sock_handler;
     proto_check_size = http_check_size;
     proto_string = "http";
-    proto_connect = http_connect;
+    proto_connect = (fun token c f -> http_connect token c f);
+  }
+
+let proto_https =
+  { proto with
+    proto_string = "https";
+    proto_connect = http_connect ~tls:true;
   }
