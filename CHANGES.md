@@ -11,7 +11,7 @@ What is planned is in "Next version" of docs/developers/Plan-3.3.0.md.
 
 Documentation
 
-* the documentation is new: a guide for the installation, the first start, the interfaces, the networks, the downloads and the users, the GUI protocol with all its messages, and the architecture of the sources. It starts in docs/README.md, and it is also made as a web site
+* the documentation is new: a guide for the installation, the first start, the interfaces, the networks, the downloads and the users, the GUI protocol with all its messages, and the architecture of the sources. It starts in docs/README.md, and it is also a web site, https://vsc55.github.io/mldonkey/, with the one of the last version
 * some documents are in another place: docs/Docker.md is now docs/guide/docker.md, docs/BitTorrent-PEX.md is docs/protocols/bittorrent-pex.md, and docs/developers/Gnutella2.md is docs/protocols/gnutella2.md. The old notes and specifications of docs are in docs/pending
 
 3.3.0 - 2027/01/02

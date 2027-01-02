@@ -1,12 +1,14 @@
 """Hooks of MkDocs for the site of the documentation (see mkdocs.yml)."""
 
+import os
 import posixpath
 import re
 from pathlib import Path
 
 from mkdocs.structure.files import File
 
-BRANCH = "master"
+# the tag, when a version is published: the links go to the files of that version
+REF = os.environ.get("GITHUB_REF_NAME", "master")
 CHANGELOG = "changelog.md"  # the page that has CHANGES.md
 LINK = re.compile(r"(\]\()([^)\s#]+)")
 
@@ -18,12 +20,6 @@ def on_files(files, config):
     text = text[text.index("Changelog\n==="):]
     files.append(File.generated(config, CHANGELOG, content=text))
     return files
-
-
-def on_page_context(context, page, config, nav):
-    if page.file.src_uri == CHANGELOG:
-        page.edit_url = f"{config.repo_url.rstrip('/')}/edit/{BRANCH}/CHANGES.md"
-    return context
 
 
 def on_page_markdown(markdown, page, config, files):
@@ -41,6 +37,6 @@ def on_page_markdown(markdown, page, config, files):
         page_path = path[len("docs/"):]
         if path.startswith("docs/") and not config.exclude_docs.match_file(page_path):
             return match.group(1) + page_path if source == CHANGELOG else match.group(0)
-        return f"{match.group(1)}{config.repo_url.rstrip('/')}/blob/{BRANCH}/{path}"
+        return f"{match.group(1)}{config.repo_url.rstrip('/')}/blob/{REF}/{path}"
 
     return LINK.sub(replace, markdown)

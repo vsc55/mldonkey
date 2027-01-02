@@ -1,12 +1,13 @@
 # Site of the documentation: https://vsc55.github.io/mldonkey/
-# Built by .github/workflows/docs.yml. To see it in a browser while you write:
+# The one of the last version, published with it by .github/workflows/docs.yml. To see it in a browser while you write:
 #   pip install -r tools/docs/requirements.txt && mkdocs serve
 site_name: MLDonkey
 site_description: Multi-network peer-to-peer daemon, controlled from a browser, a terminal or a graphical program
 site_url: https://vsc55.github.io/mldonkey/
 repo_url: https://github.com/vsc55/mldonkey
 repo_name: vsc55/mldonkey
-edit_uri: edit/master/docs/
+# no button to edit: the pages are the ones of a version, that is not changed
+edit_uri: ""
 docs_dir: docs
 
 # They stay in the repository, and the links to them go to GitHub
@@ -45,7 +46,6 @@ theme:
     - navigation.footer
     - search.highlight
     - content.code.copy
-    - content.action.edit
 
 extra_css:
   - stylesheets/site.css
