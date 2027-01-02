@@ -1169,6 +1169,24 @@ let rec to_gui (proto : int array) buf t =
             buf_int buf t.tr_addresses)
           (match trackers with None -> [] | Some l -> l)
 
+    | Torrent_file (kind, num, torrent) ->
+        if proto.(69) < 46 then raise UnsupportedGuiMessage;
+        buf_opcode buf 69;
+        buf_int16 buf kind;
+        buf_int buf num;
+        (match torrent with
+         | Torrent_file_data (is_private, name, data) ->
+             buf_int16 buf 0;
+             buf_bool buf is_private;
+             buf_string buf name;
+             (* not as a string: they are converted to UTF-8 *)
+             buf_int buf (String.length data);
+             Buffer.add_string buf data
+         | Torrent_file_none -> buf_int16 buf 1
+         | Torrent_file_not_yet -> buf_int16 buf 2
+         | Torrent_file_unreadable -> buf_int16 buf 3
+         | Torrent_file_too_big -> buf_int16 buf 4)
+
   with e ->
       lprintf "GuiEncoding.to_gui: Exception %s\n"
         (Printexc2.to_string e)
@@ -1396,6 +1414,11 @@ protocol version. Do not send them ? *)
         buf_opcode buf 81;
         buf_int buf num
 
+    | GetTorrentFile (kind, num) ->
+        buf_opcode buf 85;
+        buf_int16 buf kind;
+        buf_int buf num
+
     | Account_request (num, request) ->
         let start opcode name =
           buf_opcode buf opcode;
@@ -1546,7 +1569,11 @@ let _ =
         :: List.map (fun (state, _) -> { tracker with tr_state = state;
               tr_complete_address = false; tr_last_answer = -1 }) tracker_states
         @ List.map (fun (error, _) -> { tracker with tr_error = error; tr_failures = 2;
-              tr_error_text = "text" }) tracker_errors))))
+              tr_error_text = "text" }) tracker_errors))));
+      List.iter (fun torrent -> assert (check_to_gui (Torrent_file (1, 7, torrent))))
+        [Torrent_file_data (true, "name.torrent", "d4:info\000\xff\xc3\xa9e" ^ String.make 70000 '\xff');
+         Torrent_file_data (false, "", ""); Torrent_file_none; Torrent_file_not_yet;
+         Torrent_file_unreadable; Torrent_file_too_big]
     end;
     let option = { Options.option_name = "option"; option_shortname = "option";
         option_desc = "message"; option_value = "false"; option_default = "true";
@@ -1577,7 +1604,8 @@ let _ =
         if best_gui_version > 45 then begin
             assert (check_from_gui GetSystem);
             assert (check_from_gui GetDisks);
-            assert (check_from_gui (GetTrackers 7))
+            assert (check_from_gui (GetTrackers 7));
+            assert (check_from_gui (GetTorrentFile (1, 7)))
           end;
         List.iter (fun request -> assert (check_from_gui (Account_request (-7, request))))
           [Account_add ("u", "p", fields); Account_edit ("u", fields);

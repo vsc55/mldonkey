@@ -1087,6 +1087,15 @@ type tracker = {
     tr_addresses : int; (* in the last answer *)
   }
 
+(* the .torrent of a download or of a shared file, for the interfaces: message 69 in
+   guiProto.ml *)
+type torrent_file =
+| Torrent_file_data of bool * string * string (* private, its name, its contents *)
+| Torrent_file_none       (* there is no such download, or it is not of BitTorrent *)
+| Torrent_file_not_yet    (* a magnet link that is still asking for it *)
+| Torrent_file_unreadable (* from the disk *)
+| Torrent_file_too_big
+
 type web_infos_state =
 | DownloadStarted
 | FileLoaded

@@ -1371,6 +1371,9 @@ let from_gui (proto : int array) opcode s =
     | 80 when proto > 45 -> GetDisks
     | 81 when proto > 45 -> GetTrackers (get_int s 2)
 
+    (* the numbers between them are for the certificates *)
+    | 85 when proto > 45 -> GetTorrentFile (get_int16 s 2, get_int s 4)
+
     | _ -> 
         lprintf_nl "FROM GUI:Unknown message %d" opcode; 
         raise FromGuiMessageNotImplemented
@@ -1931,6 +1934,16 @@ let to_gui (proto : int array)  opcode s =
                 tr_next_request = int 2; tr_seeds = int 3; tr_leechers = int 4;
                 tr_downloaded = int 5; tr_addresses = int 6 }, next + 28) s 8 in
         Trackers (get_int s 2, if get_int16 s 6 = 0 then Some list else None)
+
+    | 69 ->
+        Torrent_file (get_int16 s 2, get_int s 4, match get_int16 s 8 with
+          | 0 ->
+              let name, pos = get_string s 11 in
+              Torrent_file_data (get_bool s 10, name, String.sub s (pos+4) (get_int s pos))
+          | 2 -> Torrent_file_not_yet
+          | 3 -> Torrent_file_unreadable
+          | 4 -> Torrent_file_too_big
+          | _ -> Torrent_file_none)
 
     | 62 ->
         let result = get_int16 s 8 in

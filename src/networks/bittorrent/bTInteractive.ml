@@ -1513,6 +1513,26 @@ let op_gui_message s user =
       ignore (compute_torrent f a c)
   | opcode -> failwith (Printf.sprintf "[BT] Unknown message opcode %d" opcode)
 
+(* Bigger ones are not sent to the interfaces *)
+let max_torrent_file = 8 * 1024 * 1024
+
+let torrent_file file =
+  let name = file.file_torrent_diskname in
+  if name = "" then Torrent_file_not_yet
+  else
+    match Unix.stat name with
+    | { Unix.st_kind = Unix.S_REG; st_size = size; _ } ->
+        if size > max_torrent_file then Torrent_file_too_big
+        else begin
+          match File.to_string name with
+          | data ->
+              let base = String2.replace_char (Filename.basename name) '\\' '_' in
+              Torrent_file_data (file.file_private, CommonInteractive.clean_text base, data)
+          | exception _ -> Torrent_file_unreadable
+        end
+    | _ -> Torrent_file_unreadable
+    | exception _ -> Torrent_file_unreadable
+
 let _ =
 
   ft_ops.op_file_cancel <- op_ft_cancel;
@@ -1529,6 +1549,9 @@ let _ =
       (* without trackers, a torrent or a magnet link leaves one with no address *)
       Some (List.map (tracker_info file)
           (List.filter (fun t -> t.tracker_url <> `Other "") file.file_trackers)));
+  file_ops.op_file_torrent <- torrent_file;
+  (* its torrent is being downloaded from a web site *)
+  ft_ops.op_file_torrent <- (fun _ -> Torrent_file_not_yet);
   file_ops.op_file_commit <- op_file_commit;
   file_ops.op_file_print <- op_file_print;
   file_ops.op_file_print_sources <- op_file_print_sources;
