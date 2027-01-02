@@ -1,0 +1,57 @@
+name: Documentation
+
+# The site of docs/: https://vsc55.github.io/mldonkey/
+# All the branches check it, and only master publishes it. It needs in the settings of the repository:
+# Pages > Build and deployment > Source: GitHub Actions
+on:
+  push:
+    branches: ["**"]
+    paths: &paths
+      - docs/**
+      - CHANGES.md
+      - mkdocs.yml
+      - tools/docs/**
+      - .github/workflows/docs.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: tools/docs/requirements.txt
+      - run: pip install -r tools/docs/requirements.txt
+      # a link to nowhere is an error
+      - run: mkdocs build --strict
+        env:
+          NO_MKDOCS_2_WARNING: 1
+      - if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  publish:
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-26.04
+    permissions:
+      pages: write
+      id-token: write
+    # two at the same time would publish the older one last
+    concurrency:
+      group: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

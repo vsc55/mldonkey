@@ -125,10 +125,13 @@ Settings are declared with `define_option` (`src/utils/lib/options.ml4`) and sav
 ## Further documentation
 
 - `docs/developers/Unbuilt-modules.md`: networks that are in the sources but are not built.
-- `docs/developers/Developers.txt`: original architecture notes; some file and directory names are outdated.
-- `docs/developers/Gnutella2.md`: how Gnutella2 works, and what of it is done.
+- `docs/developers/architecture.md`: the architecture, written for people; keep it in step with the section above.
+- `docs/protocols/gui.md`: the GUI protocol, with each message. A new version of it has to be added there.
+- `docs/protocols/gnutella2.md`: how Gnutella2 works, and what of it is done.
 - `docs/developers/Release.md`: how to publish a version; only the tags `vX.Y.Z` make a release, with `.github/workflows/release.yml`. The files of its packages are in `packages/deb`, `packages/docker` and `packages/gentoo`.
-- `docs/Docker.md`: how to use the image.
-- `docs/BitTorrent-PEX.md`: the addresses, ports and limits of the exchange of peers.
-- `docs/`: specifications of the network protocols.
+- `docs/guide/`: how to install and use the core. `docker.md`: how to use the image.
+- `docs/protocols/bittorrent-pex.md`: the addresses, ports and limits of the exchange of peers.
+- `docs/protocols/README.md`: the protocols, and which of their pages are still to be written.
+- `docs/pending/`: old notes, kept as they were and out of date. They are only a source for the new pages.
+- `mkdocs.yml`, `tools/docs/` and `.github/workflows/docs.yml`: the site of the documentation. A new page goes in the `nav` of `mkdocs.yml`; check it with `mkdocs build --strict`.
 - `CHANGES.md`: changelog; `#N` refers to GitHub issues.

@@ -3,24 +3,24 @@
 GitHub Actions makes the release when a tag `vX.Y.Z` is pushed, with `.github/workflows/release.yml`. The other pushes and the pull requests are only built and tested, with `workflow.yml`. Actions uses the files of the commit that has the tag, so that commit needs both.
 
 1. In the commit that will have the tag:
-   - the version is right in `config/configure.in`, and in `config/configure` (`cd config && autoconf`)
-   - `CHANGES.md` has the date of the version: `3.3.0 - 2027/01/02`, not `unreleased`
+    - the version is right in `config/configure.in`, and in `config/configure` (`cd config && autoconf`)
+    - `CHANGES.md` has the date of the version: `3.3.0 - 2027/01/02`, not `unreleased`
 2. Push the branch of that commit. Its tests in Actions have to pass, but the tag can be pushed before they end. After a change in `tools/release.sh`, try it too, see [Without GitHub](#without-github).
 3. Make the tag and push it:
 
-   ```sh
-   git tag v3.3.0
-   git push <remote> v3.3.0
-   ```
+    ```sh
+    git tag v3.3.0
+    git push <remote> v3.3.0
+    ```
 
 4. Actions does this, and publishes nothing if something fails:
-   1. `Tests of this commit`: doesn't repeat the tests of the branch, it waits for them. Only if there are none, or they were cancelled, it does them now.
-   2. `Sources`: checks the tag, and makes the sources, the overlay of Gentoo and the notes.
-   3. `Package`: builds and tests the program in each system.
-   4. `Install`: installs each package in a new system, uses it and removes it. Also with its service, and in Gentoo, where a fault doesn't stop the release.
-   5. `Docker image · amd64`: makes the image and tries it, without publishing it.
-   6. `Publish the release`: **nobody reviews it before**, so read the part of the version in `CHANGES.md` before pushing the tag.
-   7. `Docker image`, with `.github/workflows/docker.yml`: publishes the image in `ghcr.io`, with the version and with `latest`. The first time, make that package public in its settings if it is not.
+    1. `Tests of this commit`: doesn't repeat the tests of the branch, it waits for them. Only if there are none, or they were cancelled, it does them now.
+    2. `Sources`: checks the tag, and makes the sources, the overlay of Gentoo and the notes.
+    3. `Package`: builds and tests the program in each system.
+    4. `Install`: installs each package in a new system, uses it and removes it. Also with its service, and in Gentoo, where a fault doesn't stop the release.
+    5. `Docker image · amd64`: makes the image and tries it, without publishing it.
+    6. `Publish the release`: **nobody reviews it before**, so read the part of the version in `CHANGES.md` before pushing the tag.
+    7. `Docker image`, with `.github/workflows/docker.yml`: publishes the image in `ghcr.io`, with the version and with `latest`. The first time, make that package public in its settings if it is not.
 
 The release has:
 

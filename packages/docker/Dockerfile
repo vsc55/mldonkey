@@ -1,4 +1,4 @@
-# The image of a release: it installs the package for Ubuntu, see docs/Docker.md. The build context
+# The image of a release: it installs the package for Ubuntu, see docs/guide/docker.md. The build context
 # "packages" is a directory with mldonkey-X.Y.Z-ubuntu-26.04-<architecture>.deb
 FROM ubuntu:26.04
 ARG TARGETARCH
