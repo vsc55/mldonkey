@@ -207,7 +207,13 @@ class Gui:
         self.sock.sendall(gui_message(0, int32(version)))
         if login:
             self.sock.sendall(gui_message(52, string(core.passwords[user]), string(user)))
-            self.first = self.read(1)  # what every GUI gets after the login
+            # what every GUI gets after the login: it has a welcome (19), or the password is wrong (47). With a busy
+            # machine they can take more than a second, and then they would be taken as the answer of what comes next
+            self.first = self.read(1)
+            end = time.monotonic() + 15
+            while not {19, 47} & {op for op, d in self.first} and time.monotonic() < end:
+                time.sleep(.1)
+                self.first += self.read(1)
 
     def read(self, silence=.5):
         """the messages that arrive until there is nothing for some time: (opcode, data)"""
