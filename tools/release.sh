@@ -72,21 +72,8 @@ changes () {
     END { if (inside && last !~ /^[0-9.-]+ - /) print last }' "$root/CHANGES.md"
 }
 
+# only the text of CHANGES.md: the page of the release already has the list of files
 notes () {
-  cat <<END
-### Files
-
-| File | For |
-| --- | --- |
-| \`$name-debian-13-amd64.deb\` | Debian 13 |
-| \`$name-ubuntu-26.04-amd64.deb\` | Ubuntu 26.04 |
-| \`$name.tar.bz2\` | the sources, for any other system |
-| \`$name-gentoo-overlay.tar.bz2\` | an overlay for Gentoo |
-| \`SHA256SUMS\` | to check them: \`sha256sum -c --ignore-missing SHA256SUMS\` |
-
-Install a package with \`sudo apt install ./<file>.deb\`: it says how to start the service. The programs have the networks that are built by default, without GTK interface. There is also an image for Docker, \`ghcr.io/$REPOSITORY:$version\`.
-
-END
   # the titles of the parts as titles, and the numbers of the issues with their project
   changes | sed -e 's/^\([A-Z][^.]*[^.:]\)$/### \1/' -e 's/\(^\|[ (,]\)#\([0-9][0-9]*\)/\1ygrek\/mldonkey#\2/g'
 }
