@@ -13,14 +13,14 @@ GitHub Actions makes the release when a tag `vX.Y.Z` is pushed, with `.github/wo
    git push <remote> v3.3.0
    ```
 
-4. Actions does this, and makes no release if something fails:
+4. Actions does this, and publishes nothing if something fails:
    1. `Tests of this commit`: doesn't repeat the tests of the branch, it waits for them. Only if there are none, or they were cancelled, it does them now.
    2. `Sources`: checks the tag, and makes the sources, the overlay of Gentoo and the notes.
    3. `Package`: builds and tests the program in each system.
    4. `Install`: installs each package in a new system, uses it and removes it. Also with its service, and in Gentoo, where a fault doesn't stop the release.
-   5. `Docker image`: makes the image and tries it, without publishing it.
-   6. `Draft of the release`: only who can write in the repository sees it.
-5. Review the draft in the page of releases, and publish it. That starts `.github/workflows/docker.yml`, that publishes the image in `ghcr.io`, with the version and with `latest`. The first time, make that package public in its settings if it is not.
+   5. `Docker image · amd64`: makes the image and tries it, without publishing it.
+   6. `Publish the release`: **nobody reviews it before**, so read the part of the version in `CHANGES.md` before pushing the tag.
+   7. `Docker image`, with `.github/workflows/docker.yml`: publishes the image in `ghcr.io`, with the version and with `latest`. The first time, make that package public in its settings if it is not.
 
 The release has:
 
@@ -46,11 +46,12 @@ arm64 is written but off, in comments of `release.yml` and `docker.yml`: nobody 
 
 ## If it fails
 
-Nothing is published in any of these cases.
+Nothing is published in the first three cases.
 
 - The tests of the commit failed: `Tests of this commit` says the address of that run. If it was not a fault of the code, run it again there, and then the failed jobs of the tag.
 - The tag is not the one of the version, or `CHANGES.md` has no date: `Sources` says it at the start. Remove the tag, correct it and make the tag again.
 - There is already a release with that tag. If it is a draft, the new one takes its place. If it is published, it is not touched: remove it by hand to make it again.
+- The image fails after the release: run that failed job again, it uses the files of the release.
 
 ## Without GitHub
 

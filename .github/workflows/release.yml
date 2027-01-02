@@ -1,7 +1,7 @@
 name: Release
 
-# A tag vX.Y.Z makes the draft of a release, see docs/developers/Release.md. By hand, in a branch: everything but the
-# release, the files are in the artifact of the run
+# A tag vX.Y.Z publishes a release if everything passes, see docs/developers/Release.md. By hand, in a branch:
+# everything but the release, the files are in the artifacts of the run
 on:
   push:
     tags: ["v*"]
@@ -156,7 +156,7 @@ jobs:
         if: matrix.system == 'systemd'
         run: sudo sh tools/release.sh try release
 
-  # not published here: docker.yml does it when a person publishes the release
+  # only tried here, it is published at the end
   image:
     name: Docker image · ${{ matrix.arch }}
     needs: package
@@ -204,7 +204,7 @@ jobs:
       - run: sh packages/gentoo/try.sh release
 
   release:
-    name: Draft of the release
+    name: Publish the release
     needs: [sources, package, install, image]
     if: ${{ !cancelled() && !failure() && github.ref_type == 'tag' }}
     runs-on: ubuntu-26.04
@@ -224,8 +224,8 @@ jobs:
 
       - run: sh tools/release.sh sums release
 
-      # a draft of an older try is replaced, what is published is not touched
-      - name: Make the draft
+      # a draft is what stays if this was interrupted: it is replaced. What is published is not touched
+      - name: Publish it
         run: |
           case $(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null || echo none) in
             false)
@@ -234,8 +234,20 @@ jobs:
             true)
               gh release delete "$TAG" --yes ;;
           esac
-          gh release create "$TAG" release/files/* --draft --verify-tag --title "${TAG#v}" --notes-file release/notes.md
+          gh release create "$TAG" release/files/* --verify-tag --title "${TAG#v}" --notes-file release/notes.md
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
+
+  # called from here: GitHub doesn't start other workflows for what Actions publishes
+  docker:
+    name: Docker image
+    needs: release
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker.yml
+    with:
+      tag: ${{ github.ref_name }}

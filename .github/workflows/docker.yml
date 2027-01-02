@@ -1,7 +1,13 @@
 name: Docker image
 
-# When a person publishes a release: the image has the packages of that release, that release.yml already tried
+# The image has the packages of a release, that release.yml already tried. It calls this one when it publishes the
+# release. A release that a person publishes starts it too
 on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
   release:
     types: [published]
 
@@ -11,7 +17,7 @@ permissions:
 jobs:
   image:
     name: Publish it
-    if: startsWith(github.event.release.tag_name, 'v')
+    if: startsWith(inputs.tag || github.event.release.tag_name, 'v')
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     permissions:
@@ -29,7 +35,7 @@ jobs:
           sha256sum -c --ignore-missing SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
 
       # arm64 is off, see release.yml. To have it: --platform linux/amd64,linux/arm64, and before it
       #   docker run --rm --privileged tonistiigi/binfmt --install arm64
@@ -51,5 +57,6 @@ jobs:
             --build-context packages=packages-of-release packages/docker
         env:
           TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
-          PRERELEASE: ${{ github.event.release.prerelease }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+          # the tags that release.yml publishes are never one
+          PRERELEASE: ${{ github.event.release.prerelease || false }}
