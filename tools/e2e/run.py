@@ -8,7 +8,7 @@ TESTS = ['startup', 'permissions', 'sessions', 'accounts', 'passwords', 'web',
          'merged_state', 'recheck', 'crash', 'killed', 'shared_changes',
          'file_format', 'https', 'dc_shares', 'overnet', 'used_ports', 'network_state', 'finished_torrent',
          'console_messages', 'search_waiting', 'recover_temp', 'other_disk', 'two_networks',
-         'http_downloads', 'pex', 'new_owner', 'client_program', 'waiting_sources', 'sha256']
+         'http_downloads', 'pex', 'new_owner', 'client_program', 'waiting_sources', 'sha256', 'restart_pending']
 
 # with programs that have to be installed, or slow: only if they are named
 OTHERS = ['ftp_ssh', 'amule', 'torrent_clients', 'pex_clients', 'direct_connect', 'gnutella', 'gnutella2', 'g2_two_cores', 'g2_cut',

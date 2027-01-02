@@ -81,6 +81,17 @@ let gui_send gui t =
 let gui_has_46 gui opcode =
   gui.gui_proto_to_gui_version.(opcode) > 45
 
+(* The options that wait for a restart: to the admins that got all the options, in
+   gui_initialize and when the list changes *)
+let send_restart_pending gui first =
+  if (first || gui.gui_restart <> None) && gui_has_46 gui 63
+    && user2_is_admin gui.gui_conn.conn_user.ui_user then
+    let list = CommonInteractive.options_waiting_for_restart () in
+    if gui.gui_restart <> Some list then begin
+        gui.gui_restart <- Some list;
+        gui_send gui (P.Restart_pending list)
+      end
+
 let binary_result_handler gui num r =
   gui_send gui (P.Search_result (num, r.stored_result_num, None)) 
 
@@ -541,6 +552,8 @@ let gui_initialize gui =
           ) r.network_config_file
       );
       
+      send_restart_pending gui true;
+
       gui_send gui (P.DefineSearches (CommonComplexOptions.customized_queries()));
       match gui.gui_sock with
         None -> ()
@@ -1311,6 +1324,7 @@ let new_gui gui_send gui_auth sock gui_type =
       gui_initialized = false;
       gui_request = 0;
       gui_accounts = None;
+      gui_restart = None;
       gui_conn = { 
         conn_output = TEXT; 
         conn_sortvd = BySize;
@@ -1553,6 +1567,7 @@ let check_network_states () =
 let update_gui_info () =
   with_guis check_gui_user;
   with_guis (fun gui -> send_accounts gui false);
+  with_guis (fun gui -> send_restart_pending gui false);
   DriverControlers.check_telnet_users ();
   begin
     if !next_clean_table < last_time () then begin

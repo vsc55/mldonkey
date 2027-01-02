@@ -25,6 +25,7 @@ let directconnect_ini = create_options_file "directconnect.ini"
 let directconnect_section = file_section directconnect_ini ["DirectConnect"] "DirectConnect options"
   
 let dc_port = define_option directconnect_section ["client_port"]
+    ~restart: true
     "The port to bind the client to"
     port_option 4444
   

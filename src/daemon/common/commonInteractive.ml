@@ -1059,6 +1059,35 @@ let all_simple_options () =
   );
   !options
 
+(* The options that are only read when the core starts (option_restart): the name
+   as in the interfaces, the value in use, and a function for the current one *)
+let options_in_use = ref []
+
+(* when the core has started, and has chosen its ports *)
+let note_options_in_use () =
+  let list = ref [] in
+  let note prefix opfile =
+    iter_file (fun o ->
+        try
+          let oo = strings_of_option o in
+          if oo.option_restart then
+            list := (prefix ^ oo.option_name, oo.option_value,
+              (fun () -> (strings_of_option o).option_value)) :: !list
+        with _ -> ()) opfile
+  in
+  note "" downloads_ini;
+  note "" users_ini;
+  networks_iter_all (fun r ->
+      List.iter (note (r.network_shortname ^ "-")) r.network_config_file);
+  options_in_use := List.rev !list
+
+(* The ones that wait for a restart: name, value in use, new value *)
+let options_waiting_for_restart () =
+  List.fold_right (fun (name, used, current) list ->
+      let value = current () in
+      if value = used then list else (name, used, value) :: list)
+  !options_in_use []
+
 let parse_simple_options args =
   let v = all_simple_options () in
   match args with

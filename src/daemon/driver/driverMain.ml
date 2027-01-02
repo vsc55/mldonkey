@@ -790,6 +790,7 @@ for config files at the end. *)
       with _ -> ()
     end;
 
+  CommonInteractive.note_options_in_use ();
   lprintf_nl (_b "Core started");
   core_included := true;
 

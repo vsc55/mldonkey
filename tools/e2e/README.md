@@ -56,6 +56,7 @@ make e2e                               # the same as the first, without sudo
 | `new_owner` | a download whose owner or group changes: the GUIs of the users that can see it now get it at once, and the others nothing |
 | `client_program` | a BitTorrent client that connects when the GUI is already there: the GUI gets its program and its version, once |
 | `sha256` | the SHA-256 of the shared files and of a finished download: with a file that is read in parts, one that changes, another one that is removed, after a restart without reading them again, and turned off. What GUIs of version 46 get without asking, and the ones of version 45 don't |
+| `restart_pending` | the options that are only read when the core starts: which ones they are, and the list of the ones that wait for a restart after a change from a GUI, the web and the console, with their old value again, and after the restart. What another version of the GUI and another user get |
 | `dc_shares` | Direct Connect shares only what is in the shared directories now: files that change, also while the core is stopped, removed ones, a directory that is not shared anymore, and new files while it hashes others. The list of files for the other clients |
 
 These ones use other programs or take some minutes, so they only run if they are named. CI runs the ones of

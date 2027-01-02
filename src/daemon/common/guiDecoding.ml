@@ -1607,6 +1607,7 @@ let to_gui (proto : int array)  opcode s =
         let option, pos = get_string s pos in
         let module M = Options in
         let availability = ref 0 in
+        let restart = ref false in
         let o = if proto > 16 then 
             let optype, pos = get_string s pos in
             let help, pos = get_string s pos in
@@ -1614,6 +1615,7 @@ let to_gui (proto : int array)  opcode s =
             let default, pos = get_string s pos in
             let advanced = get_bool s pos in
             if proto > 44 then availability := get_uint8 s (pos + 1);
+            if proto > 45 then restart := get_bool s (pos + 2);
             {
               M.option_desc = message;
               M.option_name = option;
@@ -1623,7 +1625,7 @@ let to_gui (proto : int array)  opcode s =
               M.option_value = value;
               M.option_default = default;
               M.option_advanced = advanced;
-              M.option_restart = false;
+              M.option_restart = !restart;
               M.option_public = false;
               M.option_internal = false;
             }
@@ -1673,6 +1675,7 @@ let to_gui (proto : int array)  opcode s =
         let option, pos = get_string s pos in
         let module M = Options in
         let availability = ref 0 in
+        let restart = ref false in
         let o = if proto > 16 then 
             let optype, pos = get_string s pos in
             let help, pos = get_string s pos in
@@ -1680,6 +1683,7 @@ let to_gui (proto : int array)  opcode s =
             let default, pos = get_string s pos in
             let advanced = get_bool s pos in
             if proto > 44 then availability := get_uint8 s (pos + 1);
+            if proto > 45 then restart := get_bool s (pos + 2);
             {
               M.option_desc = message;
               M.option_name = option;
@@ -1689,7 +1693,7 @@ let to_gui (proto : int array)  opcode s =
               M.option_value = value;
               M.option_default = default;
               M.option_advanced = advanced;
-              M.option_restart = false;
+              M.option_restart = !restart;
               M.option_public = false;
               M.option_internal = false;
             }
@@ -1872,6 +1876,14 @@ let to_gui (proto : int array)  opcode s =
                 accg_downloads = get_signed_int s (pos+6) }, pos + 10) s pos in
         Accounts { accs_can_manage = get_bool s 2; accs_own_name = own_name;
           accs_users = users; accs_groups = groups }
+
+    | 63 ->
+        let list, _ = get_list (fun s pos ->
+              let name, pos = get_string s pos in
+              let used, pos = get_string s pos in
+              let value, pos = get_string s pos in
+              (name, used, value), pos) s 2 in
+        Restart_pending list
 
     | 62 ->
         let result = get_int16 s 8 in

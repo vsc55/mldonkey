@@ -29,7 +29,7 @@ type gift_command =
   
 let gui_extension_poll = 1
   
-let to_gui_last_opcode = 62
+let to_gui_last_opcode = 63
 let from_gui_last_opcode = 78
 let best_gui_version = 46
   
@@ -154,6 +154,17 @@ Version 46: integers are int32 if nothing else is said.
     Until now it was never sent. The file with this number is not shared anymore: it
       was removed, or its contents have changed. The new ones have another number.
       The GUI can get it for a number that it does not know.
+  Core -> GUI: messages 36 [ADD_SECTION_OPTION] and 38 [ADD_PLUGIN_OPTION]
+    New field at the end (int8), always sent: 1 if the core only reads the option
+      when it starts, so a new value waits for a restart, and 0 if not.
+  Core -> GUI: new message 63 [RESTART_PENDING]. The message 63 of the GUI is
+    another one. Only for admins. Fields:
+      list (int16 with the number of elements) of the options that wait for a
+        restart: name as in 36 and 38, value in use, new value (strings)
+    Always complete: an empty list means that nothing waits. It is sent after the
+    login, after all the messages 36 and 38 and also if it is empty, and each time
+    that it changes. The message 1 with the new value of the option goes before. An
+    option that gets its old value again leaves the list.
 
   *)
   
@@ -434,6 +445,9 @@ type to_gui =
 (* New messages for protocol 44 *)
 | Accounts of accounts
 | Account_answer of account_answer
+
+(* New message for protocol 46. From the GUI, 63 is another one *)
+| Restart_pending of (string * string * string) list (* name, value in use, new one *)
   
   
 let string_of_from_gui t = 
@@ -589,6 +603,7 @@ let string_of_to_gui t =
   | Request_refused _ -> "Request_refused"
   | Accounts _ -> "Accounts"
   | Account_answer _ -> "Account_answer"
+  | Restart_pending _ -> "Restart_pending"
       
 type gui_record = {
     mutable gui_num : int;
@@ -609,6 +624,8 @@ type gui_record = {
     mutable gui_request : int; (* opcode of the last message received *)
     (* the last ones sent, without the numbers of downloads; None if it didn't ask *)
     mutable gui_accounts : accounts option;
+    (* the last list of message 63, if it is sent to this GUI *)
+    mutable gui_restart : (string * string * string) list option;
     mutable gui_identifiers : (int * int, int) Hashtbl.t;
     mutable gui_identifiers_rev : (int, int * int) Hashtbl.t;
     

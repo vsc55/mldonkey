@@ -1007,6 +1007,7 @@ let rec to_gui (proto : int array) buf t =
             | "Filename" -> 2
             | _ -> 0);
         if proto > 44 then buf_int8 buf availability;
+        if proto > 45 then buf_int8 buf (if o.M.option_restart then 1 else 0);
     
     | Add_plugin_option (section, o, availability) ->
         let proto = proto.(38) in
@@ -1030,6 +1031,7 @@ let rec to_gui (proto : int array) buf t =
             | "Filename" -> 2
             | _ -> 0);
         if proto > 44 then buf_int8 buf availability;
+        if proto > 45 then buf_int8 buf (if o.M.option_restart then 1 else 0);
     
     | File_remove_source (n1,n2) ->
         buf_opcode buf 50;
@@ -1108,6 +1110,14 @@ let rec to_gui (proto : int array) buf t =
         buf_int16 buf (List.assoc r.accr_result account_results);
         buf_string buf r.accr_name;
         buf_string buf r.accr_text
+
+    | Restart_pending list ->
+        if proto.(63) < 46 then raise UnsupportedGuiMessage;
+        buf_opcode buf 63;
+        buf_list buf (fun buf (name, used, value) ->
+            buf_string buf name;
+            buf_string buf used;
+            buf_string buf value) list
 
   with e ->
       lprintf "GuiEncoding.to_gui: Exception %s\n"
@@ -1455,13 +1465,21 @@ let _ =
       if best_gui_version > 45 then assert (check_to_gui (Shared_file_info sha256))
       else assert (encoded (Shared_file_info sha256) = encoded (Shared_file_info shared))
     end;
+    if best_gui_version > 45 then
+      List.iter (fun l -> assert (check_to_gui (Restart_pending l)))
+        [[]; ["BT-client_port", "6882", "6883"; "option", "", "a \"b\""]];
     let option = { Options.option_name = "option"; option_shortname = "option";
         option_desc = "message"; option_value = "false"; option_default = "true";
         option_advanced = true; option_restart = false; option_public = false;
         option_internal = false; option_help = "help"; option_type = "Bool" } in
     List.iter (fun availability ->
         assert (check_to_gui (Add_section_option ("section", option, availability)));
-        assert (check_to_gui (Add_plugin_option ("section", option, availability))))
+        assert (check_to_gui (Add_plugin_option ("section", option, availability)));
+        if best_gui_version > 45 then begin
+            let option = { option with Options.option_restart = true } in
+            assert (check_to_gui (Add_section_option ("section", option, availability)));
+            assert (check_to_gui (Add_plugin_option ("section", option, availability)))
+          end)
       (if best_gui_version > 44 then [0; 1] else [0]);
     let check_from_gui = 
       check (from_gui proto)  (GuiDecoding.from_gui proto) in
