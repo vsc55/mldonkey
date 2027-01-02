@@ -47,6 +47,11 @@ read_version () {
   fi
 }
 
+# <mlnet>: -v alone writes it in the log
+is_version () {
+  MLDONKEY_DIR=$(mktemp -d) "$1" -stdout -v | grep -F "MLNet $version:" || fail "$1 doesn't say that it is $version"
+}
+
 # the changes of the version: until the title of the next one, that is the line before a -----
 changes () {
   awk -v title="$title" '
@@ -102,7 +107,9 @@ build () {
   # the repository can belong to another user, and it is not touched
   git config --global --add safe.directory "$root"
   git config --global --add safe.directory "$root/.git"
-  git clone -q "$root" /build
+  # the sources that people download. Without .git: with it the program says that it is $version.git
+  mkdir /build
+  git -C "$root" archive HEAD | tar -xf - -C /build
   cd /build
 
   export OPAMYES=1 OPAMROOTISOK=1 OPAMCOLOR=never
@@ -115,7 +122,7 @@ build () {
   opam exec -- make
   opam exec -- make utils
 
-  ./mlnet -v | grep -F "MLNet $version" || fail "this program is not the version $version"
+  is_version ./mlnet
   if readelf -n mlnet | grep 'x86-64-v[2-9]'; then
     fail "this program doesn't start in all the processors"
   fi
@@ -137,7 +144,7 @@ check () {
   (cd "$1/files" && sha256sum -c SHA256SUMS)
   mkdir /try
   tar -xjf "$1/files/mldonkey-$version-$SYSTEM-x86_64.tar.bz2" -C /try
-  "/try/mldonkey-$version-$SYSTEM-x86_64/mlnet" -v | grep -F "MLNet $version"
+  is_version "/try/mldonkey-$version-$SYSTEM-x86_64/mlnet"
 }
 
 case "${1:-} $#" in
